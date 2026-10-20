@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LittleFS Sample Page</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 42rem; margin: 4rem auto; padding: 0 1.5rem; color: #17202a; }
+    main { border-left: 4px solid #339af0; padding-left: 1.25rem; }
+    h1 { color: #1864ab; }
+    button { border: 0; border-radius: 4px; padding: 0.7rem 1rem; margin: 0.25rem 0.5rem 0.25rem 0; cursor: pointer; }
+    .confirm { background: #1864ab; color: white; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>LittleFS Sample Page</h1>
+    <h2>Static content from flash</h2>
+    <p>This HTML file is stored in the ESP32-S3 LittleFS partition.</p>
+    <button class="confirm" type="button" onclick="showConfirmation()">Open confirmation</button>
+    <button type="button" onclick="window.location.href='/'">Back to home page</button>
+  </main>
+  <script>
+    function showConfirmation() {
+      const accepted = window.confirm('Select OK to continue or Cancel to close this dialog.');
+      document.querySelector('h2').textContent = accepted ? 'You selected OK' : 'You selected Cancel';
+    }
+  </script>
+</body>
+</html>

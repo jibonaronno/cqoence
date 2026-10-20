@@ -1,0 +1,17 @@
+{
+  "name": "st-engine",
+  "version": "1.0.0",
+  "description": "IEC 61131-3 Structured Text compiler and VM, portable to JerryScript",
+  "main": "engine-js/index.js",
+  "scripts": {
+    "test": "node --test",
+    "bundle": "node tools/bundle.js engine-js/index.js dist/st-runtime.js STEngine && node tools/bundle.js engine-js/index.js web-ide/st-runtime.js STEngine && node tools/bundle.js test/smoke.js dist/smoke.bundle.js && node tools/bundle.js test/common-elements.js dist/common.bundle.js && node tools/bundle.js test/process-image.js dist/image.bundle.js",
+    "test:portable": "npm run bundle && node tools/run-isolated.js dist/smoke.bundle.js && node tools/run-isolated.js dist/common.bundle.js && node tools/run-isolated.js dist/image.bundle.js",
+    "test:conformance": "node tools/conformance-runner.js",
+    "test:conformance:json": "node tools/conformance-runner.js --json"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs"
+}

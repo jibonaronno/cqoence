@@ -1,0 +1,36 @@
+menu "JerryScript"
+
+    config JERRYSCRIPT_HEAP_SIZE_KB
+        int "JavaScript heap size (KB)"
+        range 64 16384
+        default 1024
+        help
+            Size of the JerryScript heap. It is allocated together with the
+            engine context before jerry_init(), in PSRAM when available,
+            otherwise in internal RAM. Sizes above 512 KB enable 32-bit
+            compressed pointers, which make every heap object slightly larger.
+
+    config JERRYSCRIPT_STACK_LIMIT_KB
+        int "Native stack limit for JavaScript (KB, 0 = unchecked)"
+        range 0 1024
+        default 24
+        help
+            Deep JavaScript recursion throws a RangeError instead of
+            overflowing the native stack. Keep this several KB below the stack
+            size of the task that runs the engine.
+
+    config JERRYSCRIPT_ERROR_MESSAGES
+        bool "Descriptive engine error messages"
+        default y
+        help
+            Built-in errors (TypeError, SyntaxError, ...) carry a message.
+            Costs some flash.
+
+    config JERRYSCRIPT_LINE_INFO
+        bool "Line information in JavaScript backtraces"
+        default n
+        help
+            Keeps line/column information in the bytecode. Useful while
+            debugging the JavaScript bundle; increases heap usage.
+
+endmenu

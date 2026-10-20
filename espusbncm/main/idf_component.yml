@@ -1,0 +1,6 @@
+## IDF Component Manager Manifest File
+dependencies:
+  espressif/esp_tinyusb:
+    version: "^2.0.1~1"
+  joltwallet/littlefs:
+    version: "^1.22.3"

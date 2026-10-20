@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ESP32-S3 USB Device</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 42rem; margin: 4rem auto; padding: 0 1.5rem; color: #17202a; }
+    main { border-left: 4px solid #20c997; padding-left: 1.25rem; }
+    h1 { color: #087f5b; }
+    a { color: #066649; font-weight: 600; }
+    dl { display: grid; grid-template-columns: 9rem 1fr; gap: 0.35rem 0.75rem; }
+    dt { font-weight: 700; color: #0f5132; }
+    dd { margin: 0; }
+    .settings { margin: 1.25rem 0; padding: 0.9rem 1rem; background: #f3fbf8; border: 1px solid #ccefe4; border-radius: 0.5rem; }
+    .error { color: #842029; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>ESP32-S3 USB NCM</h1>
+    <p>The USB network interface settings are shown below.</p>
+    <section class="settings" aria-live="polite">
+      <h2>Device Settings</h2>
+      <dl id="settings-list">
+        <dt>IP Address</dt><dd id="ipAddress">Loading...</dd>
+        <dt>Subnet</dt><dd id="subnet">Loading...</dd>
+        <dt>Gateway</dt><dd id="gateway">Loading...</dd>
+        <dt>Modbus Role</dt><dd id="modbusRole">Loading...</dd>
+        <dt>Modbus Slave ID</dt><dd id="modbusSlaveId">Loading...</dd>
+      </dl>
+      <p id="settings-error" class="error" hidden>Failed to load device settings.</p>
+    </section>
+    <p><a href="/ide/">Open the ST PLC Web IDE</a></p>
+    <p><a href="/sample.html">Open the sample LittleFS page</a></p>
+  </main>
+  <script>
+    async function loadSettings() {
+      const error = document.getElementById("settings-error");
+      try {
+        const response = await fetch("/api/settings", { cache: "no-store" });
+        if (!response.ok) {
+          throw new Error("HTTP " + response.status);
+        }
+
+        const settings = await response.json();
+        document.getElementById("ipAddress").textContent = settings.ipAddress || "-";
+        document.getElementById("subnet").textContent = settings.subnet || "-";
+        document.getElementById("gateway").textContent = settings.gateway || "-";
+        document.getElementById("modbusRole").textContent = settings.modbusRole || "-";
+        document.getElementById("modbusSlaveId").textContent = settings.modbusSlaveId || "-";
+      } catch (err) {
+        error.hidden = false;
+      }
+    }
+
+    loadSettings();
+  </script>
+</body>
+</html>

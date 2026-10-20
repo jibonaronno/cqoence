@@ -1,0 +1,36 @@
+menu "ST PLC runtime"
+
+    config ST_JS_BUNDLE_PATH
+        string "ST engine bundle path"
+        default "/littlefs/ide/st-runtime.js"
+        help
+            JavaScript bundle (global STEngine) loaded into JerryScript at boot.
+            The build copies jsengine/st-engine/dist/st-runtime.js here; the
+            Web IDE served from /ide/ uses the same file for its simulator.
+
+    config ST_JS_TASK_STACK_SIZE
+        int "JavaScript task stack size (bytes)"
+        range 16384 131072
+        default 32768
+        help
+            Stack of the task that runs JerryScript on core 1. Must be several
+            KB larger than JERRYSCRIPT_STACK_LIMIT_KB.
+
+    config ST_WS_MAX_FRAME_LEN
+        int "Largest accepted WebSocket message (bytes)"
+        range 4096 1048576
+        default 131072
+        help
+            Upper limit for one IDE command; a "load" carries the whole ST
+            source (up to 64 KB of text, JSON-escaped).
+
+    config ST_RUNTIME_SELFTEST
+        bool "Run engine self-tests at boot"
+        default n
+        help
+            Copies the engine test bundles to /littlefs/selftest/, runs them
+            under JerryScript before the runtime starts, then drives a short
+            load/run/vars/stop sequence through the protocol and logs every
+            outgoing message. For bring-up and QEMU; adds a few seconds to boot.
+
+endmenu

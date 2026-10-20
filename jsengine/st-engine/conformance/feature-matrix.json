@@ -1,0 +1,56 @@
+{
+  "suite": "IEC 61131-3 ST Conformance Subset",
+  "version": "0.1.0",
+  "notes": "Feature-level conformance matrix for PREPHASE 3. Status values: supported, partial, unsupported.",
+  "features": [
+    {
+      "id": "ST-TYPE-ASSIGN-001",
+      "title": "Assignment type compatibility",
+      "clause": "IEC 61131-3 ST type compatibility subset",
+      "status": "supported",
+      "notes": "Compile-time assignment checks are enforced with expected-vs-actual diagnostics."
+    },
+    {
+      "id": "ST-CALL-001",
+      "title": "Function/FB call argument and direction rules",
+      "clause": "IEC 61131-3 call semantics subset",
+      "status": "supported",
+      "notes": "Enforces := vs => and VAR_IN_OUT reference binding at compile time."
+    },
+    {
+      "id": "ST-STDFN-001",
+      "title": "Standard function parameter category checks",
+      "clause": "IEC 61131-3 standard function typing subset",
+      "status": "supported",
+      "notes": "Type-category checks implemented in function resolution layer."
+    },
+    {
+      "id": "ST-CONFIG-001",
+      "title": "Configuration/program binding type checks",
+      "clause": "IEC 61131-3 CONFIGURATION/TASK/PROGRAM subset",
+      "status": "supported",
+      "notes": "PROGRAM binding mismatches are rejected at compile time."
+    },
+    {
+      "id": "ST-SUBRANGE-001",
+      "title": "Subrange constant-range compile-time proofs",
+      "clause": "IEC 61131-3 subrange constraints subset",
+      "status": "partial",
+      "notes": "Runtime subrange enforcement exists; full compile-time constant-range rejection is deferred."
+    },
+    {
+      "id": "ST-OOP-001",
+      "title": "Edition 3 OOP constructs",
+      "clause": "IEC 61131-3 Ed.3 OOP",
+      "status": "unsupported",
+      "notes": "CLASS/METHOD/INTERFACE are intentionally out of scope for current engine."
+    },
+    {
+      "id": "ST-REFTO-001",
+      "title": "REF_TO type system",
+      "clause": "IEC 61131-3 REF_TO",
+      "status": "unsupported",
+      "notes": "REF_TO is currently not implemented."
+    }
+  ]
+}

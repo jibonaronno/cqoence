@@ -1,0 +1,146 @@
+{
+  "suite": "IEC 61131-3 ST Conformance Subset",
+  "version": "0.1.0",
+  "generatedAt": "2026-10-16T12:14:34.274Z",
+  "totals": {
+    "features": 7,
+    "pass": 5,
+    "fail": 0,
+    "unsupported": 2,
+    "noTests": 0,
+    "cases": 7,
+    "casePass": 7,
+    "caseFail": 0,
+    "caseSkip": 0
+  },
+  "featureResults": [
+    {
+      "featureId": "ST-TYPE-ASSIGN-001",
+      "title": "Assignment type compatibility",
+      "status": "PASS",
+      "counts": {
+        "pass": 2,
+        "fail": 0,
+        "skip": 0,
+        "total": 2
+      },
+      "notes": "Compile-time assignment checks are enforced with expected-vs-actual diagnostics."
+    },
+    {
+      "featureId": "ST-CALL-001",
+      "title": "Function/FB call argument and direction rules",
+      "status": "PASS",
+      "counts": {
+        "pass": 2,
+        "fail": 0,
+        "skip": 0,
+        "total": 2
+      },
+      "notes": "Enforces := vs => and VAR_IN_OUT reference binding at compile time."
+    },
+    {
+      "featureId": "ST-STDFN-001",
+      "title": "Standard function parameter category checks",
+      "status": "PASS",
+      "counts": {
+        "pass": 1,
+        "fail": 0,
+        "skip": 0,
+        "total": 1
+      },
+      "notes": "Type-category checks implemented in function resolution layer."
+    },
+    {
+      "featureId": "ST-CONFIG-001",
+      "title": "Configuration/program binding type checks",
+      "status": "PASS",
+      "counts": {
+        "pass": 1,
+        "fail": 0,
+        "skip": 0,
+        "total": 1
+      },
+      "notes": "PROGRAM binding mismatches are rejected at compile time."
+    },
+    {
+      "featureId": "ST-SUBRANGE-001",
+      "title": "Subrange constant-range compile-time proofs",
+      "status": "PASS",
+      "counts": {
+        "pass": 1,
+        "fail": 0,
+        "skip": 0,
+        "total": 1
+      },
+      "notes": "Runtime subrange enforcement exists; full compile-time constant-range rejection is deferred."
+    },
+    {
+      "featureId": "ST-OOP-001",
+      "title": "Edition 3 OOP constructs",
+      "status": "UNSUPPORTED",
+      "counts": {
+        "pass": 0,
+        "fail": 0,
+        "skip": 0,
+        "total": 0
+      },
+      "notes": "CLASS/METHOD/INTERFACE are intentionally out of scope for current engine."
+    },
+    {
+      "featureId": "ST-REFTO-001",
+      "title": "REF_TO type system",
+      "status": "UNSUPPORTED",
+      "counts": {
+        "pass": 0,
+        "fail": 0,
+        "skip": 0,
+        "total": 0
+      },
+      "notes": "REF_TO is currently not implemented."
+    }
+  ],
+  "caseResults": [
+    {
+      "id": "CF-ASSIGN-OK-001",
+      "featureId": "ST-TYPE-ASSIGN-001",
+      "title": "Compatible assignment compiles and runs",
+      "status": "PASS"
+    },
+    {
+      "id": "CF-ASSIGN-ERR-001",
+      "featureId": "ST-TYPE-ASSIGN-001",
+      "title": "Incompatible assignment is rejected",
+      "status": "PASS"
+    },
+    {
+      "id": "CF-CALL-ERR-001",
+      "featureId": "ST-CALL-001",
+      "title": "VAR_IN_OUT binding is mandatory",
+      "status": "PASS"
+    },
+    {
+      "id": "CF-CALL-ERR-002",
+      "featureId": "ST-CALL-001",
+      "title": "Direction mismatch emits explicit diagnostic",
+      "status": "PASS"
+    },
+    {
+      "id": "CF-STDFN-ERR-001",
+      "featureId": "ST-STDFN-001",
+      "title": "Standard function reports parameter type mismatch",
+      "status": "PASS"
+    },
+    {
+      "id": "CF-CONFIG-ERR-001",
+      "featureId": "ST-CONFIG-001",
+      "title": "PROGRAM binding mismatch is rejected",
+      "status": "PASS"
+    },
+    {
+      "id": "CF-SUBRANGE-PARTIAL-001",
+      "featureId": "ST-SUBRANGE-001",
+      "title": "Out-of-range subrange value currently fails at runtime",
+      "status": "PASS"
+    }
+  ]
+}
