@@ -4,7 +4,7 @@ var defs = [
   [function (module, exports, require) {
 // Public entry point of the portable engine; also the bundle entry.
 
-const { tokenize } = require("./lexer");
+const { tokenize, KEYWORDS } = require("./lexer");
 const { parse } = require("./parser");
 const { compile } = require("./compiler");
 const { VirtualMachine } = require("./vm");
@@ -12,14 +12,19 @@ const { ScanScheduler } = require("./scheduler");
 const { Debugger } = require("./debugger");
 const { Runtime } = require("./runtime");
 const { Protocol } = require("./protocol");
-const { ProcessImage, parseAddress } = require("./image");
+const { ProcessImage, parseAddress, fits } = require("./image");
+const stdlib = require("./stdlib");
+const functions = require("./functions");
+const types = require("./types");
 
 module.exports = {
   tokenize, parse, compile,
-  VirtualMachine, ScanScheduler, Debugger, Runtime, Protocol, ProcessImage, parseAddress
+  VirtualMachine, ScanScheduler, Debugger, Runtime, Protocol, ProcessImage, parseAddress,
+  // Used by the ladder editor (web-ide/ladder/ld-*.js):
+  stdlib, functions, types, KEYWORDS, fits
 };
 
-  }, {"./lexer":1,"./parser":2,"./compiler":3,"./vm":10,"./scheduler":12,"./debugger":13,"./runtime":14,"./protocol":15,"./image":9}] /* engine-js/index.js */,
+  }, {"./lexer":1,"./parser":2,"./compiler":3,"./vm":10,"./scheduler":12,"./debugger":13,"./runtime":14,"./protocol":15,"./image":9,"./stdlib":5,"./functions":6,"./types":4}] /* engine-js/index.js */,
   [function (module, exports, require) {
 const KEYWORDS = new Set([
   "VAR", "VAR_INPUT", "VAR_OUTPUT", "VAR_IN_OUT", "VAR_TEMP", "VAR_GLOBAL",
