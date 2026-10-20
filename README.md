@@ -562,4 +562,8 @@ https://plcprogramming.io/pillar/iec-61131-3-standards
 This article discusses or summerizes the compliance of iec-61131-3-standards up to ED4
 
 # Ladder Diagram Implementation
-
+### Unsupported ST features:
+S=/R=, JMP, labels and R_EDGE/F_EDGE are not supported, and neither is EN/ENO.(`.../web-ids/ladder/planB.md`). 
+### Claude : 
+1. First confirm the JSON format to save and load ladder diagram
+2. 
