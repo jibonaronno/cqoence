@@ -1,0 +1,53 @@
+{
+  "format": "st-ide-ladder",
+  "version": 1,
+  "program": "EdgeLatchTimer",
+  "comment": "Push-on / push-off with lockout: a press of %IX0.0 toggles relay %MX0.0 at once, then the button is ignored for DebounceTime (at least 1 s). A short release guard stops contact bounce on release from counting as a new press.",
+  "variables": [
+    { "name": "Start",        "type": "BOOL", "section": "VAR_INPUT", "address": "%IX0.0", "comment": "Push button" },
+    { "name": "Relay",        "type": "BOOL", "section": "VAR",       "address": "%MX0.0", "comment": "Toggled relay M0.0" },
+    { "name": "DebounceTime", "type": "TIME", "section": "VAR",       "init": "T#1s",      "comment": "Lockout time after a press, never below 1 s" },
+    { "name": "ReleaseGuard", "type": "TIME", "section": "VAR",       "init": "T#50ms",    "comment": "Ignore time after the button is released" },
+    { "name": "Pulse",        "type": "BOOL", "section": "VAR",       "comment": "One scan TRUE per accepted press" },
+    { "name": "PressLock",    "type": "BOOL", "section": "VAR",       "comment": "TRUE for DebounceTime after an accepted press" },
+    { "name": "ReleaseLock",  "type": "BOOL", "section": "VAR",       "comment": "TRUE while pressed and for ReleaseGuard after release" },
+    { "name": "T1",           "type": "TP",   "section": "VAR",       "comment": "Press lockout timer" },
+    { "name": "T2",           "type": "TOF",  "section": "VAR",       "comment": "Release guard timer" }
+  ],
+  "rungs": [
+    { "id": "r1", "comment": "Keep the lockout time at 1 s or more",
+      "logic": null,
+      "outputs": [ { "id": "o1", "execute": "IF DebounceTime < T#1s THEN DebounceTime := T#1s; END_IF;" } ] },
+
+    { "id": "r2", "comment": "Accept a press only when not locked out",
+      "logic": { "id": "n1", "series": [
+        { "id": "n2", "contact": "P",  "var": "Start" },
+        { "id": "n3", "contact": "NC", "var": "PressLock" },
+        { "id": "n4", "contact": "NC", "var": "ReleaseLock" } ] },
+      "outputs": [ { "id": "o2", "coil": "normal", "var": "Pulse" } ] },
+
+    { "id": "r3", "comment": "Each accepted press starts the 1 s lockout",
+      "logic": { "id": "n5", "series": [
+        { "id": "n6", "contact": "NO", "var": "Pulse" },
+        { "id": "n7", "block": "TP", "instance": "T1", "powerIn": "IN", "powerOut": "Q",
+          "pins": { "PT": "DebounceTime" } } ] },
+      "outputs": [ { "id": "o3", "coil": "normal", "var": "PressLock" } ] },
+
+    { "id": "r4", "comment": "Release guard: ignore bounce right after release",
+      "logic": { "id": "n8", "series": [
+        { "id": "n9", "contact": "NO", "var": "Start" },
+        { "id": "n10", "block": "TOF", "instance": "T2", "powerIn": "IN", "powerOut": "Q",
+          "pins": { "PT": "ReleaseGuard" } } ] },
+      "outputs": [ { "id": "o4", "coil": "normal", "var": "ReleaseLock" } ] },
+
+    { "id": "r5", "comment": "Toggle: Pulse flips Relay",
+      "logic": { "id": "n11", "parallel": [
+        { "id": "n12", "series": [
+          { "id": "n13", "contact": "NO", "var": "Pulse" },
+          { "id": "n14", "contact": "NC", "var": "Relay" } ] },
+        { "id": "n15", "series": [
+          { "id": "n16", "contact": "NC", "var": "Pulse" },
+          { "id": "n17", "contact": "NO", "var": "Relay" } ] } ] },
+      "outputs": [ { "id": "o5", "coil": "normal", "var": "Relay" } ] }
+  ]
+}

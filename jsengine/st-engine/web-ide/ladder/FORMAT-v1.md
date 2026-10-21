@@ -165,6 +165,9 @@ Inputs that are not wired keep their last value, as in ST.
   and a top-level `RETURN` or `EXIT`. All variables must be in `variables`.
 
 If a rung has more than one output, `P` is first stored in a hidden `LD_P_<n> : BOOL` variable.
+If `logic` is `null`, `P` is `TRUE` and the generator leaves out the `IF P THEN … END_IF;`
+wrapper (`execute` text is emitted as is, `Y := TRUE;` for a normal coil).
+A `series` that sits inside a `parallel` is wrapped in parentheses, so the ST reads like the drawing.
 
 ---
 
