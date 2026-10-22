@@ -150,7 +150,6 @@ svg.plc { width: 100%; height: auto; display: block; font-family: system-ui, san
 .plc-face .plc-tlabel, svg.plc > .plc-tlabel { fill: var(--plc-face-text); }
 .plc-caption { font-size: 8.5px; fill: var(--plc-text); font-weight: 700; letter-spacing: 0.04em; }
 .plc-model { font-size: 15px; font-weight: 800; fill: var(--plc-face-text); letter-spacing: 0.03em; }
-.plc-sub { font-size: 8.5px; fill: #9aa0a8; }
 .plc-value { font-size: 7.5px; fill: var(--plc-text); font-family: ui-monospace, Consolas, monospace; }
 
 .led { fill: var(--led-off); stroke: #23262b; stroke-width: 1; transition: fill 0.08s; }

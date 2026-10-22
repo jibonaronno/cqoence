@@ -133,8 +133,8 @@
       }
 
       // Face: model name and status LEDs.
-      text(root, W - 28, Y.statusLed + 4, profile.model || "PLC", "plc-model", "end");
-      text(root, W - 28, Y.statusLabel + 2, profile.title, "plc-sub", "end");
+      // Product label only; the board name stays in the profile selector.
+      text(root, W - 28, Y.statusLed + 10, profile.model || "PLC", "plc-model", "end");
       ["PWR", "RUN", "ERR", "COM"].forEach((name, i) => {
         const x = 36 + i * 40;
         const led = svg("circle", { cx: x, cy: Y.statusLed, r: 5, class: `led st-${name.toLowerCase()}` }, root);

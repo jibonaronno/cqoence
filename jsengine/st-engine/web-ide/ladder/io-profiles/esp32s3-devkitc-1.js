@@ -20,7 +20,7 @@
 })(typeof self !== "undefined" ? self : this, {
   "profile": "esp32s3-devkitc-1",
   "title": "ESP32-S3-WROOM-1 DevKitC-1",
-  "model": "ESP32-S3 PLC",
+  "model": "Qoence HLPD v1.0",
   "digitalInputs": [
     { "name": "DI0", "address": "%IX0.0", "gpio": 8 },
     { "name": "DI1", "address": "%IX0.1", "gpio": 9 },
