@@ -38,29 +38,124 @@ These files run in Node, so they can be tested without a browser.
 8. `ld-codegen.js`: turns the project into one ST `PROGRAM` and records which ST lines belong to which rung.
 9. Tests: round-trip save/load, bad-JSON rejection, and a compile of the generated ST with `STEngine.compile`.
 
-**Phase 2: Tabs (½ day)**
-10. `tabs.js` plus an `index.html` edit add **ST Editor** and **Ladder** tabs. The variable watch, console and status bar stay shared.
+**Phase 2: Tabs and the visual sections of the Ladder tab (2–3 days)**
+
+Phase 2 builds the screen layout and the panels around the diagram:
+- the variable tables;
+- the I/O view with a PLC drawing;
+- the simulation controls and the watch.
+
+Each panel is drawn from data (the ladder project, a hardware profile, the runtime's `vars` and image replies). The rung drawing itself is Phase 3. Until then the canvas shows a placeholder. Live colouring of rungs is Phase 5.
+
+10. **Tabs.** `tabs.js` plus an `index.html` edit add the **ST Editor** and **Ladder** tabs.
+    - The toolbar (Compile, Run, Pause, Stop, Reset, Target), the console and the status bar stay shared.
+    - Each tab keeps its own source. The ST tab keeps its text; the Ladder tab keeps its project. Run sends the ST of the active tab. A Ladder Run sends the generated ST, never the ST tab's text.
+    - The ladder scripts load after `st-runtime.js` in this order: `ld-catalog`, `ld-model`, `ld-schema`, `ld-validate`, `ld-codegen`, `ld-check`, then the Phase 2 UI files.
+
+11. **Ladder tab layout.** The layout must still work at narrow widths: the side panel drops below the canvas.
+    ```
+    ┌ toolbar (shared) ─────────────────────────────────────────────────────┐
+    ├ palette ┬──────── ladder canvas (Phase 3) ────────┬ side panel ───────┤
+    │ NO NC P │                                         │ [Variables][I/O]  │
+    │ N  ( )  │   placeholder until Phase 3             │ [Watch]           │
+    │ (S)(R)  │                                         │                   │
+    │ TON CTU │                                         │                   │
+    ├─────────┴─────────────────────────────────────────┴───────────────────┤
+    │ console (shared)                    │ problems list (LD.validate)      │
+    ├ status bar (shared) ──────────────────────────────────────────────────┤
+    ```
+    - **Palette:** the contact, coil and box kinds, plus `LD.catalog.paletteBlocks(project)`.
+    - **Problems list:** the `path: message` lines from `LD.check`. Clicking one selects the variable row or rung it names.
+
+12. **Variables panel (`ld-vars.js`, moved here from Phase 3).**
+    - **Two tables:**
+      - **Global variables:** `section: "VAR_GLOBAL"`. They are emitted in the top-level `VAR_GLOBAL` block and are visible to POUs through `VAR_EXTERNAL`.
+      - **Program variables:** `VAR_INPUT`, `VAR_OUTPUT` and `VAR`, with a section column.
+    - **Columns:** Name · Type · Section · Address · Initial value · Comment, plus a delete button. An **Add** row sits at the bottom.
+    - **Type dropdown:**
+      - elementary types (`STEngine.types`);
+      - standard blocks (`FB_DEFS`, without the hidden ones);
+      - FUNCTION_BLOCKs from the file's `pous`.
+
+      Address and Initial value are disabled for block instances (FORMAT §3).
+    - **Address picker:** lists the free channels of the active I/O profile (item 13), for example `%IX0.3 DI3 (GPIO11)`, and only offers channels that fit the type (BOOL ↔ bit, INT ↔ word). Typing an address is still allowed. An address that has no channel in the profile shows a hint, not an error (FORMAT §3).
+    - **Edits:**
+      - Every edit goes through `LD.model.addVariable` / `updateVariable` / `removeVariable`. A rename uses `renameVariable` and warns about `expr`/`execute` boxes whose text still uses the old name.
+      - After each edit, `LD.validate` runs, and the errors whose path starts with `variables[i]` are shown on row *i* (red cell plus a tooltip).
+    - **Hidden variables:** `LD_…` variables are never listed here. They appear only in the Watch panel, greyed out.
+
+13. **I/O view (`ld-ioview.js`) with a PLC enclosure drawing.**
+    - **The drawing:** an inline SVG of a DIN-rail PLC, built from the I/O profile rather than drawn by hand:
+      - a grey housing with a model label;
+      - a terminal strip on top for the inputs and one at the bottom for the outputs;
+      - one LED per digital channel next to its terminal;
+      - a bar plus a number for each analog channel;
+      - status LEDs **PWR**, **RUN**, **ERR** and **COM** (connected).
+    - **Labels:** each terminal shows its channel name (`DI0`), its address (`%IX0.0`), its GPIO (`IO8`) and the ladder variable that uses that address, if any.
+    - **LED animation:**
+      - DI and DO LEDs follow the bit values: green for inputs, orange for outputs. They are drawn dim when off.
+      - The RUN LED is on while running and blinks while paused. ERR lights on a compile or runtime error.
+      - All colours are CSS variables, so the light and dark themes both work.
+    - **Hardware profile:** a separate file in `ladder/io-profiles/`, not part of the ladder file. FORMAT §3 already keeps pin mapping out of `.ld.json`. The default is `esp32s3-devkitc-1.json`:
+      ```json
+      { "profile": "esp32s3-devkitc-1", "title": "ESP32-S3-WROOM-1 DevKitC-1",
+        "digitalInputs":  [ { "name": "DI0", "address": "%IX0.0", "gpio": 8 }, ... ],
+        "digitalOutputs": [ { "name": "DO0", "address": "%QX0.0", "gpio": 16 }, ... ],
+        "analogInputs":   [ { "name": "AI0", "address": "%IW2", "gpio": 1, "adc": "ADC1_CH0",
+                              "raw": [0, 4095] }, ... ] }
+      ```
+      Later profiles (another board, Modbus or expansion modules) are just more files. The view and the address picker read whichever profile is selected.
+    - **Default I/O map:** ESP32-S3-WROOM-1 DevKitC-1, 6 AI / 8 DI / 10 DO.
+
+      | Channels | Addresses | GPIO |
+      |---|---|---|
+      | DI0–DI7 | `%IX0.0`–`%IX0.7` | 8, 9, 10, 11, 12, 13, 14, 15 |
+      | DO0–DO9 | `%QX0.0`–`%QX1.1` | 16, 17, 18, 21, 39, 40, 41, 42, 47, 48 |
+      | AI0–AI5 | `%IW2`–`%IW7` (12-bit raw, 0–4095) | 1, 2, 4, 5, 6, 7 (ADC1_CH0, CH1, CH3, CH4, CH5, CH6) |
+
+      Reasons for this map:
+      - **Pins left free:**
+        - GPIO19/20: native USB, used by the USB-NCM link.
+        - GPIO43/44: UART0 console.
+        - GPIO0, 3, 45 and 46: strapping pins.
+        - GPIO35–37: octal PSRAM on N8R8/N16R8 modules.
+      - **Analog inputs:** only ADC1 is used, because ADC2 conflicts with Wi-Fi.
+      - **Room to grow:** inputs use bytes 0–3, so the full 32-input range `%IX0.0`–`%IX3.7` stays reserved for digital inputs. The analog words start at `%IW2` (bytes 4–5) so they never overlap it.
+      - **To verify on the real board:** GPIO48 drives the on-board RGB LED on DevKitC-1 v1.0 (v1.1 moved it to GPIO38), so DO9 may light it. GPIO39–42 are the JTAG pins, which are free because JTAG over USB is not used.
+
+14. **Simulation and user interaction.** Both use the protocol that already exists, so the same panels work with the Simulator and with the Device target.
+    - **Variable watch:** the existing `vars` poll every 250 ms, shown in a Watch tab in the side panel. Double-clicking a value forces it with `write`, as in the ST tab. Hidden `LD_…` variables are greyed out and filtered off by default.
+    - **I/O LEDs:** while running, `imgRead` polls `I` (bytes 0–15) and `Q` (bytes 0–1) on the same timer, and the replies drive the LEDs and bars.
+    - **BOOL inputs (Simulator):** clicking a DI terminal or LED toggles it (ON/OFF). Holding **Shift** while clicking makes it a push button that is ON while the mouse is held down. The new value is sent with `imgWrite`. A small hand icon marks inputs set by the user.
+    - **Analog inputs (Simulator):** a slider (0–4095) on each AI bar, sent with `imgWrite`.
+    - **Device target:** inputs show the real pins and cannot be clicked. Changing them on the device is forcing, which is a later feature.
+    - **Outputs** are display-only on both targets.
+    - **Open point for Phase 2:** confirm that the simulator scan does not overwrite `%I` from its `io` map. Otherwise a clicked input would be reset on the next scan.
+
+**Done when:**
+- Both tabs work.
+- The Variables panel edits a project and shows validation errors per row.
+- The I/O view draws the default profile, its LEDs follow a running program (in Phase 2, the program comes from the ST tab), and DI/AI inputs can be changed in the simulator.
 
 **Phase 3: Drawing and editing (3–5 days)**
-11. `ld-render.js` draws the diagram as SVG.
-12. `ld-editor.js` handles the palette, selection, series/parallel insert, delete, rung moves and shortcuts.
-13. `ld-props.js` is the property panel.
-14. `ld-vars.js` is the variable table.
-15. `ld-history.js` provides undo/redo.
+15. `ld-render.js` draws the diagram as SVG.
+16. `ld-editor.js` handles the palette, selection, series/parallel insert, delete, rung moves and shortcuts.
+17. `ld-props.js` is the property panel. Its variable fields use the Phase 2 address picker and type lists.
+18. `ld-history.js` provides undo/redo.
 
 **Phase 4: Save and load (1 day)**
-16. `ld-io.js` provides Download JSON, Open JSON and autosave.
-17. Loading checks three things in order: valid JSON, correct shape, correct meaning. If any check fails, an error box lists every problem with its path, for example `rungs[2].logic.series[0].var: undeclared variable "Strt"`. The current diagram is not replaced.
+19. `ld-io.js` provides Download JSON, Open JSON and autosave.
+20. Loading checks three things in order: valid JSON, correct shape, correct meaning. If any check fails, an error box lists every problem with its path, for example `rungs[2].logic.series[0].var: undeclared variable "Strt"`. The current diagram is not replaced.
 
 **Phase 5: Connecting to ST and the runtime (1–2 days)**
-18. A **Generate ST** button shows the ST or copies it to the ST tab.
-19. **Compile/Run** from the Ladder tab sends the ST through the existing `load` command.
-20. Live view: the existing `vars` poll lights up TRUE contacts and coils.
-21. The rung-to-line map turns a compile or runtime error line back into the rung that caused it.
+21. A **Generate ST** button shows the ST or copies it to the ST tab.
+22. **Compile/Run** from the Ladder tab sends the ST through the existing `load` command.
+23. Live view: the existing `vars` poll lights up TRUE contacts and coils.
+24. The rung-to-line map turns a compile or runtime error line back into the rung that caused it.
 
 **Phase 6: Hardening and docs (1–2 days)**
-22. Tests for every element, nested branches, edge contacts and every standard block.
-23. `ladder/README.md` explains how to extend each part.
+25. Tests for every element, nested branches, edge contacts and every standard block.
+26. `ladder/README.md` explains how to extend each part.
 
 ## Design rules that keep ladder convertible to ST
 
