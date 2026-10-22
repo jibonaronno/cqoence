@@ -84,6 +84,15 @@
     return E.types.isElementaryType(canonicalType(name));
   }
 
+  // Elementary type names for pickers, in a readable order.
+  function elementaryTypes() {
+    const T = E.types;
+    return ["BOOL"]
+      .concat(["SINT", "INT", "DINT", "LINT", "USINT", "UINT", "UDINT", "ULINT"].filter(t => T.INT_TYPES.has(t)))
+      .concat(["BYTE", "WORD", "DWORD", "LWORD"].filter(t => T.INT_TYPES.has(t)))
+      .concat(["REAL", "LREAL", "TIME", "DATE", "TOD", "DT", "STRING", "WSTRING", "CHAR", "WCHAR"].filter(t => T.isElementaryType(t)));
+  }
+
   function standardBlock(name) {
     const key = upper(name);
     return has(E.stdlib.FB_DEFS, key) ? E.stdlib.FB_DEFS[key] : null;
@@ -180,7 +189,7 @@
   return {
     FORMAT, VERSION, HIDDEN_PREFIX, SECTIONS, POU_KINDS, CONTACT_KINDS, COIL_KINDS, COMPARE_OPS,
     LOGIC_KINDS, OUTPUT_KINDS, PALETTE_HIDDEN, KEYWORDS,
-    has, upper, checkName, canonicalType, isElementaryType, standardBlock, isStandardFunction,
+    has, upper, checkName, canonicalType, isElementaryType, elementaryTypes, standardBlock, isStandardFunction,
     pouInterface, pouTable, blockDef, findPin, defaultPowerIn, defaultPowerOut, paletteBlocks
   };
 });

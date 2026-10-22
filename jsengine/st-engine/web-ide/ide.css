@@ -19,7 +19,7 @@ body {
 
 /* ---------------------------------------------------------------- toolbar */
 .toolbar {
-  display: flex; align-items: center; gap: 6px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
   padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--border);
 }
 .brand { font-weight: 700; color: var(--accent); margin-right: 8px; }

@@ -11,6 +11,12 @@ idf_component_register(SRCS "tusb_ncm_main.c" "web_server.c" "js_runtime.c" "js_
 set(ST_ENGINE_DIR "${CMAKE_CURRENT_LIST_DIR}/../../jsengine/st-engine")
 set(WWW_STAGE_DIR "${CMAKE_BINARY_DIR}/www")
 
+# Ladder editor scripts and styles (not the .md / .json design notes next to them).
+file(GLOB LADDER_FILES CONFIGURE_DEPENDS
+    "${ST_ENGINE_DIR}/web-ide/ladder/*.js"
+    "${ST_ENGINE_DIR}/web-ide/ladder/*.css")
+file(GLOB LADDER_PROFILES CONFIGURE_DEPENDS "${ST_ENGINE_DIR}/web-ide/ladder/io-profiles/*.js")
+
 set(stage_commands
     COMMAND ${CMAKE_COMMAND} -E rm -rf "${WWW_STAGE_DIR}"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_LIST_DIR}/../websrc" "${WWW_STAGE_DIR}"
@@ -19,8 +25,12 @@ set(stage_commands
         "${ST_ENGINE_DIR}/web-ide/index.html"
         "${ST_ENGINE_DIR}/web-ide/ide.css"
         "${ST_ENGINE_DIR}/web-ide/ide.js"
+        "${ST_ENGINE_DIR}/web-ide/tabs.js"
         "${ST_ENGINE_DIR}/dist/st-runtime.js"
-        "${WWW_STAGE_DIR}/ide")
+        "${WWW_STAGE_DIR}/ide"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${WWW_STAGE_DIR}/ide/ladder/io-profiles"
+    COMMAND ${CMAKE_COMMAND} -E copy ${LADDER_FILES} "${WWW_STAGE_DIR}/ide/ladder"
+    COMMAND ${CMAKE_COMMAND} -E copy ${LADDER_PROFILES} "${WWW_STAGE_DIR}/ide/ladder/io-profiles")
 if(CONFIG_ST_RUNTIME_SELFTEST)
     list(APPEND stage_commands
         COMMAND ${CMAKE_COMMAND} -E make_directory "${WWW_STAGE_DIR}/selftest"

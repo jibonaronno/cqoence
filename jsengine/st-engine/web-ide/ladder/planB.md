@@ -38,7 +38,7 @@ These files run in Node, so they can be tested without a browser.
 8. `ld-codegen.js`: turns the project into one ST `PROGRAM` and records which ST lines belong to which rung.
 9. Tests: round-trip save/load, bad-JSON rejection, and a compile of the generated ST with `STEngine.compile`.
 
-**Phase 2: Tabs and the visual sections of the Ladder tab (2–3 days)**
+**Phase 2: Tabs and the visual sections of the Ladder tab (2–3 days)** — done, see `planB-Phase 2.md`
 
 Phase 2 builds the screen layout and the panels around the diagram:
 - the variable tables;
@@ -96,7 +96,7 @@ Each panel is drawn from data (the ladder project, a hardware profile, the runti
       - DI and DO LEDs follow the bit values: green for inputs, orange for outputs. They are drawn dim when off.
       - The RUN LED is on while running and blinks while paused. ERR lights on a compile or runtime error.
       - All colours are CSS variables, so the light and dark themes both work.
-    - **Hardware profile:** a separate file in `ladder/io-profiles/`, not part of the ladder file. FORMAT §3 already keeps pin mapping out of `.ld.json`. The default is `esp32s3-devkitc-1.json`:
+    - **Hardware profile:** a separate file in `ladder/io-profiles/`, not part of the ladder file. FORMAT §3 already keeps pin mapping out of `.ld.json`. The default is `esp32s3-devkitc-1.js`: JSON-shaped data in a `.js` file, so it loads with a `<script>` tag from `file://`, a dev server and the device alike:
       ```json
       { "profile": "esp32s3-devkitc-1", "title": "ESP32-S3-WROOM-1 DevKitC-1",
         "digitalInputs":  [ { "name": "DI0", "address": "%IX0.0", "gpio": 8 }, ... ],
@@ -121,7 +121,7 @@ Each panel is drawn from data (the ladder project, a hardware profile, the runti
         - GPIO35–37: octal PSRAM on N8R8/N16R8 modules.
       - **Analog inputs:** only ADC1 is used, because ADC2 conflicts with Wi-Fi.
       - **Room to grow:** inputs use bytes 0–3, so the full 32-input range `%IX0.0`–`%IX3.7` stays reserved for digital inputs. The analog words start at `%IW2` (bytes 4–5) so they never overlap it.
-      - **To verify on the real board:** GPIO48 drives the on-board RGB LED on DevKitC-1 v1.0 (v1.1 moved it to GPIO38), so DO9 may light it. GPIO39–42 are the JTAG pins, which are free because JTAG over USB is not used.
+      - **Board revision:** the target board is DevKitC-1 **v1.1**, whose RGB LED is on GPIO38, so GPIO48 is free for DO9. GPIO39–42 are the JTAG pins, which are free because JTAG over USB is not used.
 
 14. **Simulation and user interaction.** Both use the protocol that already exists, so the same panels work with the Simulator and with the Device target.
     - **Variable watch:** the existing `vars` poll every 250 ms, shown in a Watch tab in the side panel. Double-clicking a value forces it with `write`, as in the ST tab. Hidden `LD_…` variables are greyed out and filtered off by default.
@@ -130,7 +130,7 @@ Each panel is drawn from data (the ladder project, a hardware profile, the runti
     - **Analog inputs (Simulator):** a slider (0–4095) on each AI bar, sent with `imgWrite`.
     - **Device target:** inputs show the real pins and cannot be clicked. Changing them on the device is forcing, which is a later feature.
     - **Outputs** are display-only on both targets.
-    - **Open point for Phase 2:** confirm that the simulator scan does not overwrite `%I` from its `io` map. Otherwise a clicked input would be reset on the next scan.
+    - **Checked:** the simulator scan keeps `%I` values written with `imgWrite`, so a clicked input stays set (covered by `test/ld-ioprofile.test.js`).
 
 **Done when:**
 - Both tabs work.
