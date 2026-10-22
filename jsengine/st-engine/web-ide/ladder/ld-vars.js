@@ -1,0 +1,241 @@
+// Variables panel of the Ladder tab: one table for VAR_GLOBAL variables and one
+// for the program's VAR_INPUT / VAR_OUTPUT / VAR variables. Every edit goes
+// through LD.model; ld-tab.js then re-validates and calls render() again,
+// and the errors whose path starts with variables[i] are shown on row i.
+"use strict";
+
+(function (root) {
+  const LD = root.LD;
+  const { catalog, model, ioprofile } = LD;
+
+  const FIELDS = ["name", "type", "section", "address", "init", "comment"];
+  const PROGRAM_SECTIONS = ["VAR_INPUT", "VAR_OUTPUT", "VAR"];
+
+  function el(tag, attrs, children) {
+    const node = document.createElement(tag);
+    for (const key of Object.keys(attrs || {})) {
+      if (key === "text") node.textContent = attrs[key];
+      else if (key === "className") node.className = attrs[key];
+      else if (attrs[key] !== undefined && attrs[key] !== false) node.setAttribute(key, attrs[key] === true ? "" : attrs[key]);
+    }
+    for (const child of children || []) node.append(child);
+    return node;
+  }
+
+  class VariablesPanel {
+    // ctx: { project, profile, problems, change(label, fn), log(text, level) } from ld-tab.js
+    constructor(container, ctx) {
+      this.container = container;
+      this.ctx = ctx;
+      this.uid = 0;
+    }
+
+    render() {
+      // Keep the focused cell across the re-render (Tab moves on while we redraw).
+      const active = document.activeElement;
+      const focusKey = active && this.container.contains(active) ? active.dataset.key : null;
+
+      const project = this.ctx.project;
+      const rows = project.variables.map((v, index) => ({ v, index }));
+      const globals = rows.filter(r => r.v.section === "VAR_GLOBAL");
+      const locals = rows.filter(r => r.v.section !== "VAR_GLOBAL");
+
+      this.container.textContent = "";
+      this.container.append(
+        this.table("Global variables", "VAR_GLOBAL is visible to every POU (VAR_EXTERNAL)", globals, true),
+        this.table(`Program variables (${project.program})`, "VAR_INPUT, VAR_OUTPUT and VAR of the program", locals, false)
+      );
+
+      if (focusKey) {
+        const target = this.container.querySelector(`[data-key="${focusKey}"]`);
+        if (target) target.focus();
+      }
+    }
+
+    table(title, hint, rows, global) {
+      const head = el("tr", {}, ["Name", "Type", "Section", "Address", "Init", "Comment", ""].map(t => el("th", { text: t })));
+      const body = el("tbody");
+      for (const row of rows) body.append(this.row(row.v, row.index));
+      if (rows.length === 0) body.append(el("tr", { className: "ld-empty" }, [el("td", { colspan: 7, text: "No variables yet." })]));
+
+      const add = el("button", { className: "small", type: "button", text: global ? "+ Global variable" : "+ Variable" });
+      add.addEventListener("click", () => this.add(global));
+
+      return el("section", { className: "ld-vartable" }, [
+        el("h3", { title: hint }, [el("span", { text: title }), add]),
+        el("div", { className: "ld-tablewrap" }, [el("table", {}, [el("thead", {}, [head]), body])])
+      ]);
+    }
+
+    row(v, index) {
+      const problems = this.problemsFor(index);
+      const isBlock = !catalog.isElementaryType(v.type);
+      const tr = el("tr", { "data-index": index });
+
+      const cell = (field, control) => {
+        control.dataset.key = `${index}.${field}`;
+        control.setAttribute("aria-label", `${v.name} ${field}`);
+        const message = problems[field];
+        if (message) {
+          control.classList.add("bad");
+          control.title = message;
+        }
+        const td = el("td", { className: `f-${field}` }, [control]);
+        tr.append(td);
+        return control;
+      };
+
+      const name = cell("name", el("input", { value: v.name, spellcheck: "false" }));
+      name.addEventListener("change", () => this.rename(v.name, name.value.trim()));
+
+      const type = cell("type", this.typeSelect(v.type));
+      type.addEventListener("change", () => this.update(v.name, { type: type.value }, isBlockType(type.value)));
+
+      const section = cell("section", this.sectionSelect(v.section));
+      section.addEventListener("change", () => this.update(v.name, { section: section.value }));
+
+      const address = cell("address", el("input", {
+        value: v.address || "", placeholder: isBlock ? "" : "%IX0.0", disabled: isBlock, spellcheck: "false",
+        list: this.addressList(tr, v, index)
+      }));
+      address.addEventListener("change", () => this.update(v.name, { address: address.value.trim() }));
+      this.addressHint(address, v, problems.address);
+
+      const init = cell("init", el("input", { value: v.init || "", disabled: isBlock, spellcheck: "false",
+        placeholder: isBlock ? "" : "default" }));
+      init.addEventListener("change", () => this.update(v.name, { init: init.value.trim() }));
+
+      const comment = cell("comment", el("input", { value: v.comment || "" }));
+      comment.addEventListener("change", () => this.update(v.name, { comment: comment.value }));
+
+      const remove = el("button", { className: "small ld-del", type: "button", title: `Delete ${v.name}`, text: "✕" });
+      remove.dataset.key = `${index}.delete`;
+      remove.addEventListener("click", () => this.ctx.change(`delete ${v.name}`, (p, m) => m.removeVariable(p, v.name)));
+      tr.append(el("td", {}, [remove]));
+
+      if (problems.row) {
+        name.classList.add("bad");
+        name.title = problems.row;
+      }
+      return tr;
+
+      function isBlockType(t) {
+        return !catalog.isElementaryType(t);
+      }
+    }
+
+    // { name, type, section, address, init, comment, row } -> first message for that field.
+    problemsFor(index) {
+      const out = {};
+      const prefix = `variables[${index}]`;
+      for (const p of this.ctx.problems) {
+        if (!p.path || (p.path !== prefix && !p.path.startsWith(`${prefix}.`))) continue;
+        const field = p.path === prefix ? "row" : p.path.slice(prefix.length + 1);
+        const key = FIELDS.includes(field) ? field : "row";
+        if (!out[key]) out[key] = p.message;
+      }
+      return out;
+    }
+
+    typeSelect(current) {
+      const select = el("select");
+      const groups = [
+        ["Elementary", catalog.elementaryTypes()],
+        ["Standard blocks", Object.keys(STEngine.stdlib.FB_DEFS).filter(n => !catalog.PALETTE_HIDDEN.includes(n))],
+        ["Function blocks in this file", (this.ctx.project.pous || []).filter(p => p.kind === "FUNCTION_BLOCK").map(p => p.name)]
+      ];
+      let found = false;
+      for (const [label, names] of groups) {
+        if (names.length === 0) continue;
+        const group = el("optgroup", { label });
+        for (const n of names) {
+          const selected = catalog.upper(n) === catalog.upper(catalog.canonicalType(current));
+          if (selected) found = true;
+          group.append(el("option", { value: n, text: n, selected }));
+        }
+        select.append(group);
+      }
+      if (!found) select.prepend(el("option", { value: current, text: `${current} (unknown)`, selected: true }));
+      return select;
+    }
+
+    sectionSelect(current) {
+      const select = el("select");
+      const labels = { VAR_INPUT: "INPUT", VAR_OUTPUT: "OUTPUT", VAR: "VAR", VAR_GLOBAL: "GLOBAL" };
+      for (const s of PROGRAM_SECTIONS.concat(["VAR_GLOBAL"])) {
+        select.append(el("option", { value: s, text: labels[s], title: s, selected: s === current }));
+      }
+      return select;
+    }
+
+    // A <datalist> of free profile channels that fit the type (plus the current address).
+    addressList(tr, v, index) {
+      const profile = this.ctx.profile;
+      if (!profile || !catalog.isElementaryType(v.type)) return undefined;
+      const used = new Set();
+      for (const other of this.ctx.project.variables) {
+        if (other === v || !other.address) continue;
+        const ch = ioprofile.findChannel(profile, other.address);
+        if (ch) used.add(ch.name);
+      }
+      const id = `ldAddr${index}_${++this.uid}`;
+      const list = el("datalist", { id });
+      for (const ch of ioprofile.fitting(profile, catalog.canonicalType(v.type))) {
+        if (used.has(ch.name)) continue;
+        const pin = ch.gpio !== undefined ? ` · GPIO${ch.gpio}` : "";
+        list.append(el("option", { value: ch.address, label: `${ch.name}${pin}` }));
+      }
+      tr.append(list);
+      return id;
+    }
+
+    // An address the profile has no channel for is fine in the file; say so softly.
+    addressHint(input, v, error) {
+      const profile = this.ctx.profile;
+      if (error || !v.address || !profile) return;
+      const ch = ioprofile.findChannel(profile, v.address);
+      if (ch) {
+        input.title = `${ch.name}${ch.gpio !== undefined ? ` on GPIO${ch.gpio}` : ""} (${profile.title})`;
+      } else {
+        input.classList.add("hint");
+        input.title = `No ${profile.title} channel at ${v.address}; it still works as memory in the image.`;
+      }
+    }
+
+    add(global) {
+      this.ctx.change("add variable", (p, m) => {
+        let n = p.variables.length + 1;
+        while (m.findVariable(p, `Var${n}`)) n++;
+        const v = m.addVariable(p, { name: `Var${n}`, type: "BOOL", section: global ? "VAR_GLOBAL" : "VAR" });
+        this.focusAfter = `${p.variables.indexOf(v)}.name`;
+      });
+      setTimeout(() => this.focus(this.focusAfter), 0);      // after ld-tab.js redraws
+    }
+
+    focus(key) {
+      const target = key && this.container.querySelector(`[data-key="${key}"]`);
+      if (target) {
+        target.focus();
+        if (target.select) target.select();
+      }
+    }
+
+    rename(oldName, newName) {
+      if (newName === oldName) return;
+      this.ctx.change(`rename ${oldName}`, (p, m) => {
+        const mentions = m.renameVariable(p, oldName, newName);
+        if (mentions.length) {
+          this.ctx.log(`Renamed ${oldName} to ${newName}. These boxes still use the old name in their text: ${mentions.join(", ")}`, "warn");
+        }
+      });
+    }
+
+    // Changing to a block type drops address and init, which blocks cannot have.
+    update(name, changes, toBlock) {
+      if (toBlock) Object.assign(changes, { address: undefined, init: undefined });
+      this.ctx.change(`edit ${name}`, (p, m) => m.updateVariable(p, name, changes));
+    }
+  }
+
+  LD.VariablesPanel = VariablesPanel;
+})(typeof self !== "undefined" ? self : this);

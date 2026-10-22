@@ -28,7 +28,7 @@ Every build assembles the 2 MB `www` LittleFS image in `build/www/` and flashes 
 | Path on device | Source |
 | -------------- | ------ |
 | `/` | `websrc/` (device pages; root serves `websrc/index.html`) |
-| `/ide/` | `../jsengine/st-engine/web-ide/{index.html,ide.css,ide.js}` and `../jsengine/st-engine/dist/st-runtime.js` |
+| `/ide/` | `../jsengine/st-engine/web-ide/{index.html,ide.css,ide.js,tabs.js}`, the ladder editor's `web-ide/ladder/*.js`, `*.css` and `io-profiles/*.js`, and `../jsengine/st-engine/dist/st-runtime.js` |
 | `/selftest/` | `../jsengine/st-engine/dist/*.bundle.js`, only with `CONFIG_ST_RUNTIME_SELFTEST` |
 
 `/ide/st-runtime.js` is used twice: the firmware loads it into JerryScript at boot, and the IDE page loads it for its offline simulator. After changing the engine, run `npm run bundle` in `jsengine/st-engine`, then rebuild and flash.

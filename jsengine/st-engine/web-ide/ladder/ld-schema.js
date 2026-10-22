@@ -1,0 +1,166 @@
+// Shape check of a parsed ladder file (FORMAT-v1.md §7 stages 2 and 3):
+// format/version, field types, required keys, one kind key per node,
+// unknown keys, enum values and list lengths. Meaning is ld-validate.js.
+"use strict";
+
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) {
+    module.exports = factory(require("./ld-catalog"));
+  } else {
+    root.LD = root.LD || {};
+    root.LD.schema = factory(root.LD.catalog);
+  }
+})(typeof self !== "undefined" ? self : this, function (catalog) {
+  const { has } = catalog;
+
+  const TOP = {
+    format: { type: "string", required: true },
+    version: { type: "integer", required: true },
+    program: { type: "string", required: true },
+    comment: { type: "string" },
+    pous: { type: "array" },
+    variables: { type: "array", required: true },
+    rungs: { type: "array", required: true },
+    meta: { type: "object" }
+  };
+  const POU = {
+    id: { type: "string", required: true },
+    name: { type: "string", required: true },
+    kind: { type: "string", required: true, enum: catalog.POU_KINDS },
+    source: { type: "string", required: true },
+    comment: { type: "string" }
+  };
+  const VARIABLE = {
+    name: { type: "string", required: true },
+    type: { type: "string", required: true },
+    section: { type: "string", required: true, enum: catalog.SECTIONS },
+    address: { type: "string" },
+    init: { type: "string" },
+    comment: { type: "string" }
+  };
+  const RUNG = {
+    id: { type: "string", required: true },
+    comment: { type: "string" },
+    logic: { type: "node", required: true },
+    outputs: { type: "outputs", required: true }
+  };
+
+  const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
+  const quoteList = list => list.map(k => `"${k}"`).join(", ");
+
+  function typeOf(v) {
+    if (v === null) return "null";
+    if (Array.isArray(v)) return "array";
+    return typeof v;
+  }
+
+  // Stage 2. Returns an error message or null.
+  function checkHeader(doc) {
+    if (!isObject(doc)) return "Not a ladder file (top level is not an object)";
+    if (!has(doc, "format")) return 'Not a ladder file (missing "format")';
+    if (doc.format !== catalog.FORMAT) return `Not a ladder file (format is ${JSON.stringify(doc.format)})`;
+    if (!has(doc, "version")) return 'Not a ladder file (missing "version")';
+    if (!Number.isInteger(doc.version)) return `Invalid version ${JSON.stringify(doc.version)}`;
+    if (doc.version !== catalog.VERSION) return `Unsupported version ${doc.version}`;
+    return null;
+  }
+
+  // Stage 3. Returns [{ path, message }]; empty means the shape is right.
+  function checkShape(doc) {
+    const errors = [];
+    const add = (path, message) => errors.push({ path, message });
+
+    function checkValue(path, value, spec) {
+      switch (spec.type) {
+        case "string":
+          if (typeof value !== "string") return add(path, `must be a string, got ${typeOf(value)}`);
+          if (spec.enum && !spec.enum.includes(value)) add(path, `must be one of ${quoteList(spec.enum)}, got "${value}"`);
+          return;
+        case "integer":
+          if (!Number.isInteger(value)) add(path, `must be an integer, got ${typeOf(value)}`);
+          return;
+        case "object":
+          if (!isObject(value)) add(path, `must be an object, got ${typeOf(value)}`);
+          return;
+        case "array":
+          if (!Array.isArray(value)) add(path, `must be an array, got ${typeOf(value)}`);
+          return;
+        case "strings":
+          if (!Array.isArray(value)) return add(path, `must be an array, got ${typeOf(value)}`);
+          value.forEach((v, i) => { if (typeof v !== "string") add(`${path}[${i}]`, `must be a string, got ${typeOf(v)}`); });
+          return;
+        case "map":
+          if (!isObject(value)) return add(path, `must be an object, got ${typeOf(value)}`);
+          for (const k of Object.keys(value)) {
+            if (typeof value[k] !== "string") add(`${path}.${k}`, `must be a string, got ${typeOf(value[k])}`);
+          }
+          return;
+        case "node":
+          if (value !== null) checkNode(path, value, catalog.LOGIC_KINDS, catalog.OUTPUT_KINDS, "logic");
+          return;
+        case "nodes":
+          if (!Array.isArray(value)) return add(path, `must be an array, got ${typeOf(value)}`);
+          if (value.length < 2) add(path, `needs at least 2 items, got ${value.length}`);
+          value.forEach((v, i) => checkNode(`${path}[${i}]`, v, catalog.LOGIC_KINDS, catalog.OUTPUT_KINDS, "logic"));
+          return;
+        case "outputs":
+          if (!Array.isArray(value)) return add(path, `must be an array, got ${typeOf(value)}`);
+          if (value.length < 1) add(path, "needs at least 1 output");
+          value.forEach((v, i) => checkNode(`${path}[${i}]`, v, catalog.OUTPUT_KINDS, catalog.LOGIC_KINDS, "output"));
+          return;
+        default:
+          throw new Error(`ld-schema: unknown field type ${spec.type}`);
+      }
+    }
+
+    function checkFields(path, obj, fields, skip) {
+      for (const key of Object.keys(fields)) {
+        if (!has(obj, key)) {
+          if (fields[key].required) add(path, `missing "${key}"`);
+          continue;
+        }
+        checkValue(`${path}.${key}`, obj[key], fields[key]);
+      }
+      for (const key of Object.keys(obj)) {
+        if (!has(fields, key) && !(skip && skip.includes(key))) add(`${path}.${key}`, `unknown key "${key}"`);
+      }
+    }
+
+    function checkObject(path, value, fields) {
+      if (!isObject(value)) return add(path, `must be an object, got ${typeOf(value)}`);
+      checkFields(path, value, fields);
+    }
+
+    // kinds: the allowed node kinds here; other: kinds that belong on the other side.
+    function checkNode(path, node, kinds, other, side) {
+      if (!isObject(node)) return add(path, `must be an object, got ${typeOf(node)}`);
+      const found = Object.keys(node).filter(k => has(kinds, k));
+      const wrongSide = Object.keys(node).filter(k => has(other, k));
+      if (found.length === 0) {
+        if (wrongSide.length > 0) return add(path, `"${wrongSide[0]}" is not allowed in ${side === "logic" ? "rung logic" : "rung outputs"}`);
+        const unknown = Object.keys(node).filter(k => k !== "id" && k !== "comment");
+        if (unknown.length > 0) return add(path, `unknown node kind "${unknown[0]}"`);
+        return add(path, `node has no kind (expected one of ${quoteList(Object.keys(kinds))})`);
+      }
+      if (found.length > 1) return add(path, `node has more than one kind: ${quoteList(found)}`);
+      const kind = found[0];
+      const def = kinds[kind];
+      checkValue(`${path}.${kind}`, node[kind], { type: def.value, enum: def.enum });
+      const fields = Object.assign({ id: { type: "string", required: true }, comment: { type: "string" } }, def.fields);
+      checkFields(path, node, fields, [kind]);
+    }
+
+    const header = checkHeader(doc);
+    if (header) return [{ path: "", message: header }];
+
+    checkFields("", doc, TOP);
+    if (Array.isArray(doc.pous)) doc.pous.forEach((p, i) => checkObject(`pous[${i}]`, p, POU));
+    if (Array.isArray(doc.variables)) doc.variables.forEach((v, i) => checkObject(`variables[${i}]`, v, VARIABLE));
+    if (Array.isArray(doc.rungs)) doc.rungs.forEach((r, i) => checkObject(`rungs[${i}]`, r, RUNG));
+
+    for (const e of errors) e.path = e.path.replace(/^\./, "");
+    return errors;
+  }
+
+  return { checkHeader, checkShape };
+});

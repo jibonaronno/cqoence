@@ -345,6 +345,7 @@
       for (const entry of entries) {
         const tr = document.createElement("tr");
         if (!entry.leaf) tr.className = "group";
+        if (/(^|[.])LD_/i.test(entry.path)) tr.classList.add("generated");   // hidden ladder names
         const label = entry.depth > 0 ? entry.path.slice(entry.path.search(/[.[][^.[]*$/)) : entry.path;
         const cells = [label, entry.type, entry.kind, ""].map(text => {
           const td = document.createElement("td");
@@ -456,6 +457,8 @@
       this.breakpoints = new Set(JSON.parse(localStorage.getItem(BP_KEY) || "[]"));
       this.errors = new Set();
       this.current = null;
+      this.listeners = [];          // see on()
+      this.imageRequests = 0;       // imgRead replies still owed to readImage() callers
 
       this.editor.value = localStorage.getItem(STORAGE_KEY) || DEFAULT_SOURCE;
       this.editor.setMarkers({ breakpoints: this.breakpoints });
@@ -485,6 +488,7 @@
     connect() {
       if (this.device) this.device.close();
       this.connected = false;
+      this.imageRequests = 0;
       this.loaded = false;
       this.dirty = true;
       this.state = "empty";
@@ -504,6 +508,39 @@
         this.refresh();
       };
       this.device.connect();
+    }
+
+    // -------------------------------------------- hooks for other tabs
+    // listener(message) gets every device event, plus { evt: "ide-state",
+    // state, connected, loaded, target } whenever the IDE state changes.
+
+    on(listener) {
+      this.listeners.push(listener);
+    }
+
+    notify(message) {
+      for (const listener of this.listeners) {
+        try {
+          listener(message);
+        } catch (error) {
+          this.console.log(`Listener error: ${error.message}`, "error");
+        }
+      }
+    }
+
+    get target() {
+      return $("target").value;
+    }
+
+    // The reply arrives as an "image" event for the listeners, not in the console.
+    readImage(area, start, count) {
+      if (!this.connected) return;
+      this.imageRequests++;
+      this.send({ cmd: "imgRead", area, start, count });
+    }
+
+    writeImage(area, start, words) {
+      if (this.connected) this.send({ cmd: "imgWrite", area, start, words });
     }
 
     send(message) {
@@ -563,6 +600,7 @@
     // ------------------------------------------------------------- events
 
     receive(message) {
+      this.notify(message);
       switch (message.evt) {
         case "compiled": return this.onCompiled(message);
         case "breakpoints":
@@ -598,6 +636,7 @@
             (message.overruns ? `  overruns ${message.overruns}` : "");
           return;
         case "error":
+          if (message.cmd === "imgRead" && this.imageRequests > 0) this.imageRequests--;
           if (message.cmd) {
             this.console.log(`${message.cmd}: ${message.msg}`, "error");
             return;
@@ -613,6 +652,10 @@
           this.setState(message.state);
           return;
         case "image":
+          if (this.imageRequests > 0) {
+            this.imageRequests--;
+            return;
+          }
           this.console.log(`%${message.area}W${message.start}..: ${message.words.join(", ")}`);
           return;
         case "log":
@@ -672,6 +715,7 @@
       const bar = document.querySelector(".status");
       bar.className = "status" + (!this.connected ? " offline"
         : this.state === "error" ? " error" : this.state === "paused" ? " paused" : "");
+      this.notify({ evt: "ide-state", state: this.state, connected: this.connected, loaded: this.loaded, target: this.target });
     }
 
     // ----------------------------------------------------------- shortcuts
@@ -703,5 +747,6 @@
     const app = new App();
     window.ideApp = app;
     window.App = app;
+    window.dispatchEvent(new CustomEvent("ide:ready", { detail: app }));
   });
 })();
