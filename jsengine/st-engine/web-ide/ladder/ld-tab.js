@@ -3,8 +3,9 @@
 // problems) to the IDE. It talks to the runtime only through ide.js hooks:
 // app.on() for events, app.readImage() / app.writeImage() for the I/O image.
 //
-// Phase 2 scope: the toolbar still runs the ST Editor program; Run with the
-// generated ST comes in Phase 5, rung drawing in Phase 3, files in Phase 4.
+// The toolbar still runs the ST Editor program; Run with the generated ST comes
+// in Phase 5, files in Phase 4. Rung editing (Phase 3) is ld-editor.js, the
+// property panel ld-props.js, POU sources ld-pous.js, undo ld-history.js.
 "use strict";
 
 (function (root) {
@@ -41,9 +42,15 @@
       this.ide = { state: app.state, connected: app.connected, loaded: app.loaded, target: app.target };
       this.visible = false;
       this.comUntil = 0;
+      this.selection = null;           // { id } of a rung, logic node or output
+      this.history = new LD.History(100);
+      this.problemsById = new Map();
 
       this.vars = new LD.VariablesPanel($("ldVars"), this.panelContext());
       this.io = new LD.IOView($("ldIO"), this.ioContext());
+      this.editor = new LD.LadderEditor($("ldCanvas"), this.editorContext());
+      this.props = new LD.PropertyPanel($("ldProps"), this.editorContext());
+      this.pous = new LD.PouPanel($("ldPous"), this.panelContext());
 
       this.setupPanes();
       this.revalidate();
@@ -53,28 +60,62 @@
       window.addEventListener("ide:tab", event => this.onTab(event.detail));
       this.onTab(document.body.dataset.tab || "st");
       setInterval(() => this.poll(), POLL_MS);
+      document.addEventListener("keydown", event => this.onGlobalKey(event));
+    }
+
+    // Ctrl+Z / Ctrl+Y anywhere in the Ladder tab, except in text fields
+    // (they keep their own undo). The canvas handles its own keys.
+    onGlobalKey(event) {
+      if (!this.visible || !(event.ctrlKey || event.metaKey)) return;
+      const t = event.target;
+      if (t.closest && (t.closest("input, textarea, select") || t.closest(".ld-scroll"))) return;
+      const key = event.key.toLowerCase();
+      if (key === "z") { event.preventDefault(); if (event.shiftKey) this.redo(); else this.undo(); }
+      else if (key === "y") { event.preventDefault(); this.redo(); }
     }
 
     // ----------------------------------------------------------- project
 
+    // The autosave is written by this editor and often holds work in progress
+    // (a rung without an output, a contact without a variable), so it only needs
+    // a ladder header and the two lists; every other problem is listed as usual.
     loadProject() {
       const text = storage(PROJECT_KEY);
       if (text) {
-        const r = check.checkText(text);
-        if (r.ok) return r.project;
-        this.app.console.log(`Saved ladder project could not be loaded:\n${check.formatErrors(r.errors)}`, "warn");
+        let errors;
+        try {
+          const doc = JSON.parse(text);
+          const header = LD.schema.checkHeader(doc);
+          if (!header && Array.isArray(doc.variables) && Array.isArray(doc.rungs)) return doc;
+          errors = [{ path: "", message: header || "variables and rungs must be lists" }];
+        } catch (error) {
+          errors = [{ path: "", message: error.message }];
+        }
+        this.app.console.log(`Saved ladder project could not be loaded:\n${check.formatErrors(errors)}`, "warn");
       }
       return model.createProject("Main");
     }
 
-    // Runs fn(project, model); on success saves, re-validates and redraws.
-    change(label, fn) {
+    // Runs fn(project, model) as one undoable step, then saves, re-validates and
+    // redraws. after() may return the new selection. A failing fn is rolled back.
+    change(label, fn, after) {
+      const before = model.toJSON(this.project);
       try {
         fn(this.project, model);
       } catch (error) {
         this.app.console.log(`Ladder: cannot ${label}: ${error.message}`, "error");
+        this.project = JSON.parse(before);
       }
-      storage(PROJECT_KEY, model.toJSON(this.project));
+      const text = model.toJSON(this.project);
+      if (text !== before) this.history.record(before, label);
+      if (after) this.selection = after();
+      this.settle(text);
+    }
+
+    // After any change of this.project: keep the selection valid, save, check, redraw.
+    settle(text) {
+      if (this.selection && !LD.edit.where(this.project, this.selection.id)) this.selection = null;
+      storage(PROJECT_KEY, text || model.toJSON(this.project));
       this.revalidate();
       // Redraw after the browser has moved focus (Tab from a cell fires "change"
       // first); the panels then put focus back on the same cell.
@@ -97,14 +138,45 @@
       } else {
         this.problems = [];
       }
+      // Messages per rung / element id, for the red outlines in the diagram.
+      this.problemsById = new Map();
+      for (const p of this.problems) {
+        const at = model.locatePath(this.project, p.path);
+        if (!at) continue;
+        const rest = p.path.slice(at.path.length).replace(/^\./, "");
+        if (!this.problemsById.has(at.id)) this.problemsById.set(at.id, []);
+        this.problemsById.get(at.id).push(rest ? `${rest}: ${p.message}` : p.message);
+      }
     }
 
     renderAll() {
       this.vars.render();
       this.io.render();
+      this.pous.render();
       this.renderPalette();
-      this.renderCanvas();
+      this.editor.render();
+      this.props.render();
       this.renderProblems();
+      this.editor.reveal();
+    }
+
+    select(selection) {
+      this.selection = selection && LD.edit.where(this.project, selection.id) ? { id: selection.id } : null;
+      this.editor.render();
+      this.props.render();
+      this.editor.reveal();
+    }
+
+    undo() { this.restore(this.history.undo(model.toJSON(this.project)), "undo"); }
+    redo() { this.restore(this.history.redo(model.toJSON(this.project)), "redo"); }
+
+    // Snapshots are our own saved text (and may hold work in progress that does
+    // not validate yet), so they are restored as they are.
+    restore(text, what) {
+      if (text === null) return;
+      this.project = JSON.parse(text);
+      this.settle(text);
+      this.app.console.log(`Ladder: ${what}`, "");
     }
 
     // ---------------------------------------------------------- contexts
@@ -115,7 +187,24 @@
         get project() { return tab.project; },
         get profile() { return tab.profile; },
         get problems() { return tab.problems; },
-        change: (label, fn) => tab.change(label, fn),
+        change: (label, fn, after) => tab.change(label, fn, after),
+        log: (text, level) => tab.app.console.log(text, level)
+      };
+    }
+
+    editorContext() {
+      const tab = this;
+      return {
+        get project() { return tab.project; },
+        get problems() { return tab.problems; },
+        get problemsById() { return tab.problemsById; },
+        get selection() { return tab.selection; },
+        get history() { return tab.history; },
+        select: sel => tab.select(sel),
+        change: (label, fn, after) => tab.change(label, fn, after),
+        undo: () => tab.undo(),
+        redo: () => tab.redo(),
+        focusProps: () => tab.props.focusFirst(),
         log: (text, level) => tab.app.console.log(text, level)
       };
     }
@@ -280,23 +369,29 @@
       const box = $("ldPalette");
       box.textContent = "";
       const groups = [
-        ["Contacts", [["NO", "┤ ├", "Normally open"], ["NC", "┤/├", "Normally closed"], ["P", "┤P├", "Rising edge"], ["N", "┤N├", "Falling edge"]]],
-        ["Coils", [["normal", "( )", "Coil"], ["negated", "(/)", "Negated coil"], ["set", "(S)", "Set coil"], ["reset", "(R)", "Reset coil"]]],
-        ["Boxes", [["compare", "a>b", "Compare"], ["expr", "ST?", "ST condition (expr)"], ["move", "MOV", "Move"], ["func", "f()", "Function"], ["execute", "ST;", "ST statements (execute)"]]],
-        ["Blocks", catalog.paletteBlocks(this.project).map(d => [d.name, d.name, `${d.name}${d.user ? " (this file)" : ""}`])]
+        ["Contacts", [
+          [{ kind: "contact", mode: "NO" }, "┤ ├", "Normally open"], [{ kind: "contact", mode: "NC" }, "┤/├", "Normally closed"],
+          [{ kind: "contact", mode: "P" }, "┤P├", "Rising edge"], [{ kind: "contact", mode: "N" }, "┤N├", "Falling edge"]]],
+        ["Coils", [
+          [{ kind: "coil", mode: "normal" }, "( )", "Coil"], [{ kind: "coil", mode: "negated" }, "(/)", "Negated coil"],
+          [{ kind: "coil", mode: "set" }, "(S)", "Set coil"], [{ kind: "coil", mode: "reset" }, "(R)", "Reset coil"]]],
+        ["Boxes", [
+          [{ kind: "compare" }, "a>b", "Compare"], [{ kind: "expr" }, "ST?", "ST condition (expr)"],
+          [{ kind: "move" }, "MOV", "Move"], [{ kind: "func" }, "f()", "Function"], [{ kind: "execute" }, "ST;", "ST statements (execute)"]]],
+        ["Blocks", catalog.paletteBlocks(this.project).map(d => [{ kind: "block", block: d.name }, d.name, `${d.name}${d.user ? " (this file)" : ""}`])]
       ];
       for (const [title, items] of groups) {
         const section = document.createElement("section");
         const h = document.createElement("h3");
         h.textContent = title;
         section.append(h);
-        for (const [id, symbol, label] of items) {
+        for (const [spec, symbol, label] of items) {
           const item = document.createElement("button");
           item.type = "button";
           item.className = "ld-tool";
-          item.disabled = true;
-          item.title = `${label}: placing elements comes with the rung editor (Phase 3)`;
-          item.dataset.kind = id;
+          item.title = `${label}: insert at the selection (see Insert After / Before / Branch); with nothing selected, start a new rung`;
+          item.dataset.kind = spec.block || spec.mode || spec.kind;
+          item.addEventListener("click", () => this.editor.insert(spec));
           const sym = document.createElement("span");
           sym.className = "sym";
           sym.textContent = symbol;
@@ -310,43 +405,6 @@
         }
         box.append(section);
       }
-    }
-
-    renderCanvas() {
-      const canvas = $("ldCanvas");
-      canvas.textContent = "";
-
-      const head = document.createElement("div");
-      head.className = "ld-canvashead";
-      const label = document.createElement("label");
-      label.textContent = "PROGRAM";
-      const input = document.createElement("input");
-      input.id = "ldProgram";
-      input.value = this.project.program;
-      input.spellcheck = false;
-      input.setAttribute("aria-label", "Program name");
-      const bad = this.problems.find(p => p.path === "program");
-      if (bad) { input.classList.add("bad"); input.title = bad.message; }
-      input.addEventListener("change", () => this.change("rename program", p => { p.program = input.value.trim(); }));
-      label.append(input);
-      const summary = document.createElement("span");
-      summary.className = "ld-help";
-      summary.textContent = `${this.project.variables.length} variable(s) · ${this.project.rungs.length} rung(s)`;
-      head.append(label, summary);
-
-      const placeholder = document.createElement("div");
-      placeholder.className = "ld-placeholder";
-      placeholder.innerHTML =
-        "<svg viewBox=\"0 0 320 90\" aria-hidden=\"true\">" +
-        "<line x1=\"10\" y1=\"5\" x2=\"10\" y2=\"85\"/><line x1=\"310\" y1=\"5\" x2=\"310\" y2=\"85\"/>" +
-        "<path d=\"M10 30 H70 M70 18 V42 M90 18 V42 M90 30 H220 M260 30 H310\"/>" +
-        "<circle cx=\"240\" cy=\"30\" r=\"14\"/>" +
-        "<path d=\"M10 65 H120 M120 53 V77 M140 53 V77 M140 65 H310\" class=\"dim\"/></svg>" +
-        "<p><strong>Rungs are drawn here in Phase 3.</strong></p>" +
-        "<p>Until then the toolbar's Compile and Run use the <em>ST Editor</em> program, " +
-        "so you can try the I/O view with ST that uses the profile's addresses " +
-        "(for example <code>Lamp AT %QX0.0 : BOOL;</code>).</p>";
-      canvas.append(head, placeholder);
     }
 
     renderProblems() {
@@ -379,8 +437,15 @@
         this.showPane("vars");
         const field = ["name", "type", "section", "address", "init", "comment"].includes(m[2]) ? m[2] : "name";
         this.vars.focus(`${m[1]}.${field}`);
+      } else if (/^pous\[/.test(path || "")) {
+        this.showPane("pous");
+        this.pous.focus(path);
       } else if (path === "program") {
-        $("ldProgram").focus();
+        const input = document.querySelector(".ld-progname input");
+        if (input) input.focus();
+      } else {
+        const at = model.locatePath(this.project, path);
+        if (at) this.select({ id: at.id });
       }
     }
   }

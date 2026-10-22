@@ -302,6 +302,28 @@
     return loc.node;
   }
 
+  // The rung and node a validation path points into, e.g.
+  // "rungs[2].logic.series[1].var" -> { rungId: "r3", id: "n7", path: "rungs[2].logic.series[1]" }.
+  // id is the deepest node or output on the path (the rung's id for rung-level paths);
+  // null when the path is not inside a rung.
+  function locatePath(project, path) {
+    const m = /^rungs\[(\d+)\]/.exec(path || "");
+    if (!m) return null;
+    const rung = project.rungs[Number(m[1])];
+    if (!rung) return null;
+    let at = { id: rung.id, path: m[0] };
+    let obj = rung;
+    const re = /\.(\w+)|\[(\d+)\]/g;
+    re.lastIndex = m[0].length;
+    let walked = m[0];
+    for (let s = re.exec(path); s && obj && typeof obj === "object"; s = re.exec(path)) {
+      obj = s[1] !== undefined ? obj[s[1]] : obj[Number(s[2])];
+      walked += s[0];
+      if (obj && typeof obj === "object" && !Array.isArray(obj) && typeof obj.id === "string") at = { id: obj.id, path: walked };
+    }
+    return Object.assign({ rungId: rung.id }, at);
+  }
+
   // ------------------------------------------------------------------ POUs
 
   function addPou(project, pou) {
@@ -339,6 +361,6 @@
     findVariable, addVariable, updateVariable, removeVariable, renameVariable,
     findRung, addRung, removeRung, moveRung,
     findNode, normalize, insertSeries, insertParallel, appendLogic, addOutput, removeNode, updateNode,
-    addPou, removePou, toJSON
+    locatePath, addPou, removePou, toJSON
   };
 });

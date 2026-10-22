@@ -137,7 +137,7 @@ Each panel is drawn from data (the ladder project, a hardware profile, the runti
 - The Variables panel edits a project and shows validation errors per row.
 - The I/O view draws the default profile, its LEDs follow a running program (in Phase 2, the program comes from the ST tab), and DI/AI inputs can be changed in the simulator.
 
-**Phase 3: Drawing and editing (3–5 days)**
+**Phase 3: Drawing and editing (3–5 days)** — done, see `planB-Phase 3.md`
 15. `ld-render.js` draws the diagram as SVG.
 16. `ld-editor.js` handles the palette, selection, series/parallel insert, delete, rung moves and shortcuts.
 17. `ld-props.js` is the property panel. Its variable fields use the Phase 2 address picker and type lists.

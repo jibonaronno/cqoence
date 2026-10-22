@@ -50,6 +50,7 @@
       <nav class="ld-palette" id="ldPalette" aria-label="Ladder palette"></nav>
       <div class="ld-center">
         <div class="ld-canvas" id="ldCanvas"></div>
+        <section class="ld-props" id="ldProps" aria-label="Properties"></section>
         <div class="ld-bottom">
           <div class="ld-slot" id="ldConsoleSlot"></div>
           <section class="panel problems">
@@ -62,10 +63,12 @@
         <div class="ld-sidetabs" id="ldSideTabs" role="tablist" aria-label="Ladder panels">
           <button type="button" role="tab" data-pane="vars" aria-controls="ldVars">Variables</button>
           <button type="button" role="tab" data-pane="io" aria-controls="ldIO">I/O</button>
+          <button type="button" role="tab" data-pane="pous" aria-controls="ldPous">POUs</button>
           <button type="button" role="tab" data-pane="watch" aria-controls="ldWatchSlot">Watch</button>
         </div>
         <div class="ld-pane" data-pane="vars" id="ldVars" role="tabpanel"></div>
         <div class="ld-pane" data-pane="io" id="ldIO" role="tabpanel" hidden></div>
+        <div class="ld-pane" data-pane="pous" id="ldPous" role="tabpanel" hidden></div>
         <div class="ld-pane ld-slot" data-pane="watch" id="ldWatchSlot" role="tabpanel" hidden></div>
       </aside>
     </section>
@@ -106,6 +109,13 @@
   <script src="ladder/ld-check.js"></script>
   <script src="ladder/ld-ioprofile.js"></script>
   <script src="ladder/io-profiles/esp32s3-devkitc-1.js"></script>
+  <script src="ladder/ld-layout.js"></script>
+  <script src="ladder/ld-render.js"></script>
+  <script src="ladder/ld-history.js"></script>
+  <script src="ladder/ld-edit.js"></script>
+  <script src="ladder/ld-editor.js"></script>
+  <script src="ladder/ld-props.js"></script>
+  <script src="ladder/ld-pous.js"></script>
   <script src="ladder/ld-vars.js"></script>
   <script src="ladder/ld-ioview.js"></script>
   <script src="ladder/ld-tab.js"></script>
