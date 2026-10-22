@@ -1,0 +1,461 @@
+// Meaning check of a ladder file whose shape passed ld-schema.js
+// (FORMAT-v1.md §7 stage 4): names, keywords, LD_ prefix, duplicates,
+// declared variables, BOOL contacts and coils, block pins and their types,
+// addresses, one placement per instance, POU name vs. source.
+// Type questions are answered by the engine itself (types.canAssignImplicit,
+// or a compile of a one-line test program) so the rules match the compiler.
+"use strict";
+
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) {
+    module.exports = factory(require("../../engine-js/index"), require("./ld-catalog"));
+  } else {
+    root.LD = root.LD || {};
+    root.LD.validate = factory(root.STEngine, root.LD.catalog);
+  }
+})(typeof self !== "undefined" ? self : this, function (E, catalog) {
+  const { upper, has } = catalog;
+
+  const DECLARATION_TOKENS = new Set([
+    "VAR", "VAR_INPUT", "VAR_OUTPUT", "VAR_IN_OUT", "VAR_TEMP", "VAR_GLOBAL", "VAR_EXTERNAL", "END_VAR",
+    "PROGRAM", "END_PROGRAM", "FUNCTION", "END_FUNCTION", "FUNCTION_BLOCK", "END_FUNCTION_BLOCK",
+    "TYPE", "END_TYPE", "STRUCT", "END_STRUCT", "CONFIGURATION", "END_CONFIGURATION",
+    "RESOURCE", "END_RESOURCE", "TASK"
+  ]);
+  const LOOP_OPEN = new Set(["FOR", "WHILE", "REPEAT"]);
+  const LOOP_CLOSE = new Set(["END_FOR", "END_WHILE", "END_REPEAT"]);
+
+  // Message of an engine error without its "(line n)" / "at l:c" position.
+  const bare = error => String(error.message).replace(/\s*\(line \d+\)$/, "").replace(/ at \d+:\d+$/, "");
+
+  // Compiles a tiny program; returns the error message or null.
+  const checkCache = new Map();
+  function testCompile(decls, statement) {
+    const lines = ["PROGRAM LD_CHECK", "VAR"];
+    for (const [name, type] of decls) lines.push(`  ${name} : ${type};`);
+    lines.push("END_VAR", statement, "END_PROGRAM");
+    const text = lines.join("\n");
+    if (checkCache.has(text)) return checkCache.get(text);
+    let result = null;
+    try {
+      E.compile(text);
+    } catch (error) {
+      result = bare(error);
+    }
+    if (checkCache.size > 500) checkCache.clear();
+    checkCache.set(text, result);
+    return result;
+  }
+
+  // §4.1 operand: a variable name or an ST literal, decided by the ST parser.
+  function classifyOperand(text) {
+    if (typeof text !== "string" || text.trim() === "" || /[;\n\r]|\(\*/.test(text)) {
+      return { kind: "bad", message: `${JSON.stringify(text)} is not a variable name or a literal` };
+    }
+    let value;
+    try {
+      const unit = E.parse(`PROGRAM LDOP\nLDOP_X := ${text};\nEND_PROGRAM`);
+      const body = unit.pous[0].body;
+      if (body.length !== 1) throw new Error("not one operand");
+      value = body[0].value;
+    } catch (_error) {
+      return { kind: "bad", message: `"${text}" is not a variable name or a literal` };
+    }
+    if (value.type === "Identifier") return { kind: "var", name: value.name };
+    let lit = value;
+    if (value.type === "Unary" && (value.operator === "-" || value.operator === "+") &&
+        value.argument.type === "Literal" && typeof value.argument.value === "number") {
+      lit = value.argument;
+    }
+    if (lit.type === "Literal") {
+      return { kind: "literal", text: text.trim(), type: lit.typed ? catalog.canonicalType(lit.litType) : lit.litType };
+    }
+    return {
+      kind: "bad",
+      message: `"${text}" is not a variable name or a literal (put expressions in an expr or execute box)`
+    };
+  }
+
+  function compareClass(type) {
+    return type === "ANY_INT" || type === "ANY_REAL" || E.types.isNumeric(type) ? "number" : type;
+  }
+
+  function validate(project) {
+    const errors = [];
+    const add = (path, message) => errors.push({ path, message });
+
+    const pous = catalog.pouTable(project);
+    const names = new Map();        // UPPER -> path of the first declaration
+    const vars = new Map();         // UPPER -> { v, type, kind: "elem" | "fb" | "bad" }
+    const ids = new Map();          // id -> path
+    const placed = new Map();       // instance UPPER -> path
+    const addressTypes = new Map(); // "IX0.0" key -> type
+
+    function claimName(name, path) {
+      const key = upper(name);
+      if (names.has(key)) {
+        add(path, `"${name}" is already used by ${names.get(key)}`);
+        return false;
+      }
+      names.set(key, path);
+      return true;
+    }
+
+    function claimId(id, path) {
+      if (id === "") return add(`${path}.id`, "id must not be empty");
+      if (ids.has(id)) return add(`${path}.id`, `duplicate id "${id}" (also at ${ids.get(id)})`);
+      ids.set(id, path);
+    }
+
+    // ------------------------------------------------------------ program
+
+    const programError = catalog.checkName(project.program);
+    if (programError) add("program", programError);
+    else claimName(project.program, "program");
+
+    // --------------------------------------------------------------- POUs
+
+    (project.pous || []).forEach((pou, i) => {
+      const path = `pous[${i}]`;
+      claimId(pou.id, path);
+      const nameError = catalog.checkName(pou.name);
+      if (nameError) return add(`${path}.name`, nameError);
+      if (catalog.standardBlock(pou.name)) add(`${path}.name`, `"${pou.name}" is a standard function block`);
+      else if (catalog.isStandardFunction(pou.name)) add(`${path}.name`, `"${pou.name}" is a standard function`);
+      else claimName(pou.name, path);
+
+      const info = pouInterface(pou);
+      if (info.error) return;                      // does not parse: reported by the compile (stage 5)
+      if (info.pous.length !== 1 || info.extra > 0) {
+        return add(`${path}.source`, `must hold exactly one ${pou.kind} and nothing else (found ${info.pous.length} POUs)`);
+      }
+      if (info.kind !== pou.kind) add(`${path}.source`, `holds a ${info.kind}, but kind is ${pou.kind}`);
+      if (upper(info.name) !== upper(pou.name)) add(`${path}.source`, `declares "${info.name}", but name is "${pou.name}"`);
+    });
+
+    function pouInterface(pou) {
+      const entry = pous.get(upper(pou.name));
+      return entry && entry.pou === pou ? entry.info : catalog.pouInterface(pou);
+    }
+
+    // ---------------------------------------------------------- variables
+
+    project.variables.forEach((v, i) => {
+      const path = `variables[${i}]`;
+      const nameError = catalog.checkName(v.name);
+      if (nameError) add(`${path}.name`, nameError);
+      else if (catalog.standardBlock(v.name)) add(`${path}.name`, `"${v.name}" is a standard function block`);
+      else claimName(v.name, path);
+
+      let entry;
+      const userPou = pous.get(upper(v.type));
+      if (catalog.isElementaryType(v.type)) {
+        entry = { v, type: catalog.canonicalType(v.type), kind: "elem" };
+      } else if (catalog.standardBlock(v.type)) {
+        entry = { v, type: upper(v.type), kind: "fb" };
+      } else if (userPou && userPou.pou.kind === "FUNCTION_BLOCK") {
+        entry = { v, type: upper(v.type), kind: "fb" };
+      } else if (userPou) {
+        add(`${path}.type`, `"${v.type}" is a FUNCTION, not a type`);
+        entry = { v, type: upper(v.type), kind: "bad" };
+      } else {
+        add(`${path}.type`, `unknown type "${v.type}"`);
+        entry = { v, type: upper(v.type), kind: "bad" };
+      }
+      if (!nameError && !vars.has(upper(v.name))) vars.set(upper(v.name), entry);
+
+      if (has(v, "address")) {
+        if (entry.kind === "fb") add(`${path}.address`, "a block instance cannot have an address");
+        else if (entry.kind === "elem") checkAddress(`${path}.address`, v.address, entry.type);
+      }
+      if (has(v, "init")) {
+        if (entry.kind === "fb") add(`${path}.init`, "a block instance cannot have an initial value");
+        else if (entry.kind === "elem") {
+          const op = classifyOperand(v.init);
+          if (op.kind !== "literal") add(`${path}.init`, `must be a ${entry.type} literal, got "${v.init}"`);
+          else checkLiteral(`${path}.init`, op, entry.type);
+        }
+      }
+    });
+
+    function checkAddress(path, address, type) {
+      let info;
+      try {
+        info = E.parseAddress(address);
+      } catch (error) {
+        return add(path, bare(error));
+      }
+      if (!E.fits(info.size, type)) return add(path, `${address} cannot hold ${type}`);
+      const key = `${info.area}${info.size}${info.byte}.${info.bit}`;
+      if (addressTypes.has(key) && addressTypes.get(key) !== type) {
+        return add(path, `${address} is also used with type ${addressTypes.get(key)}`);
+      }
+      addressTypes.set(key, type);
+    }
+
+    // ----------------------------------------------------------- operands
+
+    // Declared variable entry, or null after reporting the problem.
+    function lookup(path, name) {
+      const entry = vars.get(upper(name));
+      if (!entry) add(path, `undeclared variable "${name}"`);
+      return entry || null;
+    }
+
+    function valueVar(path, name) {
+      const entry = lookup(path, name);
+      if (!entry || entry.kind === "bad") return null;
+      if (entry.kind === "fb") {
+        add(path, `"${name}" is a ${entry.type} instance, not a value`);
+        return null;
+      }
+      return entry;
+    }
+
+    function checkLiteral(path, op, type) {
+      const message = testCompile([["LD_V", type]], `LD_V := ${op.text};`);
+      if (message) add(path, `"${op.text}" is not a valid ${type} value (${message})`);
+    }
+
+    // Operand that must fit `type`. Returns the classified operand.
+    function checkOperand(path, text, type) {
+      const op = classifyOperand(text);
+      if (op.kind === "bad") add(path, op.message);
+      else if (op.kind === "var") {
+        const entry = valueVar(path, op.name);
+        if (entry && type && !E.types.canAssignImplicit(type, entry.type)) {
+          add(path, `needs ${type}, "${op.name}" is ${entry.type}`);
+        }
+      } else if (type) checkLiteral(path, op, type);
+      return op;
+    }
+
+    // Declarations and ST text of operands for a test compile; null if any is bad.
+    function testOperands(path, texts) {
+      const decls = new Map();
+      const out = [];
+      const types = [];
+      let ok = true;
+      texts.forEach((text, i) => {
+        const p = Array.isArray(path) ? path[i] : path;
+        const op = classifyOperand(text);
+        if (op.kind === "bad") { add(p, op.message); ok = false; return; }
+        if (op.kind === "var") {
+          const entry = valueVar(p, op.name);
+          if (!entry) { ok = false; return; }
+          decls.set(upper(op.name), [entry.v.name, entry.type]);
+          out.push(entry.v.name);
+          types.push(entry.type);
+        } else {
+          out.push(op.text);
+          types.push(op.type);
+        }
+      });
+      return ok ? { decls, out, types } : null;
+    }
+
+    function checkTarget(path, name, type) {
+      const entry = valueVar(path, name);
+      if (entry && type && !E.types.canAssignImplicit(entry.type, type)) {
+        add(path, `cannot store ${type} in "${name}" (${entry.type})`);
+      }
+      return entry;
+    }
+
+    function checkBool(path, name, what) {
+      const entry = lookup(path, name);
+      if (entry && entry.kind !== "bad" && entry.type !== "BOOL") add(path, `${what} needs BOOL, "${name}" is ${entry.type}`);
+    }
+
+    // ------------------------------------------------------- inline ST text
+
+    function tokens(text) {
+      try {
+        return E.tokenize(text);
+      } catch (_error) {
+        return null;                                // reported by the compile (stage 5)
+      }
+    }
+
+    function checkHiddenNames(path, list) {
+      for (const t of list) {
+        if (t.type === "IDENT" && upper(t.value).startsWith(catalog.HIDDEN_PREFIX)) {
+          return add(path, `"${t.value}" is a generated name and cannot be used`);
+        }
+      }
+    }
+
+    function checkExprText(path, text) {
+      if (text.trim() === "") return add(path, "must not be empty");
+      const list = tokens(text);
+      if (!list) return;
+      if (list.some(t => t.type === ";")) return add(path, "must be one condition, not statements (no ';')");
+      const decl = list.find(t => DECLARATION_TOKENS.has(t.type));
+      if (decl) return add(path, `"${decl.type}" is not allowed in an expr`);
+      checkHiddenNames(path, list);
+    }
+
+    function checkExecuteText(path, text) {
+      if (text.trim() === "") return add(path, "must not be empty");
+      const list = tokens(text);
+      if (!list) return;
+      let loops = 0;
+      for (const t of list) {
+        if (DECLARATION_TOKENS.has(t.type)) return add(path, `"${t.type}" is not allowed in an execute box`);
+        if (t.type === "RETURN") return add(path, "RETURN is not allowed in an execute box");
+        if (LOOP_OPEN.has(t.type)) loops++;
+        if (LOOP_CLOSE.has(t.type)) loops--;
+        if ((t.type === "EXIT" || t.type === "CONTINUE") && loops <= 0) {
+          return add(path, `${t.type} is only allowed inside a loop`);
+        }
+      }
+      checkHiddenNames(path, list);
+    }
+
+    // -------------------------------------------------------------- rungs
+
+    function checkBlock(path, node) {
+      const def = catalog.blockDef(node.block, pous);
+      const userPou = pous.get(upper(node.block));
+      if (!def) {
+        if (userPou && userPou.pou.kind === "FUNCTION") add(`${path}.block`, `"${node.block}" is a FUNCTION; use a func output`);
+        else if (!userPou) add(`${path}.block`, `unknown block "${node.block}"`);
+        // A user FUNCTION_BLOCK that does not parse is reported by the compile.
+        checkInstance(path, node, null);
+        return;
+      }
+
+      checkInstance(path, node, def);
+
+      let powerIn = null;
+      if (has(node, "powerIn")) {
+        powerIn = catalog.findPin(def.inputs, node.powerIn);
+        if (!powerIn) add(`${path}.powerIn`, `${def.name} has no input "${node.powerIn}"`);
+        else if (def.inputs[powerIn] !== "BOOL") add(`${path}.powerIn`, `${def.name}.${powerIn} is ${def.inputs[powerIn]}, power needs BOOL`);
+      } else {
+        powerIn = catalog.defaultPowerIn(def);
+        if (!powerIn) add(path, `${def.name} has no BOOL input and cannot sit on a rung`);
+      }
+
+      let powerOut = null;
+      if (has(node, "powerOut")) {
+        powerOut = catalog.findPin(def.outputs, node.powerOut);
+        if (!powerOut) add(`${path}.powerOut`, `${def.name} has no output "${node.powerOut}"`);
+        else if (def.outputs[powerOut] !== "BOOL") add(`${path}.powerOut`, `${def.name}.${powerOut} is ${def.outputs[powerOut]}, power needs BOOL`);
+      } else {
+        powerOut = catalog.defaultPowerOut(def);
+        if (!powerOut) add(path, `${def.name} has no BOOL output and cannot sit on a rung`);
+      }
+
+      const seenPins = new Set();
+      for (const key of Object.keys(node.pins || {})) {
+        const p = `${path}.pins.${key}`;
+        const pin = catalog.findPin(def.inputs, key);
+        if (!pin) { add(p, `${def.name} has no input "${key}"`); continue; }
+        if (seenPins.has(pin)) { add(p, `input ${pin} is wired twice`); continue; }
+        seenPins.add(pin);
+        if (pin === powerIn) { add(p, `${pin} is the power input and takes rung power`); continue; }
+        if (!catalog.isElementaryType(def.inputs[pin])) { add(p, `${def.name}.${pin} is ${def.inputs[pin]} and cannot be wired`); continue; }
+        checkOperand(p, node.pins[key], def.inputs[pin]);
+      }
+
+      const seenOuts = new Set();
+      for (const key of Object.keys(node.outs || {})) {
+        const p = `${path}.outs.${key}`;
+        const pin = catalog.findPin(def.outputs, key);
+        if (!pin) { add(p, `${def.name} has no output "${key}"`); continue; }
+        if (seenOuts.has(pin)) { add(p, `output ${pin} is copied twice`); continue; }
+        seenOuts.add(pin);
+        if (pin === powerOut) { add(p, `${pin} is the power output and carries rung power`); continue; }
+        if (!catalog.isElementaryType(def.outputs[pin])) { add(p, `${def.name}.${pin} is ${def.outputs[pin]} and cannot be copied`); continue; }
+        checkTarget(p, node.outs[key], def.outputs[pin]);
+      }
+    }
+
+    function checkInstance(path, node, def) {
+      const p = `${path}.instance`;
+      const entry = lookup(p, node.instance);
+      if (!entry) return;
+      if (upper(entry.type) !== upper(node.block)) {
+        add(p, `"${node.instance}" is ${entry.type}, the block is ${def ? def.name : node.block}`);
+      }
+      const key = upper(node.instance);
+      if (placed.has(key)) add(p, `instance "${node.instance}" is already placed at ${placed.get(key)}`);
+      else placed.set(key, path);
+    }
+
+    function checkLogic(path, node) {
+      claimId(node.id, path);
+      if (has(node, "series") || has(node, "parallel")) {
+        const key = has(node, "series") ? "series" : "parallel";
+        node[key].forEach((child, i) => checkLogic(`${path}.${key}[${i}]`, child));
+      } else if (has(node, "contact")) {
+        checkBool(`${path}.var`, node.var, "contact");
+      } else if (has(node, "compare")) {
+        const ops = testOperands([`${path}.left`, `${path}.right`], [node.left, node.right]);
+        // The engine compiles any comparison, so the type rule is ours:
+        // both sides numeric, or both of the same type.
+        if (ops && compareClass(ops.types[0]) !== compareClass(ops.types[1])) {
+          const op = catalog.COMPARE_OPS[node.compare];
+          add(path, `cannot compare ${node.left} ${op} ${node.right} (${ops.types[0]} with ${ops.types[1]})`);
+        }
+      } else if (has(node, "expr")) {
+        checkExprText(`${path}.expr`, node.expr);
+      } else if (has(node, "block")) {
+        checkBlock(path, node);
+      }
+    }
+
+    function checkFunc(path, out) {
+      const userPou = pous.get(upper(out.func));
+      if (userPou && userPou.pou.kind === "FUNCTION") {
+        const info = userPou.info;
+        const target = checkTarget(`${path}.out`, out.out, null);
+        if (info.error) return;                    // reported by the compile
+        if (info.params.length !== out.args.length) {
+          return add(`${path}.args`, `${out.func} takes ${info.params.length} argument(s), got ${out.args.length}`);
+        }
+        out.args.forEach((a, i) => checkOperand(`${path}.args[${i}]`, a, info.params[i].type));
+        if (target && info.returnType && !E.types.canAssignImplicit(target.type, info.returnType)) {
+          add(`${path}.out`, `cannot store ${info.returnType} in "${out.out}" (${target.type})`);
+        }
+        return;
+      }
+      if (userPou) return add(`${path}.func`, `"${out.func}" is a FUNCTION_BLOCK; place it as a block`);
+      if (!catalog.isStandardFunction(out.func)) return add(`${path}.func`, `unknown function "${out.func}"`);
+
+      const target = valueVar(`${path}.out`, out.out);
+      const ops = testOperands(out.args.map((_, i) => `${path}.args[${i}]`), out.args);
+      if (!target || !ops) return;
+      ops.decls.set(upper(out.out), [target.v.name, target.type]);
+      const message = testCompile([...ops.decls.values()], `${target.v.name} := ${out.func}(${ops.out.join(", ")});`);
+      if (message) add(path, message);
+    }
+
+    function checkOutput(path, out) {
+      claimId(out.id, path);
+      if (has(out, "coil")) {
+        checkBool(`${path}.var`, out.var, "coil");
+      } else if (has(out, "move")) {
+        const target = valueVar(`${path}.to`, out.to);
+        if (target) checkOperand(`${path}.move`, out.move, target.type);
+        else checkOperand(`${path}.move`, out.move, null);
+      } else if (has(out, "func")) {
+        checkFunc(path, out);
+      } else if (has(out, "execute")) {
+        checkExecuteText(`${path}.execute`, out.execute);
+      }
+    }
+
+    project.rungs.forEach((rung, i) => {
+      const path = `rungs[${i}]`;
+      claimId(rung.id, path);
+      if (rung.logic !== null) checkLogic(`${path}.logic`, rung.logic);
+      rung.outputs.forEach((out, j) => checkOutput(`${path}.outputs[${j}]`, out));
+    });
+
+    return errors;
+  }
+
+  return { validate, classifyOperand };
+});

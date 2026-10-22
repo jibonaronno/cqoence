@@ -1,0 +1,344 @@
+// Create and edit a ladder project in memory (format v1). Every function
+// changes the project in place and keeps rungs as normalized series/parallel
+// trees. Nothing here checks meaning; run ld-validate.js on the result.
+// The editor (Phase 3) calls these and snapshots the project for undo.
+"use strict";
+
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) {
+    module.exports = factory(require("./ld-catalog"));
+  } else {
+    root.LD = root.LD || {};
+    root.LD.model = factory(root.LD.catalog);
+  }
+})(typeof self !== "undefined" ? self : this, function (catalog) {
+  const { has, upper } = catalog;
+
+  const reserved = new WeakMap();   // project -> ids handed out but not yet inserted
+
+  function createProject(program) {
+    return {
+      format: catalog.FORMAT,
+      version: catalog.VERSION,
+      program: program || "Main",
+      pous: [],
+      variables: [],
+      rungs: []
+    };
+  }
+
+  const clone = project => JSON.parse(JSON.stringify(project));
+
+  // ------------------------------------------------------------------ ids
+
+  function eachNode(node, fn) {
+    if (!node) return;
+    fn(node);
+    for (const child of node.series || node.parallel || []) eachNode(child, fn);
+  }
+
+  function allIds(project) {
+    const ids = new Set();
+    for (const pou of project.pous || []) ids.add(pou.id);
+    for (const rung of project.rungs) {
+      ids.add(rung.id);
+      eachNode(rung.logic, n => ids.add(n.id));
+      for (const out of rung.outputs) ids.add(out.id);
+    }
+    return ids;
+  }
+
+  // Next free id with this prefix: "r" rungs, "n" logic nodes, "o" outputs, "p" POUs.
+  function newId(project, prefix) {
+    if (!reserved.has(project)) reserved.set(project, new Set());
+    const taken = reserved.get(project);
+    const used = allIds(project);
+    let max = 0;
+    for (const id of [...used, ...taken]) {
+      const m = new RegExp(`^${prefix}(\\d+)$`).exec(id);
+      if (m) max = Math.max(max, Number(m[1]));
+    }
+    const id = `${prefix}${max + 1}`;
+    taken.add(id);
+    return id;
+  }
+
+  // -------------------------------------------------------- node factories
+
+  const contact = (project, kind, name) => ({ id: newId(project, "n"), contact: kind || "NO", var: name });
+  const compare = (project, op, left, right) => ({ id: newId(project, "n"), compare: op, left, right });
+  const expr = (project, text) => ({ id: newId(project, "n"), expr: text });
+  const series = (project, items) => ({ id: newId(project, "n"), series: items });
+  const parallel = (project, items) => ({ id: newId(project, "n"), parallel: items });
+
+  // opts: { powerIn, powerOut, pins, outs }; empty maps are left out.
+  function block(project, name, instance, opts) {
+    const node = { id: newId(project, "n"), block: name, instance };
+    for (const key of ["powerIn", "powerOut"]) if (opts && opts[key]) node[key] = opts[key];
+    for (const key of ["pins", "outs"]) if (opts && opts[key] && Object.keys(opts[key]).length) node[key] = Object.assign({}, opts[key]);
+    return node;
+  }
+
+  const coil = (project, kind, name) => ({ id: newId(project, "o"), coil: kind || "normal", var: name });
+  const move = (project, source, to) => ({ id: newId(project, "o"), move: source, to });
+  const func = (project, name, args, out) => ({ id: newId(project, "o"), func: name, args: args.slice(), out });
+  const execute = (project, text) => ({ id: newId(project, "o"), execute: text });
+
+  // ------------------------------------------------------------ variables
+
+  function findVariable(project, name) {
+    return project.variables.find(v => upper(v.name) === upper(name)) || null;
+  }
+
+  // v: { name, type, section?, address?, init?, comment? }
+  function addVariable(project, v) {
+    if (findVariable(project, v.name)) throw new Error(`Variable "${v.name}" already exists`);
+    const entry = { name: v.name, type: v.type, section: v.section || "VAR" };
+    for (const key of ["address", "init", "comment"]) if (v[key] !== undefined && v[key] !== "") entry[key] = v[key];
+    project.variables.push(entry);
+    return entry;
+  }
+
+  // changes: fields to set; a field set to undefined or "" is removed (optional ones only).
+  function updateVariable(project, name, changes) {
+    const v = findVariable(project, name);
+    if (!v) throw new Error(`No variable "${name}"`);
+    if (has(changes, "name") && upper(changes.name) !== upper(name)) renameVariable(project, name, changes.name);
+    for (const key of Object.keys(changes)) {
+      if (key === "name") continue;
+      if ((changes[key] === undefined || changes[key] === "") && ["address", "init", "comment"].includes(key)) delete v[key];
+      else v[key] = changes[key];
+    }
+    return v;
+  }
+
+  function removeVariable(project, name) {
+    const i = project.variables.findIndex(v => upper(v.name) === upper(name));
+    if (i === -1) throw new Error(`No variable "${name}"`);
+    return project.variables.splice(i, 1)[0];
+  }
+
+  // Renames the variable and every structured reference to it. Text inside
+  // expr / execute boxes and POU sources is not touched; the returned list
+  // holds the ids of boxes that still mention the old name.
+  function renameVariable(project, oldName, newName) {
+    const v = findVariable(project, oldName);
+    if (!v) throw new Error(`No variable "${oldName}"`);
+    if (findVariable(project, newName) && upper(newName) !== upper(oldName)) {
+      throw new Error(`Variable "${newName}" already exists`);
+    }
+    const same = s => typeof s === "string" && upper(s.trim()) === upper(oldName);
+    const fix = (obj, key) => { if (same(obj[key])) obj[key] = newName; };
+    const fixMap = map => { if (map) for (const k of Object.keys(map)) fix(map, k); };
+    const word = new RegExp(`(^|[^A-Za-z0-9_])${oldName}(?![A-Za-z0-9_])`, "i");
+    const mentions = [];
+
+    v.name = newName;
+    for (const rung of project.rungs) {
+      eachNode(rung.logic, n => {
+        for (const key of ["var", "left", "right", "instance"]) fix(n, key);
+        fixMap(n.pins);
+        fixMap(n.outs);
+        if (has(n, "expr") && word.test(n.expr)) mentions.push(n.id);
+      });
+      for (const out of rung.outputs) {
+        for (const key of ["var", "move", "to", "out"]) fix(out, key);
+        if (out.args) out.args = out.args.map(a => (same(a) ? newName : a));
+        if (has(out, "execute") && word.test(out.execute)) mentions.push(out.id);
+      }
+    }
+    return mentions;
+  }
+
+  // ---------------------------------------------------------------- rungs
+
+  function findRung(project, id) {
+    const index = project.rungs.findIndex(r => r.id === id);
+    return index === -1 ? null : { rung: project.rungs[index], index };
+  }
+
+  // opts: { comment, logic, outputs, index }. A rung needs at least one output to be valid.
+  function addRung(project, opts) {
+    const o = opts || {};
+    const rung = { id: newId(project, "r") };
+    if (o.comment) rung.comment = o.comment;
+    rung.logic = o.logic || null;
+    rung.outputs = o.outputs ? o.outputs.slice() : [];
+    const index = o.index === undefined ? project.rungs.length : Math.max(0, Math.min(o.index, project.rungs.length));
+    project.rungs.splice(index, 0, rung);
+    return rung;
+  }
+
+  function removeRung(project, id) {
+    const found = findRung(project, id);
+    if (!found) throw new Error(`No rung "${id}"`);
+    return project.rungs.splice(found.index, 1)[0];
+  }
+
+  function moveRung(project, id, toIndex) {
+    const rung = removeRung(project, id);
+    project.rungs.splice(Math.max(0, Math.min(toIndex, project.rungs.length)), 0, rung);
+    return rung;
+  }
+
+  // ---------------------------------------------------------------- nodes
+
+  // Where a node sits: { node, rung, side: "logic" | "output", parent, list, index }.
+  // parent is the series/parallel node holding it (null at the top of a rung).
+  function findNode(project, id) {
+    for (const rung of project.rungs) {
+      const oi = rung.outputs.findIndex(o => o.id === id);
+      if (oi !== -1) return { node: rung.outputs[oi], rung, side: "output", parent: null, list: rung.outputs, index: oi };
+      const hit = findIn(rung.logic, null);
+      if (hit) return Object.assign(hit, { rung, side: "logic" });
+    }
+    return null;
+
+    function findIn(node, parent) {
+      if (!node) return null;
+      if (node.id === id) {
+        const list = parent ? parent.series || parent.parallel : null;
+        return { node, parent, list, index: list ? list.indexOf(node) : -1 };
+      }
+      for (const child of node.series || node.parallel || []) {
+        const hit = findIn(child, node);
+        if (hit) return hit;
+      }
+      return null;
+    }
+  }
+
+  function replaceAt(loc, node) {
+    if (loc.list) loc.list[loc.index] = node;
+    else loc.rung.logic = node;
+  }
+
+  // Flattens series-in-series and parallel-in-parallel and removes 1-item groups.
+  function normalize(node) {
+    if (!node) return node;
+    const key = has(node, "series") ? "series" : has(node, "parallel") ? "parallel" : null;
+    if (!key) return node;
+    const items = [];
+    for (const child of node[key].map(normalize)) {
+      if (has(child, key)) items.push(...child[key]);
+      else items.push(child);
+    }
+    if (items.length === 1) return items[0];
+    node[key] = items;
+    return node;
+  }
+
+  function normalizeRung(rung) {
+    rung.logic = normalize(rung.logic);
+  }
+
+  function logicLoc(project, targetId) {
+    const loc = findNode(project, targetId);
+    if (!loc || loc.side !== "logic") throw new Error(`No logic node "${targetId}"`);
+    return loc;
+  }
+
+  // Puts `node` in series before or after the target (where: "before" | "after").
+  function insertSeries(project, targetId, node, where) {
+    const loc = logicLoc(project, targetId);
+    const after = where !== "before";
+    if (loc.parent && has(loc.parent, "series")) {
+      loc.list.splice(loc.index + (after ? 1 : 0), 0, node);
+    } else {
+      replaceAt(loc, series(project, after ? [loc.node, node] : [node, loc.node]));
+    }
+    normalizeRung(loc.rung);
+    return node;
+  }
+
+  // Puts `node` in a branch parallel to the target (below it).
+  function insertParallel(project, targetId, node) {
+    const loc = logicLoc(project, targetId);
+    if (loc.parent && has(loc.parent, "parallel")) loc.list.splice(loc.index + 1, 0, node);
+    else replaceAt(loc, parallel(project, [loc.node, node]));
+    normalizeRung(loc.rung);
+    return node;
+  }
+
+  // Adds `node` at the left (where "start") or right end of a rung's logic.
+  function appendLogic(project, rungId, node, where) {
+    const found = findRung(project, rungId);
+    if (!found) throw new Error(`No rung "${rungId}"`);
+    const rung = found.rung;
+    if (!rung.logic) rung.logic = node;
+    else rung.logic = series(project, where === "start" ? [node, rung.logic] : [rung.logic, node]);
+    normalizeRung(rung);
+    return node;
+  }
+
+  function addOutput(project, rungId, out, index) {
+    const found = findRung(project, rungId);
+    if (!found) throw new Error(`No rung "${rungId}"`);
+    const list = found.rung.outputs;
+    list.splice(index === undefined ? list.length : Math.max(0, Math.min(index, list.length)), 0, out);
+    return out;
+  }
+
+  // Removes a logic node or an output. An empty rung logic becomes null (always powered).
+  function removeNode(project, id) {
+    const loc = findNode(project, id);
+    if (!loc) throw new Error(`No node "${id}"`);
+    if (loc.side === "output" || loc.list) loc.list.splice(loc.index, 1);
+    else loc.rung.logic = null;
+    if (loc.side === "logic") normalizeRung(loc.rung);
+    return loc.node;
+  }
+
+  // Sets fields of a node; a field set to undefined is removed. The kind key
+  // may change value (e.g. contact "NO" -> "NC") but not be replaced.
+  function updateNode(project, id, changes) {
+    const loc = findNode(project, id);
+    if (!loc) throw new Error(`No node "${id}"`);
+    if (has(changes, "id")) throw new Error("A node id cannot change");
+    for (const key of Object.keys(changes)) {
+      if (changes[key] === undefined) delete loc.node[key];
+      else loc.node[key] = changes[key];
+    }
+    return loc.node;
+  }
+
+  // ------------------------------------------------------------------ POUs
+
+  function addPou(project, pou) {
+    const entry = { id: newId(project, "p"), name: pou.name, kind: pou.kind, source: pou.source };
+    if (pou.comment) entry.comment = pou.comment;
+    project.pous = project.pous || [];
+    project.pous.push(entry);
+    return entry;
+  }
+
+  function removePou(project, id) {
+    const i = (project.pous || []).findIndex(p => p.id === id);
+    if (i === -1) throw new Error(`No POU "${id}"`);
+    return project.pous.splice(i, 1)[0];
+  }
+
+  // ------------------------------------------------------------ save text
+
+  // The file text: fixed key order, 2-space indent, empty `pous` left out.
+  function toJSON(project) {
+    const ordered = {
+      format: project.format, version: project.version, program: project.program
+    };
+    if (project.comment) ordered.comment = project.comment;
+    if (project.pous && project.pous.length) ordered.pous = project.pous;
+    ordered.variables = project.variables;
+    ordered.rungs = project.rungs;
+    if (project.meta) ordered.meta = project.meta;
+    return JSON.stringify(ordered, null, 2) + "\n";
+  }
+
+  return {
+    createProject, clone, allIds, newId, eachNode,
+    contact, compare, expr, block, series, parallel, coil, move, func, execute,
+    findVariable, addVariable, updateVariable, removeVariable, renameVariable,
+    findRung, addRung, removeRung, moveRung,
+    findNode, normalize, insertSeries, insertParallel, appendLogic, addOutput, removeNode, updateNode,
+    addPou, removePou, toJSON
+  };
+});
