@@ -1,6 +1,6 @@
 # Ladder file format, version 1
 
-Status: **frozen candidate**. After it is frozen, any change that makes a v1 file
+Status: **frozen** (2026-10-22, first release). Any change that makes a v1 file
 invalid or changes its meaning needs `version: 2` and an `upgrade()` step in `ld-io.js`.
 Adding a new *optional* key is allowed within v1 only if old editors may ignore it
 (see `meta`).
@@ -83,6 +83,9 @@ Rules:
 | `comment` | string | no | |
 
 Emitted as `name AT address : type := init;`.
+Bit numbers are 0..7 per byte (32 inputs = `%IX0.0`–`%IX3.7`). Which physical pin or
+expansion/Modbus module an address belongs to is defined in a separate hardware
+configuration file, not in the ladder file; an address with no mapped pin is still valid here.
 `VAR_GLOBAL` variables are emitted in a top-level `VAR_GLOBAL` block, so POUs can reach
 them through `VAR_EXTERNAL`. The other sections go inside the PROGRAM.
 
@@ -144,10 +147,12 @@ It must not contain `;` or statements.
 | `powerIn` | no | a BOOL input; default = the block's first BOOL input |
 | `powerOut` | no | a BOOL output; default = the block's first BOOL output |
 | `pins` | no | other inputs → operand; may not include `powerIn` |
-| `outs` | no | outputs → target variable; types must match |
+| `outs` | no | outputs → target variable; types must match; may not include `powerOut` |
 
 Generated: `T1(IN := <power>, PT := T#5s);` then `Elapsed := T1.ET;`, and the rung continues with `T1.Q`.
 Inputs that are not wired keep their last value, as in ST.
+Each `outs` copy runs right after the block call, at that rung's place in the scan, so a rung
+placed above the block reads the value from the previous scan.
 
 ### 4.3 Outputs (right side)
 
