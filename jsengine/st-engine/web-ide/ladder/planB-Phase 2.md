@@ -100,7 +100,7 @@ No ST editor behaviour changed. The toolbar now wraps at narrow widths instead o
   - green terminal strips (`COM`, `I0`–`I7`, `AGND`, `A0`–`A5` at the top; `L+`, `M`, `COM`, `Q0`–`Q9` at the bottom);
   - LEDs: green for inputs, amber for outputs;
   - analog bars with their values;
-  - a dark face with **PWR** (connected), **RUN** (on while running, blinking while paused), **ERR** (runtime error) and **COM** (flashes on each image reply);
+  - a dark face with the product label (the profile's `model`, **Qoence HLPD v1.0**; the board name stays in the profile selector) and **PWR** (connected), **RUN** (on while running, blinking while paused), **ERR** (runtime error) and **COM** (flashes on each image reply);
   - a DIN rail behind the housing.
 - **Tooltips** on each channel give: name · address · GPIO · ADC channel · ladder variables.
 - **Simulator interaction:**
