@@ -590,7 +590,10 @@ This article discusses or summerizes the compliance of iec-61131-3-standards up 
 S=/R=, JMP, labels and R_EDGE/F_EDGE are not supported (`.../web-ide/ladder/planB.md`). EN/ENO is supported in ST and,
 from ladder format **version 2**, in ladder: `EN`/`ENO` as block power pins and `call` function boxes on the rung
 (`jsengine/st-engine/web-ide/ladder/FORMAT-v2.md`, `planC-EN-ENO.md`). Version 2 is a draft until the IEC 61131-3
-example programs have been tested; version 1 files are still read and upgraded on load. 
+example programs have been tested; version 1 files are still read and upgraded on load.
+Format v2 also lets a FUNCTION's body be drawn in ladder (`"language": "LD"`), with boxes
+connected by `@box` wires as in the IEC drawings (`planD-LD-Functions.md`; the FUNCTIONS sub-tab
+to edit them is phase D3). 
 ### Claude : 
 1. First confirm the JSON format to save and load ladder diagram
 2. 

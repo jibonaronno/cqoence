@@ -45,7 +45,7 @@ test("FORMAT-v2.md §9: rungs generate exactly the documented ST, which compiles
   assert.deepEqual(hidden, ["LD_RT_1 : R_TRIG", "LD_P_1 : BOOL", "LD_P_2 : BOOL"]);
 });
 
-for (const name of ["toggle-set-reset", "edge-latch-timer"]) {
+for (const name of ["toggle-set-reset", "edge-latch-timer", "weigh-function"]) {
   test(`examples/${name}: generated ST matches the hand-written .st and compiles`, () => {
     const r = load(read(`examples/${name}.ld.json`));
     assert.equal(r.runnable, true, JSON.stringify(r.compile.errors));

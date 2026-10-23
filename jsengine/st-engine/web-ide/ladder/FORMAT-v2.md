@@ -46,7 +46,10 @@ File extension: `.ld.json`. Encoding: UTF-8. MIME: `application/json`.
 
 ---
 
-## 2. `pous[]`: user POUs written in ST
+## 2. `pous[]`: user POUs written in ST or drawn in ladder
+
+A POU's body is ST text (`"language": "ST"`, the default) or, in v2, a ladder diagram
+(`"language": "LD"`, FUNCTIONs only for now; FUNCTION_BLOCKs come later).
 
 ```json
 { "id": "p1", "name": "FB_Pump", "kind": "FUNCTION_BLOCK",
@@ -57,9 +60,13 @@ File extension: `.ld.json`. Encoding: UTF-8. MIME: `application/json`.
 | Key | Type | Required | Rule |
 |---|---|---|---|
 | `id` | string | yes | unique in the file |
-| `name` | string | yes | ST identifier; must equal the name inside `source` |
+| `name` | string | yes | ST identifier; for ST, must equal the name inside `source` |
 | `kind` | string | yes | `"FUNCTION_BLOCK"` or `"FUNCTION"` (`PROGRAM` is not allowed) |
-| `source` | string | yes | ST text holding **exactly one** POU of that kind and name |
+| `language` | string | no (default `"ST"`) | `"ST"` or `"LD"` (v2) |
+| `source` | string | ST: yes; LD: not allowed | ST text holding **exactly one** POU of that kind and name |
+| `returnType` | string | LD only, optional | elementary result type; leave out for a function without result |
+| `variables` | array | LD: yes; ST: not allowed | the function's variables (§2.1) |
+| `rungs` | array | LD: yes; ST: not allowed | the function body, same shape as the program's `rungs` (§4) |
 | `comment` | string | no | |
 
 Rules:
@@ -71,6 +78,29 @@ Rules:
 - `TYPE … END_TYPE`, `STRUCT` and `ARRAY` declarations are not part of v2.
 - A `FUNCTION` with `VAR_IN_OUT` parameters cannot be a `call` box (§4.2).
 - POUs are emitted before the PROGRAM in `pous` order. A POU may use POUs listed before it.
+  For an LD FUNCTION this is checked: it may only `call` functions listed above it (so there is
+  no recursion). The PROGRAM may call all of them.
+
+### 2.1 FUNCTION bodies in ladder (v2)
+
+IEC 61131-3 lets the body of any POU be written in any language (Annex F shows `WEIGH` in IL,
+ST, LD and FBD). An LD FUNCTION is its own scope:
+
+- **Variables:** sections `VAR_INPUT`, `VAR_OUTPUT` and `VAR` (locals, start from `init` on
+  every call). No `address`, no `VAR_GLOBAL`, no function block types. Program variables are
+  not visible. Names must not be `EN`, `ENO`, the function's own name or another POU's name.
+- **Result:** the function name is a writable variable of `returnType`, as in ST: a target for
+  `out`, `move`, `func`, `execute` and, if BOOL, coils.
+- **`ENO`:** a writable BOOL (the drawing's `( ) ENO` coil). It starts TRUE on every call.
+- **No memory:** a FUNCTION keeps nothing between calls, so its rungs may not use `block` nodes
+  or `P`/`N` edge contacts. Everything else is allowed.
+- **Generated:**
+  ```
+  FUNCTION <name> : <returnType>
+  VAR_INPUT … END_VAR  VAR_OUTPUT … END_VAR  VAR … <hidden LD_ variables> END_VAR
+  (* Rung … *) …
+  END_FUNCTION
+  ```
 
 ---
 
@@ -119,9 +149,13 @@ them through `VAR_EXTERNAL`. The other sections go inside the PROGRAM.
   - `id` (string, **required**, unique in the whole file)
   - `comment` (string, optional)
 - Value fields named `var` must hold a declared variable name.
-- **Operands** (`left`, `right`, `args[]`, `pins` values, `move` source) hold a
+- **Operands** (`left`, `right`, `args[]`, `args` values, `pins` values, `move` source) hold a
   declared variable name **or** an ST literal (`10`, `T#5s`, `16#FF`, `'text'`, `TRUE`).
   The ST lexer decides which it is. Expressions belong in `expr` / `execute`.
+- **Box wires (v2):** an operand `"@<id>"` is the result of the `call` box `<id>`, which must be
+  earlier in the **same rung** (drawing order: left to right, branches top to bottom) and return
+  a value. It is the data wire from one box's result to the next box's input in an IEC drawing,
+  for example `{ "IN1": "@f1n3" }`. Generated as the box's hidden result `LD_R_n`.
 - Targets (`to`, `out`, `outs` values) must be declared variables, never literals.
 
 ### 4.2 Logic nodes (left side)
@@ -190,10 +224,11 @@ in the rung logic, as in IEC LD: the rung power goes into `EN` and the rung cont
 |---|---|---|
 | `call` | yes | a standard function (`STEngine.functions.isStandardFunction`) or a `pous` FUNCTION |
 | `args` | yes | formal input name → operand. A standard function needs every parameter (`IN`, or `IN1`..`INn` for extensible ones such as `ADD`); a user FUNCTION's inputs that are left out keep their declared default. Never `EN`/`ENO`. |
-| `out` | when the function returns a value | target variable for the result; the type must fit |
+| `out` | no | target variable for the result; the type must fit. Leave it out when the result is only wired on with `@id` |
 | `outs` | no | user FUNCTION `VAR_OUTPUT` name → target variable; never `ENO` |
 
-Generated, with a hidden BOOL `LD_ENO_n` and a hidden result `LD_R_n` (type of `out`) per box (§5):
+Generated, with a hidden BOOL `LD_ENO_n` and, when the function returns a value, a hidden
+result `LD_R_n` of the result type per box (§5):
 
 ```
 LD_R_2 := SUB(EN := <power>, IN1 := gross_int, IN2 := tare_weight, ENO => LD_ENO_2);
@@ -233,7 +268,8 @@ A `series` that sits inside a `parallel` is wrapped in parentheses, so the ST re
 ## 5. Hidden names
 
 The generator creates names with the prefix `LD_` (`LD_P_n`, `LD_RT_n`, `LD_FT_n`, and in v2 `LD_ENO_n` and
-`LD_R_n`, the `ENO` and the result of a `call` box).
+`LD_R_n`, the `ENO` and the result of a `call` box). They are numbered per scope: the PROGRAM and
+every LD FUNCTION start again at 1, and each FUNCTION declares its own in its `VAR` block.
 **User names (program, variables, POUs) must not start with `LD_`.**
 Hidden names are not saved in the JSON. They are recalculated on every generate.
 
@@ -242,8 +278,8 @@ Hidden names are not saved in the JSON. They are recalculated on every generate.
 ## 6. Generated ST layout
 
 ```
-<pous[0].source>
-<pous[1].source>
+<pous[0]: its source (ST), or the FUNCTION generated from its rungs (LD, §2.1)>
+<pous[1] …>
 …
 VAR_GLOBAL … END_VAR              (only if any VAR_GLOBAL variable exists)
 PROGRAM <program>
@@ -256,7 +292,8 @@ END_PROGRAM
 ```
 
 The generator records the ST line range of every rung, every `execute` / `expr` node and
-every POU. Compile and runtime errors are mapped back through it.
+every POU, including the rungs and nodes of LD FUNCTIONs (paths `pous[i].rungs[j]…`). Compile and
+runtime errors are mapped back through it.
 
 ---
 
@@ -269,9 +306,9 @@ Paths use the JSON tree, for example `rungs[2].logic.series[1].var`.
 |---|---|
 | 1. JSON parse | reject the file: `Invalid JSON at position 214` |
 | 2. `format` / `version` | reject: `Not a ladder file` / `Unsupported version 3`. Versions 1 and 2 are accepted. |
-| 3. Shape (`ld-schema.js`): types, required keys, one kind key per node, unknown keys, enum values, list lengths; in a `version: 1` file, any v2 feature (`call`, `EN`/`ENO` power pins) | reject the file |
+| 3. Shape (`ld-schema.js`): types, required keys, one kind key per node, unknown keys, enum values, list lengths; in a `version: 1` file, any v2 feature (`call`, `EN`/`ENO` power pins, `@` wires, `language`) | reject the file |
 | — Upgrade (`ld-schema.upgrade`) | a version 1 file becomes version 2 (only the number changes) |
-| 4. Meaning (`ld-validate.js`): names, keywords, `LD_` prefix, duplicate names and ids, declared variables, BOOL for contacts and coils, pin names and types, `EN`/`ENO` power pins, `call` functions, arguments and result types, addresses, instance used once, pou name matches source | reject the file |
+| 4. Meaning (`ld-validate.js`): names, keywords, `LD_` prefix, duplicate names and ids, declared variables, BOOL for contacts and coils, pin names and types, `EN`/`ENO` power pins, `call` functions, arguments and result types, `@` wires, addresses, instance used once, pou name matches source; LD FUNCTION scopes and rules (§2.1) and call order | reject the file |
 | 5. Compile of generated ST (`STEngine.compile`) | **load anyway**, mark the failing `execute` / `expr` / POU in red with the message, and block Run until it is fixed |
 
 Stage 5 does not reject the file because user-typed ST is valid file content even
@@ -488,6 +525,132 @@ timer_ok := T1.ENO;
 END_PROGRAM
 ```
 
+## 9b. Version 2 example: a FUNCTION body in ladder (`examples/weigh-ld-body.ld.json`)
+
+IEC 61131-3 Annex F `WEIGH`, with its body drawn in ladder. The boxes are connected by `@` wires,
+so no local variables are needed. The program is the same as `examples/weigh-function.ld.json`
+(where `WEIGH` is written in ST) and gives the same results.
+
+```
+FUNCTION WEIGH : WORD   (* body in LD *)
+
+ |                                                                                          |
+ | weigh_command    +------------+        +------------+        +------------+              |
+ +------| |---------|EN       ENO|--------|EN       ENO|--------|EN       ENO|------( )-----+
+ |                  | BCD_TO_INT |        |    SUB     |        | INT_TO_BCD |      ENO     |
+ |                  |            |        |            |        |            |              |
+ |  gross_weight ---|IN          |--------|IN1         |--------|IN          |---- WEIGH    |
+ |                  +------------+        |            |        +------------+              |
+ |                                        |            |                                    |
+ |                  tare_weight ----------|IN2         |                                    |
+ |                                        +------------+                                    |
+ |                                                                                          |
+END_FUNCTION
+```
+
+```json
+{
+  "id": "f1",
+  "name": "WEIGH",
+  "kind": "FUNCTION",
+  "language": "LD",
+  "returnType": "WORD",
+  "comment": "IEC 61131-3 Annex F example function WEIGH, body in LD",
+  "variables": [
+    {
+      "name": "weigh_command",
+      "type": "BOOL",
+      "section": "VAR_INPUT"
+    },
+    {
+      "name": "gross_weight",
+      "type": "WORD",
+      "section": "VAR_INPUT",
+      "comment": "BCD encoded"
+    },
+    {
+      "name": "tare_weight",
+      "type": "INT",
+      "section": "VAR_INPUT"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "f1r1",
+      "comment": "BCD to binary, minus tare, back to BCD",
+      "logic": {
+        "id": "f1n1",
+        "series": [
+          {
+            "id": "f1n2",
+            "contact": "NO",
+            "var": "weigh_command"
+          },
+          {
+            "id": "f1n3",
+            "call": "BCD_TO_INT",
+            "args": {
+              "IN": "gross_weight"
+            }
+          },
+          {
+            "id": "f1n4",
+            "call": "SUB",
+            "args": {
+              "IN1": "@f1n3",
+              "IN2": "tare_weight"
+            }
+          },
+          {
+            "id": "f1n5",
+            "call": "INT_TO_BCD",
+            "args": {
+              "IN": "@f1n4"
+            },
+            "out": "WEIGH"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "f1o1",
+          "coil": "normal",
+          "var": "ENO"
+        }
+      ]
+    }
+  ]
+}
+```
+
+Generated:
+
+```st
+FUNCTION WEIGH : WORD
+VAR_INPUT
+  weigh_command : BOOL;
+  gross_weight : WORD;  (* BCD encoded *)
+  tare_weight : INT;
+END_VAR
+VAR
+  LD_ENO_1 : BOOL;  (* hidden: ENO of BCD_TO_INT in rung f1r1 *)
+  LD_R_1 : INT;     (* hidden: result of BCD_TO_INT in rung f1r1 *)
+  LD_ENO_2 : BOOL;  (* hidden: ENO of SUB in rung f1r1 *)
+  LD_R_2 : INT;     (* hidden: result of SUB in rung f1r1 *)
+  LD_ENO_3 : BOOL;  (* hidden: ENO of INT_TO_BCD in rung f1r1 *)
+  LD_R_3 : WORD;    (* hidden: result of INT_TO_BCD in rung f1r1 *)
+END_VAR
+
+(* Rung f1r1: BCD to binary, minus tare, back to BCD *)
+LD_R_1 := BCD_TO_INT(EN := weigh_command, IN := gross_weight, ENO => LD_ENO_1);
+LD_R_2 := SUB(EN := LD_ENO_1, IN1 := LD_R_1, IN2 := tare_weight, ENO => LD_ENO_2);
+LD_R_3 := INT_TO_BCD(EN := LD_ENO_2, IN := LD_R_2, ENO => LD_ENO_3);
+IF LD_ENO_3 THEN WEIGH := LD_R_3; END_IF;
+ENO := LD_ENO_3;
+
+END_FUNCTION
+```
+
 ---
 
 ## 10. Rendering notes (not stored in the file)
@@ -512,6 +675,9 @@ Layout is always computed from the tree. Nothing about position is saved.
 | New logic node `call` (§4.2) | none: new node kind |
 | New hidden names `LD_ENO_n`, `LD_R_n` (§5) | none |
 | Generated ST header says `(format v2)` | none |
+| `pous[].language`: FUNCTION bodies drawn in ladder (§2, §2.1) | none: ST POUs are unchanged (`language` defaults to `"ST"`) |
+| `@id` box wires as operands (§4.1); `out` of a `call` box is optional | none |
+| Hidden `LD_` names numbered per scope (§5) | none: programs without LD FUNCTIONs generate the same ST |
 
 A file that says `"version": 1` but uses a v2 feature is rejected at stage 3 with a message
 asking for `"version": 2`.

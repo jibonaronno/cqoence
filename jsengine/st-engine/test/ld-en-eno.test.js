@@ -153,13 +153,16 @@ test("call boxes: meaning errors", () => {
   assert.match(one({ id: "n1", call: "FB", args: {} }), /"FB" is a FUNCTION_BLOCK; place it as a block/);
   assert.match(one({ id: "n1", call: "SUB", args: { IN1: "N" }, out: "N" }), /SUB needs IN2 \(a function box names every argument\)/);
   assert.match(one({ id: "n1", call: "ADD", args: { IN1: "N", IN2: "1", EN: "A" }, out: "N" }), /args\.EN: EN carries the rung power/);
-  assert.match(one({ id: "n1", call: "ABS", args: { IN: "N" } }), /missing "out": ABS returns a value/);
   assert.match(one({ id: "n1", call: "ADD", args: { IN1: "N", IN2: "1" }, out: "A" }), /cannot assign/i);
   assert.match(one({ id: "n1", call: "ADD", args: { IN1: "N", IN2: "Nope" }, out: "N" }), /undeclared variable "Nope"/);
   assert.match(one({ id: "n1", call: "Inc", args: { N: "N" } }), /Inc has VAR_IN_OUT N and cannot be a function box/);
   assert.match(one({ id: "n1", call: "Log", args: { X: "1" }, out: "N" }), /out: Log returns no value/);
   assert.match(one({ id: "n1", call: "Log", args: { Z: "1" } }), /args\.Z: Log has no input "Z"/);
   assert.match(one({ id: "n1", call: "Log", args: { X: "TRUE" } }), /args\.X: .*INT/);
+});
+
+test("call boxes: out is optional (the result may only be wired on)", () => {
+  load(project([v("N", "INT"), v("Y", "BOOL")], [rung({ id: "n1", call: "ABS", args: { IN: "N" } })]));
 });
 
 test("blocks: EN/ENO only as power pins", () => {
