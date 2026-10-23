@@ -42,6 +42,9 @@ Plan C phase C2 (drawing `call` boxes) is folded into this plan as D2.
   any engine function can be typed); changing the function keeps input values in order; one field per
   input with variable and `@box` suggestions (earlier boxes of the rung that return a value);
   `+ input` / `− input` for extensible functions; optional *Result to*; user FUNCTION outputs.
+- **Blocks with EN/ENO** (`ld-props.js`, added after D2 on user report): the block form has an
+  **EN / ENO** switch, and the Power in / Power out lists offer `EN` / `ENO` (plan C step 8, which D2
+  had missed). With EN on, the block's old power input (TON's `IN`) becomes an ordinary input.
 - **Palette** (`ld-tab.js`, `ld-edit.js`, `ld-model.js`): **Function box** in *Boxes* inserts an `ADD`
   box with its inputs listed. `ld-model.allIds` now includes the ids inside LD FUNCTION bodies, so new
   ids never collide with them.

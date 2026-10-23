@@ -300,13 +300,28 @@
         return;
       }
 
+      // Power pins: the block's BOOL pins, or EN / ENO (IEC 61131-3 2.5.2.1a), which
+      // every block has. With EN the old power input (TON's IN) becomes an ordinary pin.
       const bools = group => Object.keys(group).filter(k => group[k] === "BOOL").map(k => [k, k]);
-      const powerIn = node.powerIn ? catalog.findPin(def.inputs, node.powerIn) || node.powerIn : catalog.defaultPowerIn(def);
-      const powerOut = node.powerOut ? catalog.findPin(def.outputs, node.powerOut) || node.powerOut : catalog.defaultPowerOut(def);
-      const pi = this.field("Power in", this.select(bools(def.inputs), powerIn), "powerIn", "rung power enters here");
+      const withEnable = (choices, pin, label) =>
+        (choices.some(c => catalog.upper(c[0]) === pin) ? choices : [[pin, label]].concat(choices));
+      const powerIn = catalog.powerPin(def, node, "in") || node.powerIn;
+      const powerOut = catalog.powerPin(def, node, "out") || node.powerOut;
+      const enabled = catalog.upper(powerIn) === catalog.EN && catalog.upper(powerOut) === catalog.ENO;
+      const onlyEnable = catalog.defaultPowerIn(def) === catalog.EN && catalog.defaultPowerOut(def) === catalog.ENO;
+      const en = el("input", { type: "checkbox" });
+      en.checked = enabled;
+      en.disabled = onlyEnable;
+      this.field("EN / ENO", en, "enable", onlyEnable
+        ? "this block has no BOOL pins, so the rung always runs through EN / ENO"
+        : "rung power enables the block (EN) and continues from ENO; while EN is off the block does not run and ENO is FALSE");
+      en.addEventListener("change", () => this.update(node, en.checked ? "use EN / ENO" : "use the block's own power pins", en.checked
+        ? { powerIn: catalog.EN, powerOut: catalog.ENO, pins: this.without(node.pins, catalog.EN), outs: this.without(node.outs, catalog.ENO) }
+        : { powerIn: undefined, powerOut: undefined }));
+      const pi = this.field("Power in", this.select(withEnable(bools(def.inputs), catalog.EN, "EN (enable)"), powerIn), "powerIn", "rung power enters here");
       pi.addEventListener("change", () => this.update(node, "change power input",
         { powerIn: pi.value === catalog.defaultPowerIn(def) ? undefined : pi.value, pins: this.without(node.pins, pi.value) }));
-      const po = this.field("Power out", this.select(bools(def.outputs), powerOut), "powerOut", "rung power continues from here");
+      const po = this.field("Power out", this.select(withEnable(bools(def.outputs), catalog.ENO, "ENO (enable out)"), powerOut), "powerOut", "rung power continues from here");
       po.addEventListener("change", () => this.update(node, "change power output",
         { powerOut: po.value === catalog.defaultPowerOut(def) ? undefined : po.value, outs: this.without(node.outs, po.value) }));
 
