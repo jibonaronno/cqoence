@@ -53,6 +53,12 @@
     if (typeof text !== "string" || text.trim() === "" || /[;\n\r]|\(\*/.test(text)) {
       return { kind: "bad", message: `${JSON.stringify(text)} is not a variable name or a literal` };
     }
+    // `@id`: the result of the function box `id` earlier in the rung (FORMAT-v2 §4.1).
+    if (text.trim().startsWith("@")) {
+      const id = text.trim().slice(1);
+      if (id === "") return { kind: "bad", message: '"@" needs the id of a function box' };
+      return { kind: "wire", id };
+    }
     let value;
     try {
       const unit = E.parse(`PROGRAM LDOP\nLDOP_X := ${text};\nEND_PROGRAM`);
@@ -87,7 +93,11 @@
 
     const pous = catalog.pouTable(project);
     const names = new Map();        // UPPER -> path of the first declaration
-    const vars = new Map();         // UPPER -> { v, type, kind: "elem" | "fb" | "bad" }
+    // The scope being checked: the PROGRAM, or one LD FUNCTION (FORMAT-v2 §2).
+    let vars = new Map();           // UPPER -> { v, type, kind: "elem" | "fb" | "bad" }
+    let callable = pous;            // POUs this scope may call
+    let inFunction = null;          // name of the LD FUNCTION being checked
+    let wires = new Map();          // call box id -> { type } of the current rung
     const ids = new Map();          // id -> path
     const placed = new Map();       // instance UPPER -> path
     const addressTypes = new Map(); // "IX0.0" key -> type
@@ -125,6 +135,13 @@
       else if (catalog.isStandardFunction(pou.name)) add(`${path}.name`, `"${pou.name}" is a standard function`);
       else claimName(pou.name, path);
 
+      if (catalog.isLadderPou(pou)) {
+        if (pou.kind !== "FUNCTION") return add(`${path}.kind`, "ladder bodies are supported for FUNCTIONs only (FUNCTION_BLOCKs come later)");
+        if (has(pou, "returnType") && !catalog.isElementaryType(pou.returnType)) {
+          add(`${path}.returnType`, `must be an elementary type, got "${pou.returnType}"`);
+        }
+        return;                                    // body: checkFunctionBody()
+      }
       const info = pouInterface(pou);
       if (info.error) return;                      // does not parse: reported by the compile (stage 5)
       if (info.pous.length !== 1 || info.extra > 0) {
@@ -219,10 +236,26 @@
     }
 
     // Operand that must fit `type`. Returns the classified operand.
+    // Result type of the wired box, or null after reporting the problem
+    // (a box that has errors of its own reports nothing more here).
+    function wireType(path, id) {
+      const w = wires.get(id);
+      if (!w) {
+        add(path, `"@${id}" is not a function box earlier in this rung`);
+        return null;
+      }
+      if (w.broken) return null;
+      if (!w.type) add(path, `function box "${id}" returns no value`);
+      return w.type || null;
+    }
+
     function checkOperand(path, text, type) {
       const op = classifyOperand(text);
       if (op.kind === "bad") add(path, op.message);
-      else if (op.kind === "var") {
+      else if (op.kind === "wire") {
+        const w = wireType(path, op.id);
+        if (w && type && !E.types.canAssignImplicit(type, w)) add(path, `needs ${type}, box "${op.id}" gives ${w}`);
+      } else if (op.kind === "var") {
         const entry = valueVar(path, op.name);
         if (entry && type && !E.types.canAssignImplicit(type, entry.type)) {
           add(path, `needs ${type}, "${op.name}" is ${entry.type}`);
@@ -241,6 +274,15 @@
         const p = Array.isArray(path) ? path[i] : path;
         const op = classifyOperand(text);
         if (op.kind === "bad") { add(p, op.message); ok = false; return; }
+        if (op.kind === "wire") {
+          const w = wireType(p, op.id);
+          if (!w) { ok = false; return; }
+          const name = `LD_W${decls.size}`;
+          decls.set(`@${op.id}`, [name, w]);
+          out.push(name);
+          types.push(w);
+          return;
+        }
         if (op.kind === "var") {
           const entry = valueVar(p, op.name);
           if (!entry) { ok = false; return; }
@@ -387,6 +429,9 @@
         const key = has(node, "series") ? "series" : "parallel";
         node[key].forEach((child, i) => checkLogic(`${path}.${key}[${i}]`, child));
       } else if (has(node, "contact")) {
+        if (inFunction && (node.contact === "P" || node.contact === "N")) {
+          add(`${path}.contact`, `edge contacts need memory and cannot be used in FUNCTION ${inFunction}`);
+        }
         checkBool(`${path}.var`, node.var, "contact");
       } else if (has(node, "compare")) {
         const ops = testOperands([`${path}.left`, `${path}.right`], [node.left, node.right]);
@@ -399,19 +444,27 @@
       } else if (has(node, "expr")) {
         checkExprText(`${path}.expr`, node.expr);
       } else if (has(node, "block")) {
-        checkBlock(path, node);
+        if (inFunction) add(`${path}.block`, `function blocks cannot be used in FUNCTION ${inFunction} (a FUNCTION has no memory)`);
+        else checkBlock(path, node);
       } else if (has(node, "call")) {
-        checkCall(path, node);
+        const before = errors.length;
+        const type = checkCall(path, node);
+        wires.set(node.id, errors.length > before ? { broken: true } : { type: type || null });
       }
     }
 
     // §4.2 `call`: a function box on the rung. Power goes into EN and the rung
     // continues from ENO, so EN / ENO cannot be wired as ordinary pins.
+    // Returns the result type of the box (null: no value or not known).
     function checkCall(path, node) {
       const keys = Object.keys(node.args);
-      const fn = catalog.functionDef(node.call, keys.length, pous);
+      const fn = catalog.functionDef(node.call, keys.length, callable);
       if (!fn) {
-        if (pous.has(upper(node.call))) return add(`${path}.call`, `"${node.call}" is a FUNCTION_BLOCK; place it as a block`);
+        const entry = pous.get(upper(node.call));
+        if (entry && entry.pou.kind === "FUNCTION") {
+          return add(`${path}.call`, `"${node.call}" is listed after FUNCTION ${inFunction} (or is that function); a FUNCTION may only call functions above it`);
+        }
+        if (entry) return add(`${path}.call`, `"${node.call}" is a FUNCTION_BLOCK; place it as a block`);
         return add(`${path}.call`, `unknown function "${node.call}"`);
       }
       let wiredEnable = false;
@@ -427,24 +480,33 @@
           wiredEnable = true;
         }
       }
-      if (fn.error || wiredEnable) return;          // a FUNCTION that does not parse is reported by the compile
+      if (fn.error || wiredEnable) return null;     // a FUNCTION that does not parse is reported by the compile
       if (fn.user) return checkUserCall(path, node, fn, keys);
 
       if (has(node, "outs")) add(`${path}.outs`, `${fn.name} has no outputs besides its result`);
-      if (!has(node, "out")) return add(path, `missing "out": ${fn.name} returns a value`);
       // Standard functions are overloaded and extensible: every parameter must
       // be named, and the engine decides types and names in a test compile.
       const missing = fn.params.filter(p => !keys.some(k => upper(k) === p.name)).map(p => p.name);
       if (missing.length) {
         return add(`${path}.args`, `${fn.name} needs ${missing.join(", ")} (a function box names every argument)`);
       }
-      const target = valueVar(`${path}.out`, node.out);
       const ops = testOperands(keys.map(k => `${path}.args.${k}`), keys.map(k => node.args[k]));
-      if (!target || !ops) return;
-      ops.decls.set(upper(node.out), [target.v.name, target.type]);
+      if (!ops) return null;
       const parts = keys.map((k, i) => `${k} := ${ops.out[i]}`);
-      const message = testCompile([...ops.decls.values()], `${target.v.name} := ${fn.name}(${parts.join(", ")});`);
-      if (message) add(path, message);
+      const ordered = fn.params.map(p => ops.types[keys.findIndex(k => upper(k) === p.name)]);
+      const result = catalog.callResultType(fn.name, ordered, callable);
+      // `out` is optional: the result may only be wired on to another box.
+      let statement = `LD_X := ${fn.name}(${parts.join(", ")});`;
+      const decls = [...ops.decls.values()].concat([["LD_X", result || "DINT"]]);
+      if (has(node, "out")) {
+        const target = valueVar(`${path}.out`, node.out);
+        if (!target) return null;
+        decls.push([target.v.name, target.type]);
+        statement += ` ${target.v.name} := LD_X;`;
+      }
+      const message = testCompile(decls, statement);
+      if (message) add(path, message.replace(/LD_X/g, has(node, "out") ? node.out : "the result"));
+      return result;
     }
 
     // User FUNCTION: inputs not wired keep their declared default (as in ST).
@@ -470,9 +532,8 @@
       if (has(node, "out")) {
         if (!fn.result) add(`${path}.out`, `${fn.name} returns no value`);
         else checkTarget(`${path}.out`, node.out, fn.result);
-      } else if (fn.result) {
-        add(path, `missing "out": ${fn.name} returns ${fn.result}`);
       }
+      return fn.result;
     }
 
     function checkFunc(path, out) {
@@ -516,12 +577,64 @@
       }
     }
 
-    project.rungs.forEach((rung, i) => {
-      const path = `rungs[${i}]`;
-      claimId(rung.id, path);
-      if (rung.logic !== null) checkLogic(`${path}.logic`, rung.logic);
-      rung.outputs.forEach((out, j) => checkOutput(`${path}.outputs[${j}]`, out));
+    function checkRungs(rungs, prefix) {
+      rungs.forEach((rung, i) => {
+        const path = `${prefix}rungs[${i}]`;
+        claimId(rung.id, path);
+        wires = new Map();
+        if (rung.logic !== null) checkLogic(`${path}.logic`, rung.logic);
+        rung.outputs.forEach((out, j) => checkOutput(`${path}.outputs[${j}]`, out));
+      });
+    }
+
+    checkRungs(project.rungs, "");
+
+    // ---------------------------------------------- LD FUNCTION bodies
+
+    (project.pous || []).forEach((pou, i) => {
+      if (catalog.isLadderPou(pou) && pou.kind === "FUNCTION") checkFunctionBody(pou, i);
     });
+
+    // A FUNCTION body is its own scope: its variables, its result (the
+    // function name) and ENO. It may only call POUs listed above it.
+    function checkFunctionBody(pou, index) {
+      const prefix = `pous[${index}].`;
+      vars = new Map();
+      callable = catalog.pousBefore(pous, index);
+      inFunction = pou.name;
+      if (has(pou, "returnType") && catalog.isElementaryType(pou.returnType)) {
+        vars.set(upper(pou.name), { v: { name: pou.name }, type: catalog.canonicalType(pou.returnType), kind: "elem" });
+      }
+      vars.set(catalog.ENO, { v: { name: catalog.ENO }, type: "BOOL", kind: "elem" });
+
+      pou.variables.forEach((v, j) => {
+        const path = `${prefix}variables[${j}]`;
+        const nameError = catalog.checkName(v.name);
+        if (nameError) add(`${path}.name`, nameError);
+        else if (upper(v.name) === catalog.EN || upper(v.name) === catalog.ENO) add(`${path}.name`, `"${v.name}" is the implicit ${upper(v.name)} of every FUNCTION`);
+        else if (upper(v.name) === upper(pou.name)) add(`${path}.name`, `"${v.name}" is the function's own name (its result)`);
+        else if (pous.has(upper(v.name)) || catalog.standardBlock(v.name)) add(`${path}.name`, `"${v.name}" is the name of a POU`);
+        else if (vars.has(upper(v.name))) add(`${path}.name`, `"${v.name}" is declared twice in FUNCTION ${pou.name}`);
+        if (!catalog.FUNCTION_SECTIONS.includes(v.section)) {
+          add(`${path}.section`, `must be one of ${catalog.FUNCTION_SECTIONS.join(", ")} in a FUNCTION, got "${v.section}"`);
+        }
+        if (has(v, "address")) add(`${path}.address`, "a FUNCTION variable cannot have an address");
+        let entry;
+        if (catalog.isElementaryType(v.type)) entry = { v, type: catalog.canonicalType(v.type), kind: "elem" };
+        else {
+          const fb = catalog.standardBlock(v.type) || (pous.get(upper(v.type)) && pous.get(upper(v.type)).pou.kind === "FUNCTION_BLOCK");
+          add(`${path}.type`, fb ? `a FUNCTION cannot hold function block instances ("${v.type}")` : `unknown type "${v.type}"`);
+          entry = { v, type: upper(v.type), kind: "bad" };
+        }
+        if (!nameError && !vars.has(upper(v.name))) vars.set(upper(v.name), entry);
+        if (has(v, "init") && entry.kind === "elem") {
+          const op = classifyOperand(v.init);
+          if (op.kind !== "literal") add(`${path}.init`, `must be a ${entry.type} literal, got "${v.init}"`);
+          else checkLiteral(`${path}.init`, op, entry.type);
+        }
+      });
+      checkRungs(pou.rungs, prefix);
+    }
 
     return errors;
   }

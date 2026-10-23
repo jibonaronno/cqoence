@@ -1,0 +1,189 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "WeighStation",
+  "comment": "IEC 61131-3 Annex F: function WEIGH with its body in ladder, called from ladder with EN = scale ready",
+  "pous": [
+    {
+      "id": "f1",
+      "name": "WEIGH",
+      "kind": "FUNCTION",
+      "language": "LD",
+      "returnType": "WORD",
+      "comment": "IEC 61131-3 Annex F example function WEIGH, body in LD",
+      "variables": [
+        {
+          "name": "weigh_command",
+          "type": "BOOL",
+          "section": "VAR_INPUT"
+        },
+        {
+          "name": "gross_weight",
+          "type": "WORD",
+          "section": "VAR_INPUT",
+          "comment": "BCD encoded"
+        },
+        {
+          "name": "tare_weight",
+          "type": "INT",
+          "section": "VAR_INPUT"
+        }
+      ],
+      "rungs": [
+        {
+          "id": "f1r1",
+          "comment": "BCD to binary, minus tare, back to BCD",
+          "logic": {
+            "id": "f1n1",
+            "series": [
+              {
+                "id": "f1n2",
+                "contact": "NO",
+                "var": "weigh_command"
+              },
+              {
+                "id": "f1n3",
+                "call": "BCD_TO_INT",
+                "args": {
+                  "IN": "gross_weight"
+                }
+              },
+              {
+                "id": "f1n4",
+                "call": "SUB",
+                "args": {
+                  "IN1": "@f1n3",
+                  "IN2": "tare_weight"
+                }
+              },
+              {
+                "id": "f1n5",
+                "call": "INT_TO_BCD",
+                "args": {
+                  "IN": "@f1n4"
+                },
+                "out": "WEIGH"
+              }
+            ]
+          },
+          "outputs": [
+            {
+              "id": "f1o1",
+              "coil": "normal",
+              "var": "ENO"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variables": [
+    {
+      "name": "weigh_cmd",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "weigh push button"
+    },
+    {
+      "name": "scale_ready",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.1",
+      "comment": "scale in proper condition"
+    },
+    {
+      "name": "gross",
+      "type": "WORD",
+      "section": "VAR_INPUT",
+      "address": "%IW2",
+      "comment": "gross weight from the scale, BCD"
+    },
+    {
+      "name": "tare",
+      "type": "INT",
+      "section": "VAR",
+      "init": "20",
+      "comment": "stored tare weight"
+    },
+    {
+      "name": "net_weight",
+      "type": "WORD",
+      "section": "VAR_OUTPUT",
+      "comment": "net weight for the display, BCD"
+    },
+    {
+      "name": "weigh_ok",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "comment": "WEIGH.ENO"
+    },
+    {
+      "name": "weigh_fault",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.1",
+      "comment": "command given but no good weight"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "Weigh when the scale is ready (EN), result valid when ENO",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "scale_ready"
+          },
+          {
+            "id": "n3",
+            "call": "WEIGH",
+            "args": {
+              "weigh_command": "weigh_cmd",
+              "gross_weight": "gross",
+              "tare_weight": "tare"
+            },
+            "out": "net_weight"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "weigh_ok"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "comment": "Fault: command given but WEIGH did not succeed",
+      "logic": {
+        "id": "n4",
+        "series": [
+          {
+            "id": "n5",
+            "contact": "NO",
+            "var": "weigh_cmd"
+          },
+          {
+            "id": "n6",
+            "contact": "NC",
+            "var": "weigh_ok"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o2",
+          "coil": "normal",
+          "var": "weigh_fault"
+        }
+      ]
+    }
+  ]
+}

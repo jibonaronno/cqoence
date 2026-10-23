@@ -25,13 +25,20 @@
     rungs: { type: "array", required: true },
     meta: { type: "object" }
   };
+  // A POU is ST text (`source`) or, in v2, a ladder body (FORMAT-v2 §2).
   const POU = {
     id: { type: "string", required: true },
     name: { type: "string", required: true },
     kind: { type: "string", required: true, enum: catalog.POU_KINDS },
-    source: { type: "string", required: true },
+    language: { type: "string", enum: catalog.LANGUAGES },
+    source: { type: "string" },
+    returnType: { type: "string" },
+    variables: { type: "array" },
+    rungs: { type: "array" },
     comment: { type: "string" }
   };
+  const ST_ONLY = ["source"];
+  const LD_ONLY = ["returnType", "variables", "rungs"];
   const VARIABLE = {
     name: { type: "string", required: true },
     type: { type: "string", required: true },
@@ -133,6 +140,21 @@
       checkFields(path, value, fields);
     }
 
+    function checkPou(path, pou) {
+      if (!isObject(pou)) return add(path, `must be an object, got ${typeOf(pou)}`);
+      checkFields(path, pou, POU);
+      const ladder = pou.language === "LD";
+      for (const key of ladder ? ST_ONLY : LD_ONLY) {
+        if (has(pou, key)) add(`${path}.${key}`, `not allowed in ${ladder ? "an LD" : "an ST"} POU`);
+      }
+      for (const key of ladder ? ["variables", "rungs"] : ["source"]) {
+        if (!has(pou, key)) add(path, `missing "${key}"`);
+      }
+      if (!ladder) return;
+      if (Array.isArray(pou.variables)) pou.variables.forEach((v, i) => checkObject(`${path}.variables[${i}]`, v, VARIABLE));
+      if (Array.isArray(pou.rungs)) pou.rungs.forEach((r, i) => checkObject(`${path}.rungs[${i}]`, r, RUNG));
+    }
+
     // kinds: the allowed node kinds here; other: kinds that belong on the other side.
     function checkNode(path, node, kinds, other, side) {
       if (!isObject(node)) return add(path, `must be an object, got ${typeOf(node)}`);
@@ -156,12 +178,31 @@
     if (header) return [{ path: "", message: header }];
 
     checkFields("", doc, TOP);
-    if (Array.isArray(doc.pous)) doc.pous.forEach((p, i) => checkObject(`pous[${i}]`, p, POU));
+    if (Array.isArray(doc.pous)) doc.pous.forEach((p, i) => checkPou(`pous[${i}]`, p));
     if (Array.isArray(doc.variables)) doc.variables.forEach((v, i) => checkObject(`variables[${i}]`, v, VARIABLE));
     if (Array.isArray(doc.rungs)) doc.rungs.forEach((r, i) => checkObject(`rungs[${i}]`, r, RUNG));
 
     if (doc.version === 1 && Array.isArray(doc.rungs)) {
-      doc.rungs.forEach((r, i) => { if (isObject(r) && isObject(r.logic)) checkV1Logic(`rungs[${i}].logic`, r.logic); });
+      doc.rungs.forEach((r, i) => {
+        if (!isObject(r)) return;
+        if (isObject(r.logic)) checkV1Logic(`rungs[${i}].logic`, r.logic);
+        if (Array.isArray(r.outputs)) r.outputs.forEach((o, j) => { if (isObject(o)) checkV1Wires(`rungs[${i}].outputs[${j}]`, o); });
+      });
+    }
+    if (doc.version === 1 && Array.isArray(doc.pous)) {
+      doc.pous.forEach((p, i) => { if (isObject(p) && has(p, "language")) add(`pous[${i}].language`, '"language" needs "version": 2'); });
+    }
+
+    // `@box` operands (FORMAT-v2 §4.1) in a version 1 file.
+    function checkV1Wires(path, node) {
+      const values = [];
+      for (const key of ["left", "right", "move"]) if (typeof node[key] === "string") values.push(node[key]);
+      for (const key of ["pins", "args"]) {
+        const v = node[key];
+        if (Array.isArray(v)) values.push(...v.filter(x => typeof x === "string"));
+        else if (isObject(v)) values.push(...Object.keys(v).map(k => v[k]).filter(x => typeof x === "string"));
+      }
+      if (values.some(x => x.trim().startsWith("@"))) add(path, '"@" box wires need "version": 2');
     }
 
     // Features added in version 2 are an error in a file that says version 1.
@@ -172,7 +213,10 @@
         list.forEach((child, i) => { if (isObject(child)) checkV1Logic(`${path}.${key}[${i}]`, child); });
       } else if (has(node, "call")) {
         add(path, '"call" boxes need "version": 2');
-      } else if (has(node, "block")) {
+      } else {
+        checkV1Wires(path, node);
+      }
+      if (has(node, "block")) {
         if (typeof node.powerIn === "string" && node.powerIn.toUpperCase() === catalog.EN) add(`${path}.powerIn`, 'EN as power input needs "version": 2');
         if (typeof node.powerOut === "string" && node.powerOut.toUpperCase() === catalog.ENO) add(`${path}.powerOut`, 'ENO as power output needs "version": 2');
       }

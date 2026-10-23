@@ -1,7 +1,40 @@
 # Plan D: FUNCTION bodies drawn in ladder (PROGRAM / FUNCTIONS tabs)
 
-Status: **plan, not started** (2026-10-23). Builds on plan C (EN/ENO, format v2 draft).
+Status: **D1 done** (2026-10-23); D2–D4 open. Builds on plan C (EN/ENO, format v2 draft).
 Plan C phase C2 (drawing `call` boxes) is folded into this plan as D2.
+
+## Decisions (2026-10-23)
+
+1. **Data wires:** `@box` operands, so boxes connect directly as in the IEC drawing.
+2. **FUNCTION_BLOCK bodies in ladder:** later, as a third sub-tab (FUNCTION_BLOCKS). The format
+   already allows `kind` + `language`; the validator answers "FUNCTIONs only for now".
+3. **ST functions:** listed in the FUNCTIONS tab next to the ladder ones. ST function blocks
+   stay in the POUs side panel.
+4. **Format v2 stays a draft.** The user decides on the freeze after more IEC ladder drawing tests.
+
+## D1 result
+
+- Format (`FORMAT-v2.md` §2, §2.1, §4.1, §5, §6, §7, §9b, §11): `pous[].language`, LD FUNCTION
+  shape and scope rules, `@id` box wires, per-scope hidden names.
+- `examples/weigh-ld-body.ld.json` + `.st`: the drawing above as JSON. It generates exactly the IEC
+  chain and gives the same results as `examples/weigh-function.ld.json` (WEIGH in ST) in all six
+  test scans.
+- Code: `ld-catalog.js` (LD interfaces, `pousBefore`, `callResultType`), `ld-schema.js` (LD POU
+  shape, v1 guards), `ld-validate.js` (scopes, function rules, wires, call order),
+  `ld-codegen.js` (per-scope generation, LD FUNCTIONs, wires). `ld-pous.js` lists an LD function
+  without crashing and renames calls inside LD bodies; editing it comes with D3.
+- Tests: `test/ld-functions.test.js` (9 tests); all 97 tests pass.
+- **Changed from the design below:**
+  - `set`/`reset` coils **are allowed** in a FUNCTION. A FUNCTION's variables start fresh on
+    every call, so `IF P THEN X := TRUE; END_IF;` is well defined; only `block` nodes and `P`/`N`
+    contacts need memory and are rejected.
+  - A `call` box now always gets `LD_R_n` when the function returns a value (it may be wired on),
+    typed by the function's result type; `out` is optional.
+  - The `ld-model.js` helpers (`addFunction`, `renameFunction`, …) move to D3, where the UI uses them.
+
+---
+
+The plan as designed (kept for reference):
 
 ## Goal
 
@@ -180,7 +213,7 @@ END_FUNCTION
 | D3 | PROGRAM / FUNCTIONS sub-tabs, scopes, function list | 2–3 days | browser |
 | D4 | Program palette functions group, docs | ½–1 day | browser |
 
-The v2 freeze moves after D1, so the frozen format includes LD functions.
+Format v2 stays a draft after D1; the user decides on the freeze after more IEC ladder drawing tests.
 
 ## Done when
 

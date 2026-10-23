@@ -21,7 +21,9 @@
   const ENO = "ENO";
 
   const SECTIONS = ["VAR", "VAR_INPUT", "VAR_OUTPUT", "VAR_GLOBAL"];
+  const FUNCTION_SECTIONS = ["VAR_INPUT", "VAR_OUTPUT", "VAR"];   // variables of an LD FUNCTION
   const POU_KINDS = ["FUNCTION_BLOCK", "FUNCTION"];
+  const LANGUAGES = ["ST", "LD"];                                 // pous[].language (v2)
   const CONTACT_KINDS = ["NO", "NC", "P", "N"];
   const COIL_KINDS = ["normal", "negated", "set", "reset"];
   const COMPARE_OPS = { GT: ">", GE: ">=", EQ: "=", NE: "<>", LT: "<", LE: "<=" };
@@ -111,9 +113,13 @@
     return E.functions.isStandardFunction(String(name));
   }
 
-  // Interface of a user POU from its ST source, or { error } when it does not parse.
+  const isLadderPou = pou => Boolean(pou) && pou.language === "LD";
+
+  // Interface of a user POU, or { error } when its ST source does not parse.
+  // An LD POU (FORMAT-v2 §2) has its interface in `variables` / `returnType`.
   // inputs/outputs: { name: TYPE } in declaration order (types upper-cased).
   function pouInterface(pou) {
+    if (isLadderPou(pou)) return ladderInterface(pou);
     let unit;
     try {
       unit = E.parse(String(pou.source));
@@ -148,14 +154,55 @@
     return info;
   }
 
-  // Map of UPPER name -> { pou, info } for the file's POUs.
+  function ladderInterface(pou) {
+    const info = {
+      pous: [{ kind: pou.kind, name: pou.name }], extra: 0,
+      inputs: {}, outputs: {}, params: [], inOuts: [],
+      returnType: typeof pou.returnType === "string" ? canonicalType(upper(pou.returnType)) : null,
+      kind: pou.kind, name: pou.name
+    };
+    for (const v of Array.isArray(pou.variables) ? pou.variables : []) {
+      if (!v || typeof v.name !== "string" || typeof v.type !== "string") continue;
+      const type = canonicalType(upper(v.type));
+      if (v.section === "VAR_INPUT") {
+        info.inputs[v.name] = type;
+        info.params.push({ name: v.name, type });
+      } else if (v.section === "VAR_OUTPUT") {
+        info.outputs[v.name] = type;
+      }
+    }
+    return info;
+  }
+
+  // Map of UPPER name -> { pou, info, index } for the file's POUs.
   function pouTable(project) {
     const table = new Map();
-    for (const pou of (project && project.pous) || []) {
-      if (!pou || typeof pou.name !== "string") continue;
-      if (!table.has(upper(pou.name))) table.set(upper(pou.name), { pou, info: pouInterface(pou) });
-    }
+    ((project && project.pous) || []).forEach((pou, index) => {
+      if (!pou || typeof pou.name !== "string") return;
+      if (!table.has(upper(pou.name))) table.set(upper(pou.name), { pou, info: pouInterface(pou), index });
+    });
     return table;
+  }
+
+  // The POUs a body at pous[index] may call: only those listed before it
+  // (FORMAT-v2 §2), so there is no recursion. The PROGRAM may call all.
+  function pousBefore(table, index) {
+    const out = new Map();
+    for (const [key, entry] of table) if (entry.index < index) out.set(key, entry);
+    return out;
+  }
+
+  // Result type of a function call from its argument types in formal order,
+  // or null for a void user FUNCTION or when the engine cannot resolve it.
+  function callResultType(name, argTypes, pous) {
+    const entry = pous && pous.get(upper(name));
+    if (entry) return entry.info.returnType || null;
+    try {
+      const r = E.functions.resolve(upper(name), argTypes);
+      return E.functions.concrete(r.result);
+    } catch (_error) {
+      return null;
+    }
   }
 
   // Interface { inputs, outputs, user } of a standard block or user FUNCTION_BLOCK, or null.
@@ -232,9 +279,9 @@
   }
 
   return {
-    FORMAT, VERSION, READ_VERSIONS, HIDDEN_PREFIX, EN, ENO, SECTIONS, POU_KINDS, CONTACT_KINDS, COIL_KINDS, COMPARE_OPS,
+    FORMAT, VERSION, READ_VERSIONS, HIDDEN_PREFIX, EN, ENO, SECTIONS, FUNCTION_SECTIONS, LANGUAGES, POU_KINDS, CONTACT_KINDS, COIL_KINDS, COMPARE_OPS,
     LOGIC_KINDS, OUTPUT_KINDS, PALETTE_HIDDEN, KEYWORDS,
     has, upper, checkName, canonicalType, isElementaryType, elementaryTypes, standardBlock, isStandardFunction,
-    pouInterface, pouTable, blockDef, findPin, defaultPowerIn, defaultPowerOut, powerPin, functionDef, paletteBlocks
+    isLadderPou, pouInterface, pouTable, pousBefore, callResultType, blockDef, findPin, defaultPowerIn, defaultPowerOut, powerPin, functionDef, paletteBlocks
   };
 });

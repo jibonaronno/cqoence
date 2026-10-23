@@ -85,19 +85,7 @@
       name.dataset.key = `${i}.name`;
       name.addEventListener("change", () => this.rename(pou, name.value.trim()));
 
-      const source = el("textarea", { rows: String(Math.min(18, pou.source.split("\n").length + 1)), spellcheck: "false",
-        "aria-label": `${pou.name} source` });
-      source.value = pou.source;
-      source.dataset.key = `${i}.source`;
-      source.addEventListener("keydown", event => {
-        if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-          event.stopPropagation();                 // not the IDE's Ctrl+Enter (compile)
-          source.dispatchEvent(new Event("change"));
-        }
-      });
-      source.addEventListener("change", () => this.ctx.change(`edit ${pou.name}`, p => { p.pous[i].source = source.value; }));
-      if (problems.some(p => p.path === `pous[${i}].source`)) source.classList.add("bad");
-      if (problems.some(p => p.path === `pous[${i}].name`)) name.classList.add("bad");
+      const source = catalog.isLadderPou(pou) ? this.ladderBody(pou) : this.sourceField(pou, i, problems);
 
       const button = (text, title, fn, disabled) => {
         const b = el("button", { type: "button", className: "small", text, title, disabled });
@@ -113,7 +101,31 @@
       const card = el("section", { className: "ld-pou", "data-index": String(i) }, [head,
         el("div", { className: "ld-help", text: pins }), source]);
       if (problems.length) card.append(el("ul", { className: "ld-propproblems" }, problems.map(p => el("li", { text: `${p.path}: ${p.message}` }))));
+      if (problems.some(p => p.path === `pous[${i}].name`)) name.classList.add("bad");
       return card;
+    }
+
+    // A FUNCTION whose body is drawn in ladder (FORMAT-v2 §2). It is edited in the
+    // FUNCTIONS sub-tab (planD-LD-Functions.md, phase D3); here it is listed only.
+    ladderBody(pou) {
+      const rungs = Array.isArray(pou.rungs) ? pou.rungs.length : 0;
+      return el("p", { className: "ld-help", text: `Body drawn in ladder (${rungs} rung${rungs === 1 ? "" : "s"}).` });
+    }
+
+    sourceField(pou, i, problems) {
+      const source = el("textarea", { rows: String(Math.min(18, pou.source.split("\n").length + 1)), spellcheck: "false",
+        "aria-label": `${pou.name} source` });
+      source.value = pou.source;
+      source.dataset.key = `${i}.source`;
+      source.addEventListener("keydown", event => {
+        if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+          event.stopPropagation();                 // not the IDE's Ctrl+Enter (compile)
+          source.dispatchEvent(new Event("change"));
+        }
+      });
+      source.addEventListener("change", () => this.ctx.change(`edit ${pou.name}`, p => { p.pous[i].source = source.value; }));
+      if (problems.some(p => p.path === `pous[${i}].source`)) source.classList.add("bad");
+      return source;
     }
 
     add(kind) {
@@ -134,12 +146,18 @@
       this.ctx.change(`rename ${old}`, p => {
         const target = p.pous.find(x => x.id === pou.id);
         target.name = name;
-        target.source = target.source.replace(new RegExp(`^(\\s*(?:FUNCTION_BLOCK|FUNCTION)\\s+)${old}\\b`, "i"), `$1${name}`);
-        // Variables of that type and blocks placed from it follow the new name.
-        for (const v of p.variables) if (catalog.upper(v.type) === catalog.upper(old)) v.type = name;
-        for (const rung of p.rungs) {
-          LD.model.eachNode(rung.logic, node => { if (catalog.upper(node.block || "") === catalog.upper(old)) node.block = name; });
-          for (const out of rung.outputs) if (catalog.upper(out.func || "") === catalog.upper(old)) out.func = name;
+        if (typeof target.source === "string") target.source = target.source.replace(new RegExp(`^(\\s*(?:FUNCTION_BLOCK|FUNCTION)\\s+)${old}\\b`, "i"), `$1${name}`);
+        // Variables of that type, blocks placed from it and calls of it follow the
+        // new name, in the program and in every LD function body.
+        for (const scope of [p].concat((p.pous || []).filter(catalog.isLadderPou))) {
+          for (const v of scope.variables) if (catalog.upper(v.type) === catalog.upper(old)) v.type = name;
+          for (const rung of scope.rungs) {
+            LD.model.eachNode(rung.logic, node => {
+              if (catalog.upper(node.block || "") === catalog.upper(old)) node.block = name;
+              if (catalog.upper(node.call || "") === catalog.upper(old)) node.call = name;
+            });
+            for (const out of rung.outputs) if (catalog.upper(out.func || "") === catalog.upper(old)) out.func = name;
+          }
         }
       });
     }
