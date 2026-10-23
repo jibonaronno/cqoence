@@ -1,5 +1,9 @@
 # Ladder file format, version 1
 
+> **Superseded by [FORMAT-v2.md](FORMAT-v2.md)** (2026-10-23): the editor now writes version 2,
+> which adds IEC 61131-3 `EN`/`ENO`. Version 1 files are still read and upgraded on load
+> (FORMAT-v2.md §11). This file is kept as the record of version 1.
+
 Status: **frozen** (2026-10-22, first release). Any change that makes a v1 file
 invalid or changes its meaning needs `version: 2` and an `upgrade()` step in `ld-io.js`.
 Adding a new *optional* key is allowed within v1 only if old editors may ignore it

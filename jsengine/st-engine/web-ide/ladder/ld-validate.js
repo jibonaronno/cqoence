@@ -1,7 +1,8 @@
 // Meaning check of a ladder file whose shape passed ld-schema.js
-// (FORMAT-v1.md §7 stage 4): names, keywords, LD_ prefix, duplicates,
+// (FORMAT-v2.md §7 stage 4): names, keywords, LD_ prefix, duplicates,
 // declared variables, BOOL contacts and coils, block pins and their types,
-// addresses, one placement per instance, POU name vs. source.
+// EN/ENO power pins, function boxes, addresses, one placement per instance,
+// POU name vs. source.
 // Type questions are answered by the engine itself (types.canAssignImplicit,
 // or a compile of a one-line test program) so the rules match the compiler.
 "use strict";
@@ -318,7 +319,7 @@
       const def = catalog.blockDef(node.block, pous);
       const userPou = pous.get(upper(node.block));
       if (!def) {
-        if (userPou && userPou.pou.kind === "FUNCTION") add(`${path}.block`, `"${node.block}" is a FUNCTION; use a func output`);
+        if (userPou && userPou.pou.kind === "FUNCTION") add(`${path}.block`, `"${node.block}" is a FUNCTION; use a call box or a func output`);
         else if (!userPou) add(`${path}.block`, `unknown block "${node.block}"`);
         // A user FUNCTION_BLOCK that does not parse is reported by the compile.
         checkInstance(path, node, null);
@@ -327,30 +328,25 @@
 
       checkInstance(path, node, def);
 
-      let powerIn = null;
-      if (has(node, "powerIn")) {
-        powerIn = catalog.findPin(def.inputs, node.powerIn);
-        if (!powerIn) add(`${path}.powerIn`, `${def.name} has no input "${node.powerIn}"`);
-        else if (def.inputs[powerIn] !== "BOOL") add(`${path}.powerIn`, `${def.name}.${powerIn} is ${def.inputs[powerIn]}, power needs BOOL`);
-      } else {
-        powerIn = catalog.defaultPowerIn(def);
-        if (!powerIn) add(path, `${def.name} has no BOOL input and cannot sit on a rung`);
+      // EN / ENO are valid power pins on every block; without a BOOL input or
+      // output the defaults are EN / ENO themselves (catalog.powerPin).
+      const powerIn = catalog.powerPin(def, node, "in");
+      if (!powerIn) add(`${path}.powerIn`, `${def.name} has no input "${node.powerIn}"`);
+      else if (has(def.inputs, powerIn) && def.inputs[powerIn] !== "BOOL") {
+        add(`${path}.powerIn`, `${def.name}.${powerIn} is ${def.inputs[powerIn]}, power needs BOOL`);
       }
 
-      let powerOut = null;
-      if (has(node, "powerOut")) {
-        powerOut = catalog.findPin(def.outputs, node.powerOut);
-        if (!powerOut) add(`${path}.powerOut`, `${def.name} has no output "${node.powerOut}"`);
-        else if (def.outputs[powerOut] !== "BOOL") add(`${path}.powerOut`, `${def.name}.${powerOut} is ${def.outputs[powerOut]}, power needs BOOL`);
-      } else {
-        powerOut = catalog.defaultPowerOut(def);
-        if (!powerOut) add(path, `${def.name} has no BOOL output and cannot sit on a rung`);
+      const powerOut = catalog.powerPin(def, node, "out");
+      if (!powerOut) add(`${path}.powerOut`, `${def.name} has no output "${node.powerOut}"`);
+      else if (has(def.outputs, powerOut) && def.outputs[powerOut] !== "BOOL") {
+        add(`${path}.powerOut`, `${def.name}.${powerOut} is ${def.outputs[powerOut]}, power needs BOOL`);
       }
 
       const seenPins = new Set();
       for (const key of Object.keys(node.pins || {})) {
         const p = `${path}.pins.${key}`;
         const pin = catalog.findPin(def.inputs, key);
+        if (!pin && upper(key) === catalog.EN) { add(p, "EN only takes rung power: set powerIn to EN"); continue; }
         if (!pin) { add(p, `${def.name} has no input "${key}"`); continue; }
         if (seenPins.has(pin)) { add(p, `input ${pin} is wired twice`); continue; }
         seenPins.add(pin);
@@ -363,6 +359,7 @@
       for (const key of Object.keys(node.outs || {})) {
         const p = `${path}.outs.${key}`;
         const pin = catalog.findPin(def.outputs, key);
+        if (!pin && upper(key) === catalog.ENO) { add(p, "ENO only carries rung power: set powerOut to ENO"); continue; }
         if (!pin) { add(p, `${def.name} has no output "${key}"`); continue; }
         if (seenOuts.has(pin)) { add(p, `output ${pin} is copied twice`); continue; }
         seenOuts.add(pin);
@@ -403,6 +400,78 @@
         checkExprText(`${path}.expr`, node.expr);
       } else if (has(node, "block")) {
         checkBlock(path, node);
+      } else if (has(node, "call")) {
+        checkCall(path, node);
+      }
+    }
+
+    // §4.2 `call`: a function box on the rung. Power goes into EN and the rung
+    // continues from ENO, so EN / ENO cannot be wired as ordinary pins.
+    function checkCall(path, node) {
+      const keys = Object.keys(node.args);
+      const fn = catalog.functionDef(node.call, keys.length, pous);
+      if (!fn) {
+        if (pous.has(upper(node.call))) return add(`${path}.call`, `"${node.call}" is a FUNCTION_BLOCK; place it as a block`);
+        return add(`${path}.call`, `unknown function "${node.call}"`);
+      }
+      let wiredEnable = false;
+      for (const key of keys) {
+        if (upper(key) === catalog.EN || upper(key) === catalog.ENO) {
+          add(`${path}.args.${key}`, `${upper(key)} carries the rung power and cannot be wired`);
+          wiredEnable = true;
+        }
+      }
+      for (const key of Object.keys(node.outs || {})) {
+        if (upper(key) === catalog.EN || upper(key) === catalog.ENO) {
+          add(`${path}.outs.${key}`, `${upper(key)} carries the rung power and cannot be wired`);
+          wiredEnable = true;
+        }
+      }
+      if (fn.error || wiredEnable) return;          // a FUNCTION that does not parse is reported by the compile
+      if (fn.user) return checkUserCall(path, node, fn, keys);
+
+      if (has(node, "outs")) add(`${path}.outs`, `${fn.name} has no outputs besides its result`);
+      if (!has(node, "out")) return add(path, `missing "out": ${fn.name} returns a value`);
+      // Standard functions are overloaded and extensible: every parameter must
+      // be named, and the engine decides types and names in a test compile.
+      const missing = fn.params.filter(p => !keys.some(k => upper(k) === p.name)).map(p => p.name);
+      if (missing.length) {
+        return add(`${path}.args`, `${fn.name} needs ${missing.join(", ")} (a function box names every argument)`);
+      }
+      const target = valueVar(`${path}.out`, node.out);
+      const ops = testOperands(keys.map(k => `${path}.args.${k}`), keys.map(k => node.args[k]));
+      if (!target || !ops) return;
+      ops.decls.set(upper(node.out), [target.v.name, target.type]);
+      const parts = keys.map((k, i) => `${k} := ${ops.out[i]}`);
+      const message = testCompile([...ops.decls.values()], `${target.v.name} := ${fn.name}(${parts.join(", ")});`);
+      if (message) add(path, message);
+    }
+
+    // User FUNCTION: inputs not wired keep their declared default (as in ST).
+    function checkUserCall(path, node, fn, keys) {
+      if (fn.inOuts.length) {
+        return add(`${path}.call`, `${fn.name} has VAR_IN_OUT ${fn.inOuts.join(", ")} and cannot be a function box`);
+      }
+      const seen = new Set();
+      for (const key of keys) {
+        const p = `${path}.args.${key}`;
+        const param = fn.params.find(x => upper(x.name) === upper(key));
+        if (!param) { add(p, `${fn.name} has no input "${key}"`); continue; }
+        if (seen.has(param.name)) { add(p, `input ${param.name} is wired twice`); continue; }
+        seen.add(param.name);
+        checkOperand(p, node.args[key], param.type);
+      }
+      for (const key of Object.keys(node.outs || {})) {
+        const p = `${path}.outs.${key}`;
+        const pin = catalog.findPin(fn.outputs, key);
+        if (!pin) { add(p, `${fn.name} has no output "${key}"`); continue; }
+        checkTarget(p, node.outs[key], fn.outputs[pin]);
+      }
+      if (has(node, "out")) {
+        if (!fn.result) add(`${path}.out`, `${fn.name} returns no value`);
+        else checkTarget(`${path}.out`, node.out, fn.result);
+      } else if (fn.result) {
+        add(path, `missing "out": ${fn.name} returns ${fn.result}`);
       }
     }
 

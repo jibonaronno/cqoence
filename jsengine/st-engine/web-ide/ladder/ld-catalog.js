@@ -1,4 +1,4 @@
-// Ladder element and block definitions (format v1, see FORMAT-v1.md).
+// Ladder element and block definitions (format v2, see FORMAT-v2.md).
 // Block interfaces come from STEngine.stdlib.FB_DEFS and from the user POUs
 // in the file, so a new engine block shows up here with no change.
 "use strict";
@@ -12,8 +12,13 @@
   }
 })(typeof self !== "undefined" ? self : this, function (E) {
   const FORMAT = "st-ide-ladder";
-  const VERSION = 1;
+  const VERSION = 2;                 // written by this editor
+  const READ_VERSIONS = [1, 2];      // accepted on load; ld-schema.upgrade() turns 1 into 2
   const HIDDEN_PREFIX = "LD_";
+  // IEC 61131-3 execution control pins (2.5.1.2, 2.5.2.1a). Every block and
+  // function has them; on a rung they carry the power (FORMAT-v2 §4.2).
+  const EN = "EN";
+  const ENO = "ENO";
 
   const SECTIONS = ["VAR", "VAR_INPUT", "VAR_OUTPUT", "VAR_GLOBAL"];
   const POU_KINDS = ["FUNCTION_BLOCK", "FUNCTION"];
@@ -39,6 +44,10 @@
         powerIn: { type: "string" }, powerOut: { type: "string" },
         pins: { type: "map" }, outs: { type: "map" }
       }
+    },
+    call:     {
+      value: "string",
+      fields: { args: { type: "map", required: true }, out: { type: "string" }, outs: { type: "map" } }
     }
   };
 
@@ -114,7 +123,7 @@
     const info = {
       pous: unit.pous.map(p => ({ kind: p.kind, name: p.name })),
       extra: unit.types.length + unit.configurations.length + unit.globals.length,
-      inputs: {}, outputs: {}, params: [], returnType: null, kind: null, name: null
+      inputs: {}, outputs: {}, params: [], inOuts: [], returnType: null, kind: null, name: null
     };
     if (unit.pous.length !== 1) return info;
     const p = unit.pous[0];
@@ -122,6 +131,10 @@
     info.name = p.name;
     info.returnType = p.returnType && p.returnType.kind === "named" ? upper(p.returnType.name) : null;
     for (const block of p.varBlocks) {
+      if (block.section === "VAR_IN_OUT") {
+        for (const decl of block.decls) info.inOuts.push(...decl.names);
+        continue;
+      }
       const group = block.section === "VAR_INPUT" ? "inputs" : block.section === "VAR_OUTPUT" ? "outputs" : null;
       if (!group) continue;
       for (const decl of block.decls) {
@@ -167,10 +180,42 @@
     return null;
   }
 
-  const defaultPowerIn = def => firstBool(def.inputs);
-  const defaultPowerOut = def => firstBool(def.outputs);
+  // Default power pins: the first BOOL input / output, else EN / ENO.
+  const defaultPowerIn = def => firstBool(def.inputs) || EN;
+  const defaultPowerOut = def => firstBool(def.outputs) || ENO;
 
-  // Blocks that can sit on a rung (need a BOOL input and a BOOL output).
+  // The power pin a block node uses on one side ("in" or "out"), with its
+  // declared spelling; EN / ENO are always valid; null for an unknown pin.
+  function powerPin(def, node, side) {
+    const key = side === "in" ? "powerIn" : "powerOut";
+    const group = side === "in" ? def.inputs : def.outputs;
+    const enable = side === "in" ? EN : ENO;
+    if (!has(node, key)) return side === "in" ? defaultPowerIn(def) : defaultPowerOut(def);
+    return findPin(group, node[key]) || (upper(node[key]) === enable ? enable : null);
+  }
+
+  // Interface of a function for a `call` box, or null when `name` is not a
+  // function. Standard functions are overloaded, so their parameters have no
+  // type here (type checks compile a test call); `argc` sizes extensible ones.
+  // { name, params: [{ name, type }], outputs, inOuts, result, user, error? }
+  function functionDef(name, argc, pous) {
+    const entry = pous && pous.get(upper(name));
+    if (entry) {
+      if (entry.pou.kind !== "FUNCTION") return null;
+      const info = entry.info;
+      if (info.error) return { name: entry.pou.name, user: true, error: info.error };
+      const outputs = {};
+      for (const key of Object.keys(info.outputs)) if (upper(key) !== ENO) outputs[key] = info.outputs[key];
+      return { name: entry.pou.name, params: info.params.filter(p => upper(p.name) !== EN), outputs,
+        inOuts: info.inOuts, result: info.returnType, user: true };
+    }
+    if (!isStandardFunction(name)) return null;
+    const params = E.functions.formalParams(upper(name), argc).map(n => ({ name: n, type: null }));
+    return { name: upper(name), params, outputs: {}, inOuts: [], result: "ANY", user: false };
+  }
+
+  // Blocks for the palette. Every block can sit on a rung: through its first
+  // BOOL input / output, or else through EN / ENO (FORMAT-v2 §4.2).
   function paletteBlocks(project) {
     const list = [];
     for (const name of Object.keys(E.stdlib.FB_DEFS)) {
@@ -187,9 +232,9 @@
   }
 
   return {
-    FORMAT, VERSION, HIDDEN_PREFIX, SECTIONS, POU_KINDS, CONTACT_KINDS, COIL_KINDS, COMPARE_OPS,
+    FORMAT, VERSION, READ_VERSIONS, HIDDEN_PREFIX, EN, ENO, SECTIONS, POU_KINDS, CONTACT_KINDS, COIL_KINDS, COMPARE_OPS,
     LOGIC_KINDS, OUTPUT_KINDS, PALETTE_HIDDEN, KEYWORDS,
     has, upper, checkName, canonicalType, isElementaryType, elementaryTypes, standardBlock, isStandardFunction,
-    pouInterface, pouTable, blockDef, findPin, defaultPowerIn, defaultPowerOut, paletteBlocks
+    pouInterface, pouTable, blockDef, findPin, defaultPowerIn, defaultPowerOut, powerPin, functionDef, paletteBlocks
   };
 });

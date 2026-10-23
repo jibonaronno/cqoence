@@ -1,5 +1,5 @@
-// The load pipeline of FORMAT-v1.md §7: JSON parse, format/version, shape,
-// meaning, then a compile of the generated ST. No DOM; ld-io.js (Phase 4)
+// The load pipeline of FORMAT-v2.md §7: JSON parse, format/version, shape,
+// upgrade to the current version, meaning, then a compile of the generated ST. No DOM; ld-io.js (Phase 4)
 // shows the result. A file is accepted when stages 1-4 pass; a stage 5
 // failure still loads but marks the failing text and blocks Run.
 "use strict";
@@ -32,13 +32,16 @@
     if (header) return { ok: false, stage: 2, errors: [{ path: "", message: header }] };
     const shape = schema.checkShape(doc);
     if (shape.length) return { ok: false, stage: 3, errors: shape };
-    const meaning = validate.validate(doc);
+    const from = doc.version;
+    const project = schema.upgrade(doc);
+    const meaning = validate.validate(project);
     if (meaning.length) return { ok: false, stage: 4, errors: meaning };
-    const compiled = codegen.compileCheck(doc);
+    const compiled = codegen.compileCheck(project);
     return {
       ok: true,
       stage: 5,
-      project: doc,
+      project,
+      upgradedFrom: from !== project.version ? from : null,
       errors: [],
       compile: compiled,
       runnable: compiled.ok

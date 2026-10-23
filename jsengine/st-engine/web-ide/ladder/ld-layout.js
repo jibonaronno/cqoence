@@ -1,4 +1,4 @@
-// Rung layout (FORMAT-v1.md §10): turns the series/parallel trees of a project
+// Rung layout (FORMAT-v2.md §10): turns the series/parallel trees of a project
 // into positioned items and connecting wires. Pure geometry, no DOM, so it can
 // be tested in Node; ld-render.js draws the result as SVG.
 //
@@ -94,8 +94,8 @@
       const inputs = [];
       const outputs = [];
       if (def) {
-        const powerIn = has(node, "powerIn") ? catalog.findPin(def.inputs, node.powerIn) : catalog.defaultPowerIn(def);
-        const powerOut = has(node, "powerOut") ? catalog.findPin(def.outputs, node.powerOut) : catalog.defaultPowerOut(def);
+        const powerIn = catalog.powerPin(def, node, "in");
+        const powerOut = catalog.powerPin(def, node, "out");
         const wired = (map, pin) => {
           for (const key of Object.keys(map || {})) if (catalog.upper(key) === catalog.upper(pin)) return map[key];
           return "";

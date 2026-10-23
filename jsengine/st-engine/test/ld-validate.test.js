@@ -8,7 +8,7 @@ const { checkShape } = require("../web-ide/ladder/ld-schema");
 const v = (name, type, section, extra) => Object.assign({ name, type, section: section || "VAR" }, extra);
 
 function project(variables, rungs, extra) {
-  return Object.assign({ format: "st-ide-ladder", version: 1, program: "Main", variables, rungs }, extra);
+  return Object.assign({ format: "st-ide-ladder", version: 2, program: "Main", variables, rungs }, extra);
 }
 
 const rung = (id, logic, outputs) => ({ id, logic, outputs });
@@ -200,15 +200,15 @@ test("POUs: names, clashes, kind and source", () => {
     "pous[6].source: holds a FUNCTION, but kind is FUNCTION_BLOCK",
     'variables[1].type: "Clamp" is a FUNCTION, not a type',
     "rungs[0].outputs[0].args: Clamp takes 1 argument(s), got 2",
-    'rungs[1].logic.block: "Clamp" is a FUNCTION; use a func output',
+    'rungs[1].logic.block: "Clamp" is a FUNCTION; use a call box or a func output',
     'rungs[1].outputs[0].func: "FB_Pump" is a FUNCTION_BLOCK; place it as a block'
   ]);
 });
 
-test("the complete example of FORMAT-v1.md §9 is valid", () => {
+test("the complete example of FORMAT-v2.md §9 is valid", () => {
   const fs = require("node:fs");
   const path = require("node:path");
-  const md = fs.readFileSync(path.join(__dirname, "..", "web-ide", "ladder", "FORMAT-v1.md"), "utf8");
+  const md = fs.readFileSync(path.join(__dirname, "..", "web-ide", "ladder", "FORMAT-v2.md"), "utf8");
   const json = /## 9\.[\s\S]*?```json\n([\s\S]*?)```/.exec(md)[1];
   assert.deepEqual(messages(JSON.parse(json)), []);
 });

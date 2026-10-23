@@ -1,3 +1,5 @@
+> **Format update (2026-10-23):** the ladder JSON format is moving to **version 2** ([FORMAT-v2.md](FORMAT-v2.md)). It adds IEC 61131-3 `EN`/`ENO` (block power pins and `call` function boxes). Version 2 is a draft until the IEC 61131-3 example programs have been tested, then it will be frozen. Version 1 files are still read and upgraded on load. Mentions of version 1 below are the history of the format.
+
 
 Attached Files : combinedA.txt, planA.md, "ST Language EN and ENO support.md"
 
@@ -26,7 +28,7 @@ I've read all three files. `planA.md` already holds a plan, and I checked it aga
 **Phase 0: Preparation (½ day)**
 1. Export `stdlib` from `engine-js/index.js` and rebuild `st-runtime.js`.
 2. Add the `ladder/` folder and expose `App` from `ide.js`.
-3. Freeze the JSON format, version 1.
+3. Freeze the JSON format, version 1. (Done. Now replaced by version 2 for EN/ENO: `FORMAT-v2.md`, `planC-EN-ENO.md`.)
 
 **Phase 1: Core logic with no UI (2–3 days)**
 
@@ -163,7 +165,7 @@ Each panel is drawn from data (the ladder project, a hardware profile, the runti
 - **The compiler checks every result.** If generated ST fails `STEngine.compile`, that is reported as a converter bug, not a user error.
 - **ST mapping:** NO contact `A` becomes `A`, NC becomes `NOT A`, series becomes `AND`, parallel becomes `(… OR …)`, a normal coil becomes `Y := expr;`, and blocks take rung power on their first BOOL input and pass it out on their main output.
 
-## JSON shape (version 1)
+## JSON shape (version 1; files are now version 2, see FORMAT-v2.md)
 
 ```json
 { "format": "st-ide-ladder", "version": 1, "program": "LD_Main",
@@ -180,7 +182,7 @@ It generates `Motor := (Start OR Motor) AND NOT Stop;`. `planA.md` has the full 
 
 - **New standard block:** add it to `FB_DEFS`. The palette, validation and converter pick it up.
 - **New element type:** change four files (`ld-catalog`, `ld-schema`, `ld-codegen`, `ld-render`) and add one test fixture.
-- **New file version:** bump `version` and add an `upgrade()` function in `ld-io.js`.
+- **New file version:** bump `version` and add an upgrade step. v1 → v2 is `ld-schema.upgrade()`, called by `ld-check.checkObject` and the autosave loader.
 
 ## Questions before Phase 1
 

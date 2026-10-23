@@ -1,4 +1,4 @@
-(* Generated from edge-latch-timer.ld.json (ladder format v1) *)
+(* Generated from edge-latch-timer.ld.json (ladder format v2) *)
 (* Push-on / push-off with lockout: a press of %IX0.0 toggles relay %MX0.0 at once, *)
 (* then the button is ignored for DebounceTime (at least 1 s). A short release     *)
 (* guard stops contact bounce on release from counting as a new press.             *)

@@ -1,5 +1,5 @@
 // Hardware I/O profiles: which PLC channels exist, their addresses and pins.
-// A profile is board data, not part of the ladder file (FORMAT-v1.md §3).
+// A profile is board data, not part of the ladder file (FORMAT-v2.md §3).
 // Profiles live in io-profiles/*.js and register themselves here.
 //
 // The engine's image commands (imgRead / imgWrite) count 16-bit words with

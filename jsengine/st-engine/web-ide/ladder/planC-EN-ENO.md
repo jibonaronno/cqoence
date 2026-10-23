@@ -1,6 +1,48 @@
 # Plan C: EN/ENO in the ladder editor
 
-Status: **plan, not started** (2026-10-23).
+Status: **C1 done** (2026-10-23); C2 and C3 open. The format is now **version 2**
+(`FORMAT-v2.md`, draft). It will be frozen after the IEC 61131-3 example programs have been tested.
+
+## Decisions (2026-10-23)
+
+1. **Format version:** bump to `version: 2`. All documents updated to say the format is moving to v2.
+   Version 1 files are read and upgraded on load (`ld-schema.upgrade`).
+2. **Order:** C1 first. The user tests v2 with other IEC 61131-3 examples, then v2 is frozen.
+3. **Live view of `ENO`:** left for Phase 5.
+
+## C1 result (what changed from the design below)
+
+- **`out` of a `call` box is written only when `ENO` is TRUE.** The result goes through a hidden
+  `LD_R_n` (type of `out`) and is copied with `IF LD_ENO_n THEN out := LD_R_n; END_IF;`. So a box
+  that is off or fails leaves its variable alone, as a ladder user expects (IEC 61131-3 2.5.1.2
+  rule 4 leaves this to the implementation). Without this, a disabled box would write 0.
+- **User FUNCTION inputs may be left out** of `args` (they keep the declared default, as in ST).
+  Standard functions still need every parameter, because the engine resolves the overload from them.
+- **Default power pins fall back to `EN` / `ENO`** when a block has no BOOL input / output, so any
+  user FUNCTION_BLOCK can sit on a rung. Such blocks were invalid in v1, so no v1 file changes meaning.
+- A `version: 1` file that uses `call` or `EN`/`ENO` power pins is rejected at stage 3 with
+  a message asking for `"version": 2`.
+- `ld-layout.js` already draws an `EN`/`ENO` power pin on a block (as the top pin of the box).
+  A `call` box is drawn as a placeholder `?` box until C2.
+- Files: `ld-catalog.js` (`VERSION = 2`, `READ_VERSIONS`, `EN`/`ENO`, `call` kind, `powerPin`,
+  `functionDef`), `ld-schema.js` (versions, v1 feature check, `upgrade`), `ld-check.js` (upgrade
+  step, `upgradedFrom`), `ld-validate.js`, `ld-codegen.js`, `ld-layout.js`, `ld-tab.js` (autosave
+  upgrade), `FORMAT-v2.md`, `examples/weigh-en-eno.*`, `test/ld-en-eno.test.js` (8 tests).
+
+## How to test v2 with your own IEC 61131-3 examples
+
+1. Write the ladder file as JSON (`"version": 2`), using `call` boxes and `"powerIn": "EN"` as in
+   `FORMAT-v2.md` §4.2 and §9a.
+2. From `jsengine/st-engine/`, check it and print the generated ST:
+   ```
+   node -e "const c=require('./web-ide/ladder/ld-check');const r=c.checkText(require('fs').readFileSync(process.argv[1],'utf8'));console.log(r.ok?r.compile.generated.st:c.formatErrors(r.errors))" my-example.ld.json
+   ```
+3. Compare it with the ST of the IEC example. To make it a regression test, put the file and its
+   expected `.st` in `examples/` and add its name to the examples loop in `test/ld-codegen.test.js`.
+
+---
+
+The design as planned (kept for reference):
 
 ## Why
 
@@ -15,7 +57,7 @@ In IEC LD, EN/ENO is how a box sits on a rung:
 - Boxes can be chained: `--| |--[EN BCD_TO_INT ENO]--[EN SUB ENO]--[EN INT_TO_BCD ENO]--( )--`.
   This is the Annex F WEIGH example.
 
-## What the editor can do today (FORMAT-v1)
+## What the editor could do before (FORMAT-v1)
 
 | Element | Where on the rung | Power handling | Gap |
 |---|---|---|---|
