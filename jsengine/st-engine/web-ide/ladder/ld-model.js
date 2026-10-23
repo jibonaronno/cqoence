@@ -37,13 +37,20 @@
     for (const child of node.series || node.parallel || []) eachNode(child, fn);
   }
 
+  // Ids are unique in the whole file: the program and every LD FUNCTION body.
   function allIds(project) {
     const ids = new Set();
-    for (const pou of project.pous || []) ids.add(pou.id);
-    for (const rung of project.rungs) {
-      ids.add(rung.id);
-      eachNode(rung.logic, n => ids.add(n.id));
-      for (const out of rung.outputs) ids.add(out.id);
+    const rungsOf = [project.rungs];
+    for (const pou of project.pous || []) {
+      ids.add(pou.id);
+      if (Array.isArray(pou.rungs)) rungsOf.push(pou.rungs);
+    }
+    for (const rungs of rungsOf) {
+      for (const rung of rungs) {
+        ids.add(rung.id);
+        eachNode(rung.logic, n => ids.add(n.id));
+        for (const out of rung.outputs) ids.add(out.id);
+      }
     }
     return ids;
   }
@@ -76,6 +83,13 @@
     const node = { id: newId(project, "n"), block: name, instance };
     for (const key of ["powerIn", "powerOut"]) if (opts && opts[key]) node[key] = opts[key];
     for (const key of ["pins", "outs"]) if (opts && opts[key] && Object.keys(opts[key]).length) node[key] = Object.assign({}, opts[key]);
+    return node;
+  }
+
+  // Function box (FORMAT-v2 §4.2): args is { formal name: operand }.
+  function call(project, name, args, out) {
+    const node = { id: newId(project, "n"), call: name, args: Object.assign({}, args) };
+    if (out) node.out = out;
     return node;
   }
 
@@ -357,7 +371,7 @@
 
   return {
     createProject, clone, allIds, newId, eachNode,
-    contact, compare, expr, block, series, parallel, coil, move, func, execute,
+    contact, compare, expr, block, call, series, parallel, coil, move, func, execute,
     findVariable, addVariable, updateVariable, removeVariable, renameVariable,
     findRung, addRung, removeRung, moveRung,
     findNode, normalize, insertSeries, insertParallel, appendLogic, addOutput, removeNode, updateNode,

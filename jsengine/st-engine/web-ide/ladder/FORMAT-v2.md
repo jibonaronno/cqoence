@@ -661,7 +661,12 @@ Layout is always computed from the tree. Nothing about position is saved.
 - `execute` boxes and multi-line `expr` boxes grow taller to fit their text.
 - Bridge wiring and outputs in the middle of a rung cannot be drawn. The editor never offers them.
 - `EN` is drawn as the top input pin and `ENO` as the top output pin of a box when they carry
-  the power (IEC 61131-3 Table 20). Drawing of `call` boxes: see `planC-EN-ENO.md` phase C2.
+  the power (IEC 61131-3 Table 20).
+- A `call` box is drawn as IEC 61131-3 2.5.1.1 rules 10 and 11 describe: `EN` / `ENO` on the top row (on the rung
+  wire), the function name in the box, inputs below `EN`, the result on the row below `ENO` with no pin name, then
+  the `outs` of a user FUNCTION. An `@id` input is drawn as a wire from the result pin of box `id` to that input:
+  straight when both are on the same row, else with one vertical step. A wire whose source is not an earlier
+  box of the rung shows its `@id` text instead.
 
 ---
 

@@ -111,6 +111,8 @@ svg.ld-diagram { display: block; font-family: ui-monospace, Consolas, monospace;
 .ld-diagram .box { fill: #2b2e33; stroke: var(--text); stroke-width: 1.5; }
 .ld-diagram .box.st { stroke-dasharray: 4 2; }
 .ld-diagram .box.block { fill: #23324a; stroke: var(--accent); }
+.ld-diagram .box.call { fill: #2a2f45; stroke: var(--accent); }
+.ld-diagram polyline.wire { fill: none; }
 .ld-diagram .box.unknown { stroke: var(--ld-bad); }
 .ld-diagram .box.placeholder { fill: none; stroke: var(--muted); stroke-dasharray: 3 3; }
 .ld-diagram text { fill: var(--text); font-size: 12px; }

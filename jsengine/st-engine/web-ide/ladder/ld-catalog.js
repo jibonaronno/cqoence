@@ -192,6 +192,16 @@
     return out;
   }
 
+  // Input names of a `call` box with `argc` inputs, and whether an extensible
+  // standard function (ADD, MAX, MUX, CONCAT, …) can take one more.
+  function callParams(name, argc, pous) {
+    const fn = functionDef(name, argc, pous);
+    if (!fn || fn.error) return { fn, names: [], extensible: false };
+    const names = fn.params.map(p => p.name);
+    const extensible = !fn.user && E.functions.formalParams(upper(name), names.length + 1).length > names.length;
+    return { fn, names, extensible };
+  }
+
   // Result type of a function call from its argument types in formal order,
   // or null for a void user FUNCTION or when the engine cannot resolve it.
   function callResultType(name, argTypes, pous) {
@@ -282,6 +292,6 @@
     FORMAT, VERSION, READ_VERSIONS, HIDDEN_PREFIX, EN, ENO, SECTIONS, FUNCTION_SECTIONS, LANGUAGES, POU_KINDS, CONTACT_KINDS, COIL_KINDS, COMPARE_OPS,
     LOGIC_KINDS, OUTPUT_KINDS, PALETTE_HIDDEN, KEYWORDS,
     has, upper, checkName, canonicalType, isElementaryType, elementaryTypes, standardBlock, isStandardFunction,
-    isLadderPou, pouInterface, pouTable, pousBefore, callResultType, blockDef, findPin, defaultPowerIn, defaultPowerOut, powerPin, functionDef, paletteBlocks
+    isLadderPou, pouInterface, pouTable, pousBefore, callParams, callResultType, blockDef, findPin, defaultPowerIn, defaultPowerOut, powerPin, functionDef, paletteBlocks
   };
 });

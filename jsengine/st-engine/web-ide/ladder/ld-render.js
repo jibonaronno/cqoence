@@ -1,5 +1,5 @@
 // Draws a layout from ld-layout.js as SVG: rails, wires, contacts, coils,
-// boxes and blocks. Each element is a <g class="ld-el" data-id> so the editor
+// boxes, blocks, function boxes and the data wires (links) between them. Each element is a <g class="ld-el" data-id> so the editor
 // can hit-test it; rungs get a background <rect class="ld-rungbg" data-rung>.
 // No event handling here (ld-editor.js) and no state beyond what is passed in.
 "use strict";
@@ -52,6 +52,9 @@
     }
 
     for (const w of layout.wires) line(root, w[0], w[1], w[2], w[3]);
+    for (const l of layout.links || []) {
+      svg("polyline", { points: l.points.map(p => p.join(",")).join(" "), class: "wire data", "data-from": l.from, "data-to": l.to }, root);
+    }
 
     // Groups first (only visible when selected or faulty), then elements on top.
     const ordered = layout.items.filter(i => i.kind === "group").concat(layout.items.filter(i => i.kind !== "group"));
@@ -82,6 +85,10 @@
       case "compare": return `compare ${n.left} ${n.compare} ${n.right}`;
       case "expr": return `ST condition:\n${n.expr}`;
       case "block": return `${n.block} ${n.instance}`;
+      case "call": {
+        const args = Object.keys(n.args || {}).map(k => `${k} := ${n.args[k] || "?"}`);
+        return `${n.out ? `${n.out} := ` : ""}${n.call}(EN := power, ${args.join(", ")}${args.length ? ", " : ""}ENO => rung)`;
+      }
       case "move": return `move ${n.move} to ${n.to}`;
       case "func": return `${n.out} := ${n.func}(${(n.args || []).join(", ")})`;
       case "execute": return `ST statements:\n${n.execute}`;
@@ -142,32 +149,38 @@
       text(g, item.x + item.w / 2, item.wy + 4, "+ output", "ld-help-svg");
       line(g, item.x + item.w - 8, item.wy, item.x + item.w, item.wy);
     },
-    block: (g, item) => {
-      const b = item.box;
-      for (const p of item.inputs) {
-        if (p.power) line(g, item.x, p.y, b.x, p.y);
-        else {
-          line(g, b.x - 6, p.y, b.x, p.y, "pin");
-          if (p.value) text(g, b.x - 8, p.y + 4, p.value, "ld-pinval", "end");
-        }
-      }
-      for (const p of item.outputs) {
-        if (p.power) line(g, b.x + b.w, p.y, item.x + item.w, p.y);
-        else {
-          line(g, b.x + b.w, p.y, b.x + b.w + 6, p.y, "pin");
-          if (p.value) text(g, b.x + b.w + 8, p.y + 4, p.value, "ld-pinval", "start");
-        }
-      }
-      if (item.inputs.length === 0) line(g, item.x, item.wy, b.x, item.wy);
-      if (item.outputs.length === 0) line(g, b.x + b.w, item.wy, item.x + item.w, item.wy);
-      svg("rect", { x: b.x, y: b.y, width: b.w, height: b.h, rx: 3, class: `box block${item.known ? "" : " unknown"}` }, g);
-      // Pin names go on top of the box fill.
-      for (const p of item.inputs) text(g, b.x + 4, p.y + 4, p.name, "ld-pin", "start");
-      for (const p of item.outputs) text(g, b.x + b.w - 4, p.y + 4, p.name, "ld-pin", "end");
-      text(g, b.x + b.w / 2, item.wy + 4, item.title, "ld-boxtitle");
-      text(g, b.x + b.w / 2, b.y - 5, item.instance || "???", item.instance ? "ld-label" : "ld-label missing");
-    }
+    block: (g, item) => pinBox(g, item, "block"),
+    call: (g, item) => pinBox(g, item, "call")
   };
+
+  // A block or function box with its pins. Inputs fed by a data wire draw no
+  // stub; the link line (drawn under the elements) reaches the pin.
+  function pinBox(g, item, kind) {
+    const b = item.box;
+    for (const p of item.inputs) {
+      if (p.wire && !p.value) continue;
+      if (p.power) line(g, item.x, p.y, b.x, p.y);
+      else {
+        line(g, b.x - 6, p.y, b.x, p.y, "pin");
+        if (p.value) text(g, b.x - 8, p.y + 4, p.value, "ld-pinval", "end");
+      }
+    }
+    for (const p of item.outputs) {
+      if (p.power) line(g, b.x + b.w, p.y, item.x + item.w, p.y);
+      else {
+        line(g, b.x + b.w, p.y, b.x + b.w + 6, p.y, "pin");
+        if (p.value) text(g, b.x + b.w + 8, p.y + 4, p.value, "ld-pinval", "start");
+      }
+    }
+    if (item.inputs.length === 0) line(g, item.x, item.wy, b.x, item.wy);
+    if (item.outputs.length === 0) line(g, b.x + b.w, item.wy, item.x + item.w, item.wy);
+    svg("rect", { x: b.x, y: b.y, width: b.w, height: b.h, rx: 3, class: `box ${kind}${item.known ? "" : " unknown"}` }, g);
+    // Pin names go on top of the box fill.
+    for (const p of item.inputs) text(g, b.x + 4, p.y + 4, p.name, "ld-pin", "start");
+    for (const p of item.outputs) text(g, b.x + b.w - 4, p.y + 4, p.name, "ld-pin", "end");
+    text(g, b.x + b.w / 2, item.wy + 4, item.title, "ld-boxtitle");
+    if (kind === "block") text(g, b.x + b.w / 2, b.y - 5, item.instance || "???", item.instance ? "ld-label" : "ld-label missing");
+  }
 
   LD.render = render;
 })(typeof self !== "undefined" ? self : this);

@@ -377,7 +377,8 @@
           [{ kind: "coil", mode: "set" }, "(S)", "Set coil"], [{ kind: "coil", mode: "reset" }, "(R)", "Reset coil"]]],
         ["Boxes", [
           [{ kind: "compare" }, "a>b", "Compare"], [{ kind: "expr" }, "ST?", "ST condition (expr)"],
-          [{ kind: "move" }, "MOV", "Move"], [{ kind: "func" }, "f()", "Function"], [{ kind: "execute" }, "ST;", "ST statements (execute)"]]],
+          [{ kind: "call", call: "ADD" }, "EN f", "Function box (EN/ENO, on the rung)"],
+          [{ kind: "move" }, "MOV", "Move"], [{ kind: "func" }, "f()", "Function (output)"], [{ kind: "execute" }, "ST;", "ST statements (execute)"]]],
         ["Blocks", catalog.paletteBlocks(this.project).map(d => [{ kind: "block", block: d.name }, d.name, `${d.name}${d.user ? " (this file)" : ""}`])]
       ];
       for (const [title, items] of groups) {
@@ -390,7 +391,7 @@
           item.type = "button";
           item.className = "ld-tool";
           item.title = `${label}: insert at the selection (see Insert After / Before / Branch); with nothing selected, start a new rung`;
-          item.dataset.kind = spec.block || spec.mode || spec.kind;
+          item.dataset.kind = spec.block || spec.call || spec.mode || spec.kind;
           item.addEventListener("click", () => this.editor.insert(spec));
           const sym = document.createElement("span");
           sym.className = "sym";
