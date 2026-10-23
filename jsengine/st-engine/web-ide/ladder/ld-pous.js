@@ -1,7 +1,7 @@
 // POU panel: the file's own FUNCTION_BLOCKs and FUNCTIONs, written in ST
-// (FORMAT-v1.md §2). A FUNCTION_BLOCK with a BOOL input and a BOOL output
-// appears in the palette; a FUNCTION can be used in func boxes. Edits commit
-// when a field is left (or Ctrl+Enter in the source) and are undoable.
+// (FORMAT-v2.md §2). Every FUNCTION_BLOCK appears in the palette (power on its
+// first BOOL input, else on EN); a FUNCTION can be used in call and func boxes.
+// Edits commit when a field is left (or Ctrl+Enter in the source) and are undoable.
 "use strict";
 
 (function (root) {
@@ -63,7 +63,7 @@
       };
       this.container.append(el("div", { className: "ld-poubar" }, [add("FUNCTION_BLOCK"), add("FUNCTION")]),
         el("p", { className: "ld-help", text:
-          "Function blocks and functions of this file, written in ST. A function block with a BOOL input and a BOOL output appears in the palette; a function can be used in Function boxes. A POU may use the ones listed above it." }));
+          "Function blocks and functions of this file, written in ST. Every function block appears in the palette (it takes rung power on its first BOOL input, or else on EN); a function can be used in Function boxes. A POU may use the ones listed above it." }));
       if (pous.length === 0) this.container.append(el("p", { className: "ld-help", text: "No POUs yet." }));
 
       pous.forEach((pou, i) => this.container.append(this.card(pou, i, pous.length)));

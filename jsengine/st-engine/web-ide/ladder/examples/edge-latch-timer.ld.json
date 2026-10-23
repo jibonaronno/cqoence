@@ -1,6 +1,6 @@
 {
   "format": "st-ide-ladder",
-  "version": 1,
+  "version": 2,
   "program": "EdgeLatchTimer",
   "comment": "Push-on / push-off with lockout: a press of %IX0.0 toggles relay %MX0.0 at once, then the button is ignored for DebounceTime (at least 1 s). A short release guard stops contact bounce on release from counting as a new press.",
   "variables": [

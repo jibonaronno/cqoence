@@ -30,12 +30,12 @@ function load(doc) {
 }
 
 const v = (name, type, extra) => Object.assign({ name, type, section: "VAR" }, extra);
-const project = (variables, rungs, extra) => Object.assign({ format: "st-ide-ladder", version: 1, program: "Main", variables, rungs }, extra);
+const project = (variables, rungs, extra) => Object.assign({ format: "st-ide-ladder", version: 2, program: "Main", variables, rungs }, extra);
 const no = (id, name) => ({ id, contact: "NO", var: name });
 const coil = (id, name, kind) => ({ id, coil: kind || "normal", var: name });
 
-test("FORMAT-v1.md §9: rungs generate exactly the documented ST, which compiles", () => {
-  const md = read("FORMAT-v1.md");
+test("FORMAT-v2.md §9: rungs generate exactly the documented ST, which compiles", () => {
+  const md = read("FORMAT-v2.md");
   const json = /## 9\.[\s\S]*?```json\n([\s\S]*?)```/.exec(md)[1];
   const st = /## 9\.[\s\S]*?```st\n([\s\S]*?)```/.exec(md)[1];
   const r = load(json);
@@ -108,7 +108,7 @@ test("declarations: sections, addresses, init, globals, comments", () => {
   ], [{ id: "r1", comment: "line one\nline two", logic: no("n1", "In"), outputs: [coil("o1", "Out")] }], { comment: "Top comment" });
   const st = load(doc).compile.generated.st;
   assert.equal(st, [
-    "(* Generated from ladder program Main (format v1) *)",
+    "(* Generated from ladder program Main (format v2) *)",
     "(* Top comment *)",
     "",
     "VAR_GLOBAL",
@@ -209,8 +209,8 @@ test("toggle-set-reset: debounced presses toggle the relay", () => {
   assert.equal(relay(), false, "2nd press resets");
 });
 
-test("FORMAT-v1.md §9: motor latch, timer and counter behave like the ladder", () => {
-  const md = read("FORMAT-v1.md");
+test("FORMAT-v2.md §9: motor latch, timer and counter behave like the ladder", () => {
+  const md = read("FORMAT-v2.md");
   const json = /## 9\.[\s\S]*?```json\n([\s\S]*?)```/.exec(md)[1];
   const st = load(json).compile.generated.st;
   const vm = new VirtualMachine(st);

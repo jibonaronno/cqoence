@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const check = require("../web-ide/ladder/ld-check");
 
 const base = () => ({
-  format: "st-ide-ladder", version: 1, program: "Main",
+  format: "st-ide-ladder", version: 2, program: "Main",
   variables: [{ name: "A", type: "BOOL", section: "VAR" }, { name: "Y", type: "BOOL", section: "VAR" }],
   rungs: [{ id: "r1", logic: { id: "n1", contact: "NO", var: "A" }, outputs: [{ id: "o1", coil: "normal", var: "Y" }] }]
 });

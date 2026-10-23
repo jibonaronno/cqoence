@@ -1,4 +1,4 @@
-(* Generated from toggle-set-reset.ld.json (ladder format v1) *)
+(* Generated from toggle-set-reset.ld.json (ladder format v2) *)
 (* Push-on / push-off relay with S/R coils: the 1st debounced press of %IX0.0 *)
 (* sets %MX0.0, the 2nd resets it. %IX0.0 must stay TRUE for DebounceTime     *)
 (* before a press counts, so bounce on press and on release is ignored.       *)

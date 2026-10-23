@@ -32,6 +32,13 @@
       "notes": "PROGRAM binding mismatches are rejected at compile time."
     },
     {
+      "id": "ST-ENENO-001",
+      "title": "EN/ENO execution control",
+      "clause": "IEC 61131-3 Ed.3 6.6.1.5 (EN and ENO)",
+      "status": "supported",
+      "notes": "Implicit or explicit EN/ENO on FUNCTION and FUNCTION_BLOCK, standard functions and standard FBs. EN = FALSE skips the call; standard function errors give ENO = FALSE when ENO is connected."
+    },
+    {
       "id": "ST-SUBRANGE-001",
       "title": "Subrange constant-range compile-time proofs",
       "clause": "IEC 61131-3 subrange constraints subset",

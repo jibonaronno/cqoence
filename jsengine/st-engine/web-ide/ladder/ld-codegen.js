@@ -1,4 +1,4 @@
-// Ladder project -> ST text plus a line map (FORMAT-v1.md §4-§6).
+// Ladder project -> ST text plus a line map (FORMAT-v2.md §4-§6).
 // Run it only on a project that passed ld-schema.js and ld-validate.js.
 //
 // Each rung is a series/parallel tree. gen() walks it left to right and returns
@@ -48,8 +48,9 @@
     return { t: list.map(e => wrap(e, 2)).join(" OR "), p: 0 };
   }
 
+  // Blocks and function boxes are statements with side effects (calls).
   function containsBlock(node) {
-    if (has(node, "block")) return true;
+    if (has(node, "block") || has(node, "call")) return true;
     const list = node.series || node.parallel;
     return Array.isArray(list) && list.some(containsBlock);
   }
@@ -71,7 +72,8 @@
     const body = [];                // PROGRAM body lines, numbered from 1 until placed
     const entries = [];             // line map entries for the body
     const hidden = [];
-    const counters = { P: 0, RT: 0, FT: 0 };
+    const counters = { P: 0, RT: 0, FT: 0, ENO: 0, R: 0 };
+    const varTypes = new Map(project.variables.map(v => [catalog.upper(v.name), v.type]));
     const exprs = [];               // registered user expr texts, see userExpr()
 
     function hiddenVar(kind, type, comment) {
@@ -155,13 +157,34 @@
       if (has(node, "block")) {
         const def = catalog.blockDef(node.block, pous);
         const pinName = (group, name) => (def ? catalog.findPin(def[group], name) || name : name);
-        const powerIn = has(node, "powerIn") ? pinName("inputs", node.powerIn) : catalog.defaultPowerIn(def);
-        const powerOut = has(node, "powerOut") ? pinName("outputs", node.powerOut) : catalog.defaultPowerOut(def);
+        const powerIn = catalog.powerPin(def, node, "in");
+        const powerOut = catalog.powerPin(def, node, "out");
         const args = [`${powerIn} := ${pre ? pre.t : "TRUE"}`];
         for (const key of Object.keys(node.pins || {})) args.push(`${pinName("inputs", key)} := ${node.pins[key]}`);
         emit(`${node.instance}(${args.join(", ")});`);
         for (const key of Object.keys(node.outs || {})) emit(`${node.outs[key]} := ${node.instance}.${pinName("outputs", key)};`);
         return atom(`${node.instance}.${powerOut}`, true);
+      }
+
+      // Function box: power into EN, the rung continues from ENO (FORMAT-v2 §4.2).
+      // The result goes through LD_R_n so `out` keeps its value unless the box
+      // ran without error; outputs connected with => follow the engine (not
+      // written when EN is FALSE).
+      if (has(node, "call")) {
+        const eno = hiddenVar("ENO", "BOOL", `ENO of ${node.call} in rung ${rung.id}`);
+        const args = [`EN := ${pre ? pre.t : "TRUE"}`];
+        for (const key of Object.keys(node.args)) args.push(`${key} := ${node.args[key]}`);
+        for (const key of Object.keys(node.outs || {})) args.push(`${key} => ${node.outs[key]}`);
+        args.push(`ENO => ${eno}`);
+        const callText = `${node.call}(${args.join(", ")})`;
+        if (has(node, "out")) {
+          const result = hiddenVar("R", varTypes.get(catalog.upper(node.out)), `result of ${node.call} in rung ${rung.id}`);
+          emit(`${result} := ${callText};`);
+          emit(`IF ${eno} THEN ${node.out} := ${result}; END_IF;`);
+        } else {
+          emit(`${callText};`);
+        }
+        return atom(eno, true);
       }
 
       throw new Error(`ld-codegen: unknown logic node at ${path}`);
@@ -212,7 +235,7 @@
 
     const lines = [];
     const map = [];
-    lines.push(`(* Generated from ladder program ${commentText(project.program)} (format v1) *)`);
+    lines.push(`(* Generated from ladder program ${commentText(project.program)} (format v${catalog.VERSION}) *)`);
     if (project.comment) {
       for (const para of String(project.comment).split(/\r?\n/)) {
         for (const l of wrapWords(para, 74)) lines.push(`(* ${l} *)`);

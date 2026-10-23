@@ -1,7 +1,7 @@
 # Phase 1: core ladder logic, no UI
 
 Status: done. Everything here runs in Node and in the browser, with no DOM code.
-The rules come from the frozen `FORMAT-v1.md`.
+The rules come from `FORMAT-v1.md`, frozen at the time. The format has since moved to version 2 (`FORMAT-v2.md`, adds EN/ENO; see `planC-EN-ENO.md`).
 
 Run the tests from `jsengine/st-engine/`:
 
@@ -88,7 +88,7 @@ The generated ST is the same as §9 of `FORMAT-v1.md` and as both `examples/*.st
 
 ## Validation rules beyond the written spec
 
-These make v1 stricter without changing what a valid file means:
+These make the format stricter without changing what a valid file means:
 - **Comparisons:** the engine compiles any comparison, even `STRING = TIME`, so `compare` has its own rule: both sides numeric, or both the same type.
 - **Variable names:** a variable cannot be named after a standard block (`TON`) or an elementary type (`INT`).
 - **Addresses:** two variables at the same address need the same type (the compiler rule). Aliases of the same type are allowed.
@@ -116,7 +116,7 @@ These make v1 stricter without changing what a valid file means:
   4. Add a factory in `ld-model.js`.
   5. Add a test fixture.
   6. In Phase 3, add the symbol in `ld-render.js`.
-- **New format version:** `ld-schema.checkHeader` rejects anything but `version: 1`. Add the `upgrade()` step in `ld-io.js` before `checkObject`.
+- **New format version:** `ld-catalog.VERSION` is the version the editor writes and `READ_VERSIONS` the ones it reads. `ld-schema.upgrade()` turns an older file into the current version after the shape check; `ld-check.checkObject` and the autosave loader call it. Done for v1 → v2.
 
 ## Next: Phase 2 (tabs)
 

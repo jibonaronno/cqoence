@@ -1,6 +1,6 @@
 {
   "format": "st-ide-ladder",
-  "version": 1,
+  "version": 2,
   "program": "ToggleSetReset",
   "comment": "Push-on / push-off relay with S/R coils: the 1st debounced press of %IX0.0 sets %MX0.0, the 2nd resets it. %IX0.0 must stay TRUE for DebounceTime before a press counts, so bounce on press and on release is ignored.",
   "variables": [

@@ -1,4 +1,4 @@
-// Create and edit a ladder project in memory (format v1). Every function
+// Create and edit a ladder project in memory (format v2). Every function
 // changes the project in place and keeps rungs as normalized series/parallel
 // trees. Nothing here checks meaning; run ld-validate.js on the result.
 // The editor (Phase 3) calls these and snapshots the project for undo.

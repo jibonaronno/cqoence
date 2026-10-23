@@ -1,6 +1,8 @@
-// Shape check of a parsed ladder file (FORMAT-v1.md §7 stages 2 and 3):
+// Shape check of a parsed ladder file (FORMAT-v2.md §7 stages 2 and 3):
 // format/version, field types, required keys, one kind key per node,
 // unknown keys, enum values and list lengths. Meaning is ld-validate.js.
+// Version 1 files are read too: checkShape() rejects v2 features in them and
+// upgrade() turns them into version 2 (FORMAT-v2.md §11).
 "use strict";
 
 (function (root, factory) {
@@ -61,7 +63,7 @@
     if (doc.format !== catalog.FORMAT) return `Not a ladder file (format is ${JSON.stringify(doc.format)})`;
     if (!has(doc, "version")) return 'Not a ladder file (missing "version")';
     if (!Number.isInteger(doc.version)) return `Invalid version ${JSON.stringify(doc.version)}`;
-    if (doc.version !== catalog.VERSION) return `Unsupported version ${doc.version}`;
+    if (!catalog.READ_VERSIONS.includes(doc.version)) return `Unsupported version ${doc.version}`;
     return null;
   }
 
@@ -158,9 +160,33 @@
     if (Array.isArray(doc.variables)) doc.variables.forEach((v, i) => checkObject(`variables[${i}]`, v, VARIABLE));
     if (Array.isArray(doc.rungs)) doc.rungs.forEach((r, i) => checkObject(`rungs[${i}]`, r, RUNG));
 
+    if (doc.version === 1 && Array.isArray(doc.rungs)) {
+      doc.rungs.forEach((r, i) => { if (isObject(r) && isObject(r.logic)) checkV1Logic(`rungs[${i}].logic`, r.logic); });
+    }
+
+    // Features added in version 2 are an error in a file that says version 1.
+    function checkV1Logic(path, node) {
+      const list = Array.isArray(node.series) ? node.series : Array.isArray(node.parallel) ? node.parallel : null;
+      if (list) {
+        const key = has(node, "series") ? "series" : "parallel";
+        list.forEach((child, i) => { if (isObject(child)) checkV1Logic(`${path}.${key}[${i}]`, child); });
+      } else if (has(node, "call")) {
+        add(path, '"call" boxes need "version": 2');
+      } else if (has(node, "block")) {
+        if (typeof node.powerIn === "string" && node.powerIn.toUpperCase() === catalog.EN) add(`${path}.powerIn`, 'EN as power input needs "version": 2');
+        if (typeof node.powerOut === "string" && node.powerOut.toUpperCase() === catalog.ENO) add(`${path}.powerOut`, 'ENO as power output needs "version": 2');
+      }
+    }
+
     for (const e of errors) e.path = e.path.replace(/^\./, "");
     return errors;
   }
 
-  return { checkHeader, checkShape };
+  // A checked file as the current version. Version 1 -> 2 only changes the
+  // number: every v1 file means the same in v2. Returns a new object.
+  function upgrade(doc) {
+    return doc.version === catalog.VERSION ? doc : Object.assign({}, doc, { version: catalog.VERSION });
+  }
+
+  return { checkHeader, checkShape, upgrade };
 });

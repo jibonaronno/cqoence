@@ -1,3 +1,5 @@
+> **Format update (2026-10-23):** the ladder JSON format is moving to **version 2** ([FORMAT-v2.md](FORMAT-v2.md)). It adds IEC 61131-3 `EN`/`ENO` (block power pins and `call` function boxes). Version 2 is a draft until the IEC 61131-3 example programs have been tested, then it will be frozen. Version 1 files are still read and upgraded on load. Mentions of version 1 below are the history of the format.
+
 
 As you can see these are the contents of 5 files. The web ide need another tab that will be a ladder diagram editor. The ladder digran needs 
 to have a tight constraints with the ST language features. So I can conver a ladder diagram to an ST language. The ladder diagram should be 
@@ -108,7 +110,7 @@ test/
 
 Each file has one job. The model, validation and converter files don't touch the page, so they run in Node tests the same way your engine tests do.
 
-## 4. JSON format (version 1)
+## 4. JSON format (version 1; the current format is version 2, see FORMAT-v2.md)
 
 ```json
 {
@@ -214,7 +216,7 @@ All problems are collected and shown together. The file is loaded only if there 
   4. `ld-render.js` (SVG symbol)
 
   Then add one test fixture.
-- **New format version:** increase `version` and add an `upgrade(v1 → v2)` function in `ld-io.js`.
+- **New format version:** increase `version` and add an upgrade step. Done for v1 → v2 in `ld-schema.upgrade()` (FORMAT-v2.md §11).
 - **Possible later work:**
   - one JSON file holding several POUs (FUNCTION_BLOCKs drawn in ladder);
   - ST → ladder for code that only uses Boolean assignments;

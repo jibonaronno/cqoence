@@ -86,7 +86,7 @@
         try {
           const doc = JSON.parse(text);
           const header = LD.schema.checkHeader(doc);
-          if (!header && Array.isArray(doc.variables) && Array.isArray(doc.rungs)) return doc;
+          if (!header && Array.isArray(doc.variables) && Array.isArray(doc.rungs)) return LD.schema.upgrade(doc);
           errors = [{ path: "", message: header || "variables and rungs must be lists" }];
         } catch (error) {
           errors = [{ path: "", message: error.message }];

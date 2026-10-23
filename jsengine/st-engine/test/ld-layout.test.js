@@ -1,4 +1,4 @@
-// Rung layout (web-ide/ladder/ld-layout.js): the geometry rules of FORMAT-v1.md §10.
+// Rung layout (web-ide/ladder/ld-layout.js): the geometry rules of FORMAT-v2.md §10.
 // Run: node --test test/ld-layout.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const L = require("../web-ide/ladder/ld-layout");
 
-const md = fs.readFileSync(path.join(__dirname, "..", "web-ide", "ladder", "FORMAT-v1.md"), "utf8");
+const md = fs.readFileSync(path.join(__dirname, "..", "web-ide", "ladder", "FORMAT-v2.md"), "utf8");
 const spec = () => JSON.parse(/## 9\.[\s\S]*?```json\n([\s\S]*?)```/.exec(md)[1]);
 const byId = (layout, id) => layout.items.find(i => i.id === id);
 const inside = (a, b) => a.x >= b.x - 0.01 && a.y >= b.y - 0.01 && a.x + a.w <= b.x + b.w + 0.01 && a.y + a.h <= b.y + b.h + 0.01;
@@ -78,7 +78,7 @@ test("text boxes grow with their text; blocks list their pins", () => {
   assert.deepEqual(ctu.inputs.map(p => [p.name, p.value, Boolean(p.power)]), [["CU", "", true], ["R", "", false], ["PV", "Limit", false]]);
   assert.deepEqual(ctu.outputs.map(p => [p.name, p.value]), [["Q", ""], ["CV", "Count"]]);
   assert.equal(ctu.inputs[0].y, ctu.wy, "power pin on the rung wire");
-  const long = { format: "st-ide-ladder", version: 1, program: "P", variables: [], rungs: [
+  const long = { format: "st-ide-ladder", version: 2, program: "P", variables: [], rungs: [
     { id: "r1", logic: { id: "n1", expr: "A".repeat(80) }, outputs: [{ id: "o1", execute: Array(12).fill("X := 1;").join("\n") }] }] };
   const l2 = L.layoutProject(long);
   assert.ok(byId(l2, "n1").lines[0].endsWith("…"), "long lines are cut");
@@ -86,7 +86,7 @@ test("text boxes grow with their text; blocks list their pins", () => {
 });
 
 test("rungs without logic or outputs still lay out", () => {
-  const p = { format: "st-ide-ladder", version: 1, program: "P", variables: [], rungs: [
+  const p = { format: "st-ide-ladder", version: 2, program: "P", variables: [], rungs: [
     { id: "r1", logic: null, outputs: [{ id: "o1", coil: "normal", var: "Y" }] },
     { id: "r2", logic: { id: "n1", contact: "NO", var: "A" }, outputs: [] }] };
   const l = L.layoutProject(p);
