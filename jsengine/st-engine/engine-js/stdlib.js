@@ -221,14 +221,25 @@ function isFunctionBlock(type) {
   return Object.prototype.hasOwnProperty.call(FB_DEFS, type);
 }
 
+// Every instance also has the IEC 61131-3 execution control pair EN / ENO.
+// The compiler guards the call with EN; CALL_STD sets ENO before execute().
+const EN_ENO = { inputs: { EN: "BOOL" }, outputs: { ENO: "BOOL" } };
+
 function instantiate(type) {
   if (!isFunctionBlock(type)) throw new Error(`Unknown function block: ${type}`);
-  return FACTORIES[type]();
+  const instance = FACTORIES[type]();
+  instance.EN = true;
+  instance.ENO = true;
+  return instance;
 }
 
 // Type of a field, or null; `direction` limits to "inputs" or "outputs".
+// EN / ENO are not listed by fieldNames (they stay out of the watch).
 function fieldType(type, field, direction) {
   const def = FB_DEFS[type];
+  for (const group of direction ? [direction] : ["inputs", "outputs"]) {
+    if (Object.prototype.hasOwnProperty.call(EN_ENO[group], field)) return EN_ENO[group][field];
+  }
   for (const group of direction ? [direction] : ["inputs", "outputs"]) {
     if (Object.prototype.hasOwnProperty.call(def[group], field)) return def[group][field];
   }

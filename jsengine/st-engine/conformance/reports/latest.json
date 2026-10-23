@@ -1,15 +1,15 @@
 {
   "suite": "IEC 61131-3 ST Conformance Subset",
   "version": "0.1.0",
-  "generatedAt": "2026-10-16T12:14:34.274Z",
+  "generatedAt": "2026-10-23T05:05:40.295Z",
   "totals": {
-    "features": 7,
-    "pass": 5,
+    "features": 8,
+    "pass": 6,
     "fail": 0,
     "unsupported": 2,
     "noTests": 0,
-    "cases": 7,
-    "casePass": 7,
+    "cases": 10,
+    "casePass": 10,
     "caseFail": 0,
     "caseSkip": 0
   },
@@ -61,6 +61,18 @@
         "total": 1
       },
       "notes": "PROGRAM binding mismatches are rejected at compile time."
+    },
+    {
+      "featureId": "ST-ENENO-001",
+      "title": "EN/ENO execution control",
+      "status": "PASS",
+      "counts": {
+        "pass": 3,
+        "fail": 0,
+        "skip": 0,
+        "total": 3
+      },
+      "notes": "Implicit or explicit EN/ENO on FUNCTION and FUNCTION_BLOCK, standard functions and standard FBs. EN = FALSE skips the call; standard function errors give ENO = FALSE when ENO is connected."
     },
     {
       "featureId": "ST-SUBRANGE-001",
@@ -134,6 +146,24 @@
       "id": "CF-CONFIG-ERR-001",
       "featureId": "ST-CONFIG-001",
       "title": "PROGRAM binding mismatch is rejected",
+      "status": "PASS"
+    },
+    {
+      "id": "CF-ENENO-OK-001",
+      "featureId": "ST-ENENO-001",
+      "title": "EN = FALSE skips a function and gives ENO = FALSE",
+      "status": "PASS"
+    },
+    {
+      "id": "CF-ENENO-OK-002",
+      "featureId": "ST-ENENO-001",
+      "title": "Standard function error with ENO connected gives ENO = FALSE",
+      "status": "PASS"
+    },
+    {
+      "id": "CF-ENENO-ERR-001",
+      "featureId": "ST-ENENO-001",
+      "title": "ENO must be connected with =>",
       "status": "PASS"
     },
     {

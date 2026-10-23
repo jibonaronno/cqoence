@@ -728,4 +728,86 @@ check("debugger: watch paths for structured data and forcing by text", () => {
   throws(() => runtime.write("ax[2].mode", "Sideways"), /not a valid/);
 });
 
+// ------------------------------------------------------------- EN / ENO
+
+check("EN/ENO: IEC WEIGH example (Annex F) with ENO from INT_TO_BCD", () => {
+  const vm = run(`
+    FUNCTION WEIGH : WORD
+      VAR_INPUT weigh_command : BOOL; gross_weight : WORD; tare_weight : INT; END_VAR
+      IF weigh_command THEN
+        WEIGH := INT_TO_BCD(IN := BCD_TO_INT(gross_weight) - tare_weight, ENO => ENO);
+      END_IF;
+    END_FUNCTION
+    VAR gross : WORD := 16#0250; net, net2, net3 : WORD := 16#9999; ok : BOOL; ok2, ok3 : BOOL := TRUE; END_VAR
+    net := WEIGH(EN := TRUE, weigh_command := TRUE, gross_weight := gross, tare_weight := 20, ENO => ok);
+    net2 := WEIGH(EN := FALSE, weigh_command := TRUE, gross_weight := gross, tare_weight := 20, ENO => ok2);
+    net3 := WEIGH(weigh_command := TRUE, gross_weight := gross, tare_weight := 300, ENO => ok3);
+  `);
+  equal(vm.get("net"), 0x230, "250 - 20 = 230 in BCD");
+  equal(vm.get("ok"), true, "ENO TRUE after a normal run");
+  equal(vm.get("net2"), 0, "EN = FALSE: default result");
+  equal(vm.get("ok2"), false, "EN = FALSE: ENO FALSE");
+  equal(vm.get("net3"), 0, "negative BCD: default result");
+  equal(vm.get("ok3"), false, "negative BCD: ENO FALSE, no runtime error");
+});
+
+check("EN/ENO: standard functions skip on EN = FALSE and trap errors with ENO", () => {
+  const vm = run(`
+    VAR off : BOOL; r : INT := 77; e : BOOL := TRUE; r2 : INT; e2 : BOOL; b : WORD; e3 : BOOL := TRUE; x : INT; END_VAR
+    r := ADD(EN := off, IN1 := 5, IN2 := 1, ENO => e);
+    r2 := ADD(EN := TRUE, IN1 := 5, IN2 := 1, ENO => e2);
+    b := INT_TO_BCD(IN := -5, ENO => e3);
+    x := ADD(EN := TRUE, 2, 3);
+  `);
+  equalList([vm.get("r"), vm.get("e"), vm.get("r2"), vm.get("e2"), vm.get("b"), vm.get("e3"), vm.get("x")],
+    [0, false, 6, true, 0, false, 5], "results and ENO");
+  throws(() => run("VAR b : WORD; END_VAR b := INT_TO_BCD(-5);"), /negative/);
+});
+
+check("EN/ENO: function blocks (user and standard), instance.ENO and ENO set in the body", () => {
+  const source = `
+    FUNCTION_BLOCK Acc
+      VAR_INPUT x : INT; END_VAR
+      VAR_OUTPUT sum : INT; END_VAR
+      sum := sum + x;
+      IF sum > 10 THEN ENO := FALSE; END_IF;
+    END_FUNCTION_BLOCK
+    VAR a, b : Acc; s : INT; ok : BOOL; okA, okB : BOOL := TRUE; t : TON; q, okT : BOOL := TRUE; END_VAR
+    a(x := 6, sum => s, ENO => ok);
+    okA := a.ENO;
+    b(EN := FALSE, x := 6);
+    okB := b.ENO;
+    t(EN := FALSE, IN := TRUE, PT := T#0ms, Q => q, ENO => okT);
+  `;
+  const vm = new VirtualMachine(source);
+  vm.scan({}, { now: 0 });
+  equalList([vm.get("s"), vm.get("ok"), vm.get("okA")], [6, true, true], "first call");
+  equalList([vm.get("b.sum"), vm.get("okB")], [0, false], "EN = FALSE: body skipped");
+  equalList([vm.get("q"), vm.get("okT"), vm.get("t.ENO")], [true, false, false], "TON skipped, outputs untouched");
+  vm.scan({}, { now: 100 });
+  equalList([vm.get("s"), vm.get("ok"), vm.get("okA")], [12, false, false], "body sets ENO := FALSE");
+  const watch = new Runtime({ clock: () => 0 }).load(source).watch.map(w => w.path);
+  equal(watch.indexOf("a.ENO"), -1, "implicit EN/ENO stay out of the watch");
+});
+
+check("EN/ENO: explicit declarations and compile-time errors", () => {
+  const vm = run(`
+    FUNCTION F
+      VAR_INPUT EN : BOOL; x : INT; END_VAR
+      VAR_OUTPUT ENO : BOOL; y : INT; END_VAR
+      y := x * 2;
+    END_FUNCTION
+    VAR r, r2 : INT := -1; ok : BOOL; END_VAR
+    F(x := 4, y => r, ENO => ok);
+    F(EN := FALSE, x := 4, y => r2);
+  `);
+  equalList([vm.get("r"), vm.get("ok"), vm.get("r2")], [8, true, -1], "explicit EN/ENO");
+  throws(() => compile("FUNCTION F : INT VAR_INPUT EN : INT; END_VAR F := 1; END_FUNCTION"), /EN must be declared as VAR_INPUT EN : BOOL/);
+  throws(() => compile("VAR x : INT; END_VAR x := ADD(EN := 1, IN1 := 1, IN2 := 2);"), /ADD\.EN expects BOOL/);
+  throws(() => compile("VAR x : INT; e : BOOL; END_VAR x := ADD(IN1 := 1, IN2 := 2, ENO := e);"), /ENO must be connected with =>/);
+  throws(() => compile("VAR x : INT; e : BOOL; END_VAR x := ADD(IN1 := 1, IN2 := 2, EN => e);"), /use := instead of =>/);
+  throws(() => compile("VAR x, e : INT; END_VAR x := ADD(IN1 := 1, IN2 := 2, ENO => e);"), /ENO expects INT, got BOOL/);
+  throws(() => compile("PROGRAM P VAR x : INT; END_VAR ENO := FALSE; END_PROGRAM"), /Undeclared variable: ENO/);
+});
+
 finish();

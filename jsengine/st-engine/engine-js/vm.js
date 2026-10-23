@@ -298,9 +298,24 @@ class VirtualMachine {
         if (isFunction) stack.push(locals);
         break;
       }
-      case "CALL_STD": this.pop().execute(this.now); break;
-      case "CALL_STDFN": stack.push(functions.call(arg.name, this.popArgs(arg.argc), arg.t)); break;
-      case "CONV": stack.push(functions.convert(this.pop(), arg.from, arg.to, arg.mode)); break;
+      case "CALL_STD": {
+        const fb = this.pop();
+        fb.ENO = true;
+        fb.execute(this.now);
+        break;
+      }
+      case "CALL_STDFN": {
+        const args = this.popArgs(arg.argc);
+        if (arg.eno) this._withEno(() => functions.call(arg.name, args, arg.t), arg.d);
+        else stack.push(functions.call(arg.name, args, arg.t));
+        break;
+      }
+      case "CONV": {
+        const value = this.pop();
+        if (arg.eno) this._withEno(() => functions.convert(value, arg.from, arg.to, arg.mode), arg.d);
+        else stack.push(functions.convert(value, arg.from, arg.to, arg.mode));
+        break;
+      }
       case "INIT": this.self[arg.s] = storage.clone(this.program.templates[arg.tpl]); break;
       case "END":
         if (this.queue.length > 0) {
@@ -316,6 +331,20 @@ class VirtualMachine {
     }
 
     return { status: this.halted ? "halted" : "running", pc: this.pc };
+  }
+
+  // Standard function call with ENO connected: pushes the result and ENO.
+  // A runtime error gives ENO = FALSE and the default result instead.
+  _withEno(call, fallback) {
+    let result;
+    let ok = true;
+    try {
+      result = call();
+    } catch (error) {
+      result = fallback;
+      ok = false;
+    }
+    this.stack.push(result, ok);
   }
 
   binary(op, left, right) {

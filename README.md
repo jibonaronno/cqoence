@@ -524,12 +524,33 @@ feature group to its current implementation status and where it is exercised.
 | Firmware transport integration | Supported | USB NCM + static IP (host `192.168.20.10/24`, no DHCP) + HTTP serving + Web IDE at `/ide/`; `/ws` routed to the engine in JerryScript through FreeRTOS queues | `espusbncm/main/web_server.c`, `espusbncm/main/js_runtime.c` |
 
 Not supported yet: edition 3 OOP (CLASS, METHOD, INTERFACE), `REF_TO`,
-`NAMESPACE`, `EN`/`ENO`, `LTIME`/`LDATE`, typed counter variants (`CTU_DINT`
+`NAMESPACE`, `LTIME`/`LDATE`, typed counter variants (`CTU_DINT`
 ...), FB instances inside STRUCT, pre-emptive tasks (due tasks run in priority
 order inside one cycle), full compile-time subrange/index constant-range rejection. 64-bit integers are
 exact only up to 2^53; `REAL` is stored in double precision; TIME resolution 1 ms.
-Since `EN` or `ENO` is not needed in ST Language, so it has no meaning in ST. It is 
-more visible in LD.  
+
+### EN / ENO
+
+Every FUNCTION and FUNCTION_BLOCK has an implicit `EN : BOOL` input and `ENO : BOOL`
+output (they may also be declared explicitly; a PROGRAM has neither). Standard
+functions and standard FBs accept them too. `EN` is formal-only, never positional.
+
+```
+net := WEIGH(EN := scale_ready, weigh_command := cmd, gross_weight := g,
+             tare_weight := t, ENO => weigh_ok);
+WEIGH := INT_TO_BCD(IN := BCD_TO_INT(gross_weight) - tare_weight, ENO => ENO);
+fb(EN := run, x := 5);  ok := fb.ENO;
+```
+
+- `EN = FALSE`: the call is skipped. No arguments are evaluated, `=>` outputs are not
+  written, a connected `ENO` and `instance.ENO` become FALSE, and a function returns the
+  default value of its result type.
+- Otherwise `ENO` starts TRUE and the body may set `ENO := FALSE`.
+- A standard function whose `ENO` is connected traps its own runtime errors (negative
+  or invalid BCD, division by zero, ...): `ENO` becomes FALSE and the result is the
+  default value, so the PLC keeps running. Errors inside a user POU body still stop it.
+- Implicit `EN`/`ENO` are left out of the watch list but can be read by path
+  (`Main.fb.ENO`).
 
 # Conformance Test 12.ConformanceTest.md
 Created files

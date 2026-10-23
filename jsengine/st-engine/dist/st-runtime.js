@@ -855,6 +855,7 @@ const ARITHMETIC = { "+": "ADD", "-": "SUB", "*": "MUL", "/": "DIV", MOD: "MOD",
 const COMPARISON = { "=": "EQ", "<>": "NE", "<": "LT", "<=": "LE", ">": "GT", ">=": "GE" };
 const LOGICAL = { AND: true, OR: true, XOR: true };
 const PARAM_SECTIONS = { VAR_INPUT: true, VAR_IN_OUT: true, VAR_OUTPUT: true };
+const EN_ENO = { EN: true, ENO: true };
 const ADDRESS_TYPES = { X: "BOOL", B: "BYTE", W: "WORD", D: "DWORD", L: "LWORD" };
 
 const ANY_INT = { kind: "elem", name: "ANY_INT" };
@@ -1415,10 +1416,14 @@ function compile(input) {
         for (const name of decl.names) withLine(decl.line, () => declareVar(rec, section, q, decl, name));
       }
     }
+    if (rec.kind !== "PROGRAM") {
+      enableVar(rec, "EN", "VAR_INPUT");
+      enableVar(rec, "ENO", "VAR_OUTPUT");
+    }
 
     rec.templateArr = rec.vars.filter(v => !v.alias).map(v => v.template);
     rec.templateId = addTemplate(rec.templateArr);
-    rec.positional = rec.vars.filter(v => v.section === "VAR_INPUT" || v.section === "VAR_IN_OUT");
+    rec.positional = rec.vars.filter(v => (v.section === "VAR_INPUT" || v.section === "VAR_IN_OUT") && !EN_ENO[v.name.toUpperCase()]);
     ctx = saved;
     rec.state = "done";
   }
@@ -1452,6 +1457,21 @@ function compile(input) {
     v.template = ref ? null : decl.init ? initValue(decl.init, t) : defaultTemplate(t);
     if (q.constant && isScalar(t)) v.constValue = v.template;
     addVar(rec, v);
+  }
+
+  // EN / ENO of a FUNCTION or FUNCTION_BLOCK: implicit unless declared. Both
+  // start TRUE; the body only runs with EN = TRUE, and a call with EN = FALSE
+  // skips the body and sets ENO = FALSE at the call site.
+  function enableVar(rec, name, section) {
+    const v = rec.varIndex.get(name);
+    if (!v) {
+      addVar(rec, { name, type: elem("BOOL"), section, implicit: true, template: true });
+      return;
+    }
+    if (v.section !== section || elemName(v.type) !== "BOOL" || v.constant) {
+      throw located(`${name} must be declared as ${section} ${name} : BOOL`, v.line || rec.node.line);
+    }
+    v.template = true;
   }
 
   function pouTemplate(rec) {
@@ -1765,6 +1785,56 @@ function compile(input) {
     return vars.map(v => v.name).join(", ");
   }
 
+  function calleeName(node) {
+    switch (node.type) {
+      case "Identifier": return node.name;
+      case "Member": return `${calleeName(node.object)}.${node.property}`;
+      case "Index": return `${calleeName(node.object)}[]`;
+    }
+    return "?";
+  }
+
+  // Takes EN (and, for standard functions, ENO) out of the argument list.
+  // User POUs and standard FBs keep ENO as an ordinary output.
+  function takeEnEno(call, owner, withEno) {
+    let en = null;
+    let eno = null;
+    const args = [];
+    for (const arg of call.args) {
+      const upper = arg.name === null ? null : arg.name.toUpperCase();
+      if (upper === "EN") {
+        if (en) throw located(`Parameter EN is assigned more than once in call to ${owner}`, call.line);
+        if (arg.output) throw located(`${owner}.EN is input; use := instead of =>`, call.line);
+        en = arg;
+      } else if (upper === "ENO" && withEno) {
+        if (eno) throw located(`Parameter ENO is assigned more than once in call to ${owner}`, call.line);
+        if (!arg.output) throw located(`Output ${owner}.ENO must be connected with =>`, call.line);
+        eno = arg;
+      } else {
+        args.push(arg);
+      }
+    }
+    return { en, eno, call: args.length === call.args.length ? call : Object.assign({}, call, { args }) };
+  }
+
+  function enoArgument(call) {
+    return call.args.find(a => a.output && a.name.toUpperCase() === "ENO") || null;
+  }
+
+  // Evaluates EN; returns the JUMP_IF_FALSE to patch with the EN = FALSE path.
+  function compileEnable(en, owner, line) {
+    compileValueForCall(elem("BOOL"), en.value, line, `input ${owner}.EN`);
+    return emit("JUMP_IF_FALSE", -1);
+  }
+
+  function storeEnoFalse(target, owner, line) {
+    const a = compileAddress(target);
+    checkWritable(a.constant, a.name, line);
+    checkCallTypeAssignable(a.type, elem("BOOL"), line, `output ${owner}.ENO`);
+    emit("PUSH", false);
+    emit("STOREX", typeId(a.type));
+  }
+
   // Leaves the callee's storage on the stack; stores one argument into it.
   function passArgument(v, valueNode, line, ownerName, role) {
     emit("DUP");
@@ -1781,9 +1851,29 @@ function compile(input) {
     }
   }
 
+  // EN = FALSE: the body is not run, outputs are not copied, a connected ENO
+  // gets FALSE and the result is the default value of the result type.
   function compileUserFunction(rec, call, wantValue) {
     layout(rec);
     if (wantValue && !rec.returnType) throw located(`FUNCTION ${rec.name} returns no value`, call.line);
+    const split = takeEnEno(call, rec.name, false);
+    if (!split.en) return compileUserFunctionCall(rec, call, wantValue);
+    const skip = compileEnable(split.en, rec.name, call.line);
+    const result = compileUserFunctionCall(rec, split.call, wantValue);
+    const join = emit("JUMP", -1);
+    code[skip].arg = code.length;
+    const eno = enoArgument(split.call);
+    if (eno) storeEnoFalse(eno.target, rec.name, call.line);
+    if (wantValue) {
+      emit("ALLOC", rec.index);
+      emit("PUSH", 0);
+      emit("LOADX");
+    }
+    code[join].arg = code.length;
+    return result;
+  }
+
+  function compileUserFunctionCall(rec, call, wantValue) {
     const formal = call.args.some(a => a.name !== null);
     if (formal && call.args.some(a => a.name === null)) {
       throw located(`Cannot mix formal and positional arguments in call to ${rec.name}`, call.line);
@@ -1842,8 +1932,14 @@ function compile(input) {
     return rec.returnType;
   }
 
-  function compileStdFunction(upper, call) {
+  // With ENO connected, a runtime error in the function (BCD of a negative
+  // number, invalid BCD digit, ...) gives ENO = FALSE and the default result
+  // instead of stopping the PLC. EN = FALSE skips the call the same way.
+  function compileStdFunction(upper, original) {
+    const split = takeEnEno(original, upper, true);
+    const call = split.call;
     if (call.args.some(a => a.output)) throw located(`${upper} has no outputs`, call.line);
+    const skip = split.en ? compileEnable(split.en, upper, call.line) : -1;
     let ordered = call.args;
     if (call.args.some(a => a.name !== null)) {
       if (call.args.some(a => a.name === null)) {
@@ -1873,12 +1969,56 @@ function compile(input) {
     } catch (error) {
       throw located(error.message, call.line);
     }
-    if (r.kind === "conv") emit("CONV", { from: r.from, to: r.to, mode: r.mode });
-    else emit("CALL_STDFN", { name: r.name, argc: argTypes.length, t: r.typeKey });
+    const fallback = split.en || split.eno ? types.defaultValue(functions.concrete(r.result)) : undefined;
+    const arg = r.kind === "conv"
+      ? { from: r.from, to: r.to, mode: r.mode }
+      : { name: r.name, argc: argTypes.length, t: r.typeKey };
+    if (split.eno) {
+      arg.eno = true;
+      arg.d = fallback;
+    }
+    emit(r.kind === "conv" ? "CONV" : "CALL_STDFN", arg);
+    if (split.eno) {
+      emit("TO_AUX");
+      const a = compileAddress(split.eno.target);
+      checkWritable(a.constant, a.name, call.line);
+      checkCallTypeAssignable(a.type, elem("BOOL"), call.line, `output ${upper}.ENO`);
+      emit("FROM_AUX");
+      emit("STOREX", typeId(a.type));
+    }
+    if (skip >= 0) {
+      const join = emit("JUMP", -1);
+      code[skip].arg = code.length;
+      if (split.eno) storeEnoFalse(split.eno.target, upper, call.line);
+      emit("PUSH", fallback);
+      code[join].arg = code.length;
+    }
     return elem(r.result);
   }
 
+  // EN = FALSE: inputs are not assigned, the body is not run, outputs are not
+  // copied, and both instance.ENO and a connected ENO get FALSE.
   function compileFbCall(call) {
+    const owner = calleeName(call.callee);
+    const split = takeEnEno(call, owner, false);
+    if (!split.en) {
+      compileFbCallBody(call);
+      return;
+    }
+    const skip = compileEnable(split.en, owner, call.line);
+    const t = compileFbCallBody(split.call);
+    const join = emit("JUMP", -1);
+    code[skip].arg = code.length;
+    compileAddress(call.callee);
+    emit("FIELD", t.kind === "stdfb" ? "ENO" : t.pou.varIndex.get("ENO").slot);
+    emit("PUSH", false);
+    emit("STOREX", typeId(elem("BOOL")));
+    const eno = enoArgument(split.call);
+    if (eno) storeEnoFalse(eno.target, owner, call.line);
+    code[join].arg = code.length;
+  }
+
+  function compileFbCallBody(call) {
     const base = compileAddress(call.callee);
     const t = base.type;
     if (t.kind !== "fb" && t.kind !== "stdfb") throw located(`${base.name} is not a function block instance`, call.line);
@@ -1938,6 +2078,7 @@ function compile(input) {
       emit("LOADX");
       emit("STOREX", typeId(a.type));
     }
+    return t;
   }
 
   // --------------------------------------------------- code: statements
@@ -2146,6 +2287,12 @@ function compile(input) {
         if (v.section === "VAR_TEMP" && !v.alias) emit("INIT", { s: v.slot, tpl: addTemplate(v.template) });
       }
     }
+    if (rec.kind === "FUNCTION_BLOCK") {
+      // A FUNCTION frame is fresh (ENO = TRUE); an FB instance keeps ENO
+      // from the previous call, so it is set again on every run of the body.
+      emit("PUSH", true);
+      emitStore(localDesc(rec.varIndex.get("ENO")));
+    }
     rec.node.body.forEach(compileStatement);
     ctx.returns.forEach(a => { code[a].arg = code.length; });
     currentLine = rec.node.endLine;
@@ -2328,7 +2475,7 @@ function compile(input) {
       return {
         name: rec.name, kind: rec.kind, entry: rec.entry, template: rec.templateId, index,
         vars: vars.map(v => ({
-          n: v.name, t: typeId(v.type), s: v.section, ref: Boolean(v.ref), hidden: Boolean(v.hidden),
+          n: v.name, t: typeId(v.type), s: v.section, ref: Boolean(v.ref), hidden: Boolean(v.hidden || v.implicit),
           retain: Boolean(v.retain), persistent: Boolean(v.persistent), constant: Boolean(v.constant)
         }))
       };
@@ -2737,14 +2884,25 @@ function isFunctionBlock(type) {
   return Object.prototype.hasOwnProperty.call(FB_DEFS, type);
 }
 
+// Every instance also has the IEC 61131-3 execution control pair EN / ENO.
+// The compiler guards the call with EN; CALL_STD sets ENO before execute().
+const EN_ENO = { inputs: { EN: "BOOL" }, outputs: { ENO: "BOOL" } };
+
 function instantiate(type) {
   if (!isFunctionBlock(type)) throw new Error(`Unknown function block: ${type}`);
-  return FACTORIES[type]();
+  const instance = FACTORIES[type]();
+  instance.EN = true;
+  instance.ENO = true;
+  return instance;
 }
 
 // Type of a field, or null; `direction` limits to "inputs" or "outputs".
+// EN / ENO are not listed by fieldNames (they stay out of the watch).
 function fieldType(type, field, direction) {
   const def = FB_DEFS[type];
+  for (const group of direction ? [direction] : ["inputs", "outputs"]) {
+    if (Object.prototype.hasOwnProperty.call(EN_ENO[group], field)) return EN_ENO[group][field];
+  }
   for (const group of direction ? [direction] : ["inputs", "outputs"]) {
     if (Object.prototype.hasOwnProperty.call(def[group], field)) return def[group][field];
   }
@@ -3911,9 +4069,24 @@ class VirtualMachine {
         if (isFunction) stack.push(locals);
         break;
       }
-      case "CALL_STD": this.pop().execute(this.now); break;
-      case "CALL_STDFN": stack.push(functions.call(arg.name, this.popArgs(arg.argc), arg.t)); break;
-      case "CONV": stack.push(functions.convert(this.pop(), arg.from, arg.to, arg.mode)); break;
+      case "CALL_STD": {
+        const fb = this.pop();
+        fb.ENO = true;
+        fb.execute(this.now);
+        break;
+      }
+      case "CALL_STDFN": {
+        const args = this.popArgs(arg.argc);
+        if (arg.eno) this._withEno(() => functions.call(arg.name, args, arg.t), arg.d);
+        else stack.push(functions.call(arg.name, args, arg.t));
+        break;
+      }
+      case "CONV": {
+        const value = this.pop();
+        if (arg.eno) this._withEno(() => functions.convert(value, arg.from, arg.to, arg.mode), arg.d);
+        else stack.push(functions.convert(value, arg.from, arg.to, arg.mode));
+        break;
+      }
       case "INIT": this.self[arg.s] = storage.clone(this.program.templates[arg.tpl]); break;
       case "END":
         if (this.queue.length > 0) {
@@ -3929,6 +4102,20 @@ class VirtualMachine {
     }
 
     return { status: this.halted ? "halted" : "running", pc: this.pc };
+  }
+
+  // Standard function call with ENO connected: pushes the result and ENO.
+  // A runtime error gives ENO = FALSE and the default result instead.
+  _withEno(call, fallback) {
+    let result;
+    let ok = true;
+    try {
+      result = call();
+    } catch (error) {
+      result = fallback;
+      ok = false;
+    }
+    this.stack.push(result, ok);
   }
 
   binary(op, left, right) {

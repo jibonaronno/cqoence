@@ -94,6 +94,29 @@ module.exports = [
     )
   },
   {
+    id: "CF-ENENO-OK-001",
+    featureId: "ST-ENENO-001",
+    title: "EN = FALSE skips a function and gives ENO = FALSE",
+    run: () => {
+      const src = "FUNCTION F : INT VAR_INPUT x : INT; END_VAR F := x + 1; END_FUNCTION " +
+        "VAR r : INT := 9; ok : BOOL := TRUE; END_VAR r := F(EN := FALSE, x := 1, ENO => ok);";
+      expectRunValue(src, "r", 0);
+      expectRunValue(src, "ok", false);
+    }
+  },
+  {
+    id: "CF-ENENO-OK-002",
+    featureId: "ST-ENENO-001",
+    title: "Standard function error with ENO connected gives ENO = FALSE",
+    run: () => expectRunValue("VAR b : WORD; ok : BOOL := TRUE; END_VAR b := INT_TO_BCD(IN := -5, ENO => ok);", "ok", false)
+  },
+  {
+    id: "CF-ENENO-ERR-001",
+    featureId: "ST-ENENO-001",
+    title: "ENO must be connected with =>",
+    run: () => expectCompileError("VAR x : INT; e : BOOL; END_VAR x := ADD(IN1 := 1, IN2 := 2, ENO := e);", /ENO must be connected with =>/)
+  },
+  {
     id: "CF-SUBRANGE-PARTIAL-001",
     featureId: "ST-SUBRANGE-001",
     title: "Out-of-range subrange value currently fails at runtime",
