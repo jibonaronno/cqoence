@@ -1,6 +1,6 @@
 # Plan D: FUNCTION bodies drawn in ladder (PROGRAM / FUNCTIONS tabs)
 
-Status: **D1 done** (2026-10-23); D2–D4 open. Builds on plan C (EN/ENO, format v2 draft).
+Status: **D1 and D2 done** (2026-10-23); D3–D4 open. Builds on plan C (EN/ENO, format v2 draft).
 Plan C phase C2 (drawing `call` boxes) is folded into this plan as D2.
 
 ## Decisions (2026-10-23)
@@ -31,6 +31,23 @@ Plan C phase C2 (drawing `call` boxes) is folded into this plan as D2.
   - A `call` box now always gets `LD_R_n` when the function returns a value (it may be wired on),
     typed by the function's result type; `out` is optional.
   - The `ld-model.js` helpers (`addFunction`, `renameFunction`, …) move to D3, where the UI uses them.
+
+## D2 result
+
+- **Drawing** (`ld-layout.js`, `ld-render.js`, `ladder.css`): `call` boxes as IEC 61131-3 2.5.1.1 rules 10/11
+  (EN/ENO top row, result below ENO without a name, then `outs`); blocks and function boxes share one
+  `measureBox`. `@id` inputs become `layout.links`, drawn as wires from the source box's result pin:
+  straight on the same row, one vertical step otherwise.
+- **Editing** (`ld-props.js`): function picker (this file's FUNCTIONs, common and conversion functions,
+  any engine function can be typed); changing the function keeps input values in order; one field per
+  input with variable and `@box` suggestions (earlier boxes of the rung that return a value);
+  `+ input` / `− input` for extensible functions; optional *Result to*; user FUNCTION outputs.
+- **Palette** (`ld-tab.js`, `ld-edit.js`, `ld-model.js`): **Function box** in *Boxes* inserts an `ADD`
+  box with its inputs listed. `ld-model.allIds` now includes the ids inside LD FUNCTION bodies, so new
+  ids never collide with them.
+- **Checked:** layout tests (rules 10/11, straight and bent wires, unresolved wire text, palette factory,
+  ids); all 100 tests pass. In Chromium: the WEIGH body draws like the IEC figure, and a box built from
+  the palette (ADD → MUL, `@n2` wire, third input, result) generates ST that compiles, with no console errors.
 
 ---
 

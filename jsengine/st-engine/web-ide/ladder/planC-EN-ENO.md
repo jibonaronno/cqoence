@@ -1,6 +1,6 @@
 # Plan C: EN/ENO in the ladder editor
 
-Status: **C1 done** (2026-10-23); C2 and C3 open. The format is now **version 2**
+Status: **C1 done** (2026-10-23); C2 done as plan D phase D2; C3 open. The format is now **version 2**
 (`FORMAT-v2.md`, draft). It will be frozen after the IEC 61131-3 example programs have been tested.
 
 ## Decisions (2026-10-23)
@@ -23,7 +23,7 @@ Status: **C1 done** (2026-10-23); C2 and C3 open. The format is now **version 2*
 - A `version: 1` file that uses `call` or `EN`/`ENO` power pins is rejected at stage 3 with
   a message asking for `"version": 2`.
 - `ld-layout.js` already draws an `EN`/`ENO` power pin on a block (as the top pin of the box).
-  A `call` box is drawn as a placeholder `?` box until C2.
+  A `call` box was drawn as a placeholder `?` box until C2 (done as plan D, phase D2).
 - Files: `ld-catalog.js` (`VERSION = 2`, `READ_VERSIONS`, `EN`/`ENO`, `call` kind, `powerPin`,
   `functionDef`), `ld-schema.js` (versions, v1 feature check, `upgrade`), `ld-check.js` (upgrade
   step, `upgradedFrom`), `ld-validate.js`, `ld-codegen.js`, `ld-layout.js`, `ld-tab.js` (autosave

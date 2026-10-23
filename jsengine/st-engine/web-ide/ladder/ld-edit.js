@@ -17,7 +17,7 @@
   }
 })(typeof self !== "undefined" ? self : this, function (catalog, model) {
   // Palette entries: id -> { side, make(project, spec) }.
-  const LOGIC = new Set(["contact", "compare", "expr", "block"]);
+  const LOGIC = new Set(["contact", "compare", "expr", "block", "call"]);
 
   // A free instance name for a block: TON1, TON2, FB_Pump1 ...
   function instanceName(project, block) {
@@ -27,7 +27,8 @@
   }
 
   // spec: { kind: "contact", mode: "NO" } | { kind: "coil", mode: "set" } | { kind: "compare" }
-  //     | { kind: "expr" } | { kind: "block", block: "TON" } | { kind: "move" } | { kind: "func" }
+  //     | { kind: "expr" } | { kind: "block", block: "TON" } | { kind: "call", call: "ADD" }
+  //     | { kind: "move" } | { kind: "func" }
   //     | { kind: "execute" }
   // Returns { node, side }. A block also declares its instance variable (VAR).
   function create(project, spec) {
@@ -41,6 +42,14 @@
         const instance = instanceName(project, type);
         model.addVariable(project, { name: instance, type, section: "VAR" });
         return { node: model.block(project, type, instance), side: "logic" };
+      }
+      case "call": {
+        // Every input listed and empty, so the property panel shows them all.
+        const name = spec.call || "ADD";
+        const { fn, names } = catalog.callParams(name, 2, catalog.pouTable(project));
+        const args = {};
+        for (const n of names) args[n] = "";
+        return { node: model.call(project, fn ? fn.name : name, args), side: "logic" };
       }
       case "coil": return { node: model.coil(project, spec.mode || "normal", ""), side: "output" };
       case "move": return { node: model.move(project, "0", ""), side: "output" };

@@ -6,7 +6,9 @@
 // and every rung's outputs are right-aligned to it; shorter rungs and shorter
 // parallel branches are padded with wire; text boxes grow to fit their text.
 // Every element keeps its wire at the same height (WIRE) above its top edge so
-// series neighbours line up.
+// series neighbours line up. Function boxes follow IEC 61131-3 2.5.1.1 rules 10
+// and 11: EN / ENO on the top row, the result on the row below ENO with no pin
+// name; `@id` operands become data wires (links) between boxes of a rung.
 "use strict";
 
 (function (root, factory) {
@@ -89,6 +91,37 @@
       }));
     }
 
+    // Value of a pin in a { pin: value } map, matched case-insensitively.
+    function wired(map, pin) {
+      for (const key of Object.keys(map || {})) if (catalog.upper(key) === catalog.upper(pin)) return map[key];
+      return "";
+    }
+
+    // A box with pin rows: inputs on the left, outputs on the right, row 0 on the
+    // rung wire. A pin is { name, value, power?, wire?, result? }.
+    function measureBox(kind, node, title, instance, known, inputs, outputs) {
+      const rows = Math.max(1, inputs.length, outputs.length);
+      const leftW = Math.max(C.STUB, ...inputs.map(p => tw(p.value) + 8));
+      const rightW = Math.max(C.STUB, ...outputs.map(p => tw(p.value) + 8));
+      const pinL = Math.max(0, ...inputs.map(p => tw(p.name)));
+      const pinR = Math.max(0, ...outputs.map(p => tw(p.name)));
+      const boxW = Math.max(70, pinL + tw(title) + pinR + 24);
+      const midW = Math.max(boxW, tw(instance) + 4);
+      const w = leftW + midW + rightW;
+      const boxH = (rows - 1) * C.PIN + 24;
+      const h = Math.max(C.ROW, C.BOX_TOP + boxH + 10);
+      return element(kind, node, w, h, (x, y) => {
+        const bx = x + leftW + (midW - boxW) / 2;
+        const rowY = i => y + C.WIRE + i * C.PIN;
+        return {
+          title, instance, known,
+          box: { x: bx, y: y + C.BOX_TOP, w: boxW, h: boxH },
+          inputs: inputs.map((p, i) => Object.assign({ y: rowY(i), x: bx, from: x }, p)),
+          outputs: outputs.map((p, i) => Object.assign({ y: rowY(i), x: bx + boxW, to: x + w }, p))
+        };
+      });
+    }
+
     function measureBlock(node) {
       const def = catalog.blockDef(node.block, pous);
       const inputs = [];
@@ -96,37 +129,32 @@
       if (def) {
         const powerIn = catalog.powerPin(def, node, "in");
         const powerOut = catalog.powerPin(def, node, "out");
-        const wired = (map, pin) => {
-          for (const key of Object.keys(map || {})) if (catalog.upper(key) === catalog.upper(pin)) return map[key];
-          return "";
-        };
         if (powerIn) inputs.push({ name: powerIn, value: "", power: true });
         for (const pin of Object.keys(def.inputs)) if (pin !== powerIn) inputs.push({ name: pin, value: wired(node.pins, pin) });
         if (powerOut) outputs.push({ name: powerOut, value: "", power: true });
         for (const pin of Object.keys(def.outputs)) if (pin !== powerOut) outputs.push({ name: pin, value: wired(node.outs, pin) });
       }
-      const rows = Math.max(1, inputs.length, outputs.length);
-      const leftW = Math.max(C.STUB, ...inputs.map(p => tw(p.value) + 8));
-      const rightW = Math.max(C.STUB, ...outputs.map(p => tw(p.value) + 8));
-      const pinL = Math.max(0, ...inputs.map(p => tw(p.name)));
-      const pinR = Math.max(0, ...outputs.map(p => tw(p.name)));
-      const boxW = Math.max(70, pinL + tw(node.block) + pinR + 24);
-      const midW = Math.max(boxW, tw(node.instance || "") + 4);
-      const w = leftW + midW + rightW;
-      const boxH = (rows - 1) * C.PIN + 24;
-      const h = Math.max(C.ROW, C.BOX_TOP + boxH + 10);
-      return element("block", node, w, h, (x, y) => {
-        const bx = x + leftW + (midW - boxW) / 2;
-        const rowY = i => y + C.WIRE + i * C.PIN;
-        return {
-          title: node.block,
-          instance: node.instance || "",
-          known: Boolean(def),
-          box: { x: bx, y: y + C.BOX_TOP, w: boxW, h: boxH },
-          inputs: inputs.map((p, i) => Object.assign({ y: rowY(i), x: bx, from: x }, p)),
-          outputs: outputs.map((p, i) => Object.assign({ y: rowY(i), x: bx + boxW, to: x + w }, p))
-        };
-      });
+      return measureBox("block", node, node.block, node.instance || "", Boolean(def), inputs, outputs);
+    }
+
+    // Function box: EN / ENO on the rung wire, inputs below EN, the result
+    // below ENO (no pin name), then the outputs of a user FUNCTION.
+    function measureCall(node) {
+      const args = node.args || {};
+      const keys = Object.keys(args);
+      const { fn, names } = catalog.callParams(node.call || "", keys.length, pous);
+      const shown = names.slice();
+      for (const k of keys) if (!shown.some(n => catalog.upper(n) === catalog.upper(k))) shown.push(k);
+      const inputs = [{ name: catalog.EN, value: "", power: true }];
+      for (const name of shown) {
+        const value = wired(args, name);
+        const wire = typeof value === "string" && value.trim().startsWith("@") ? value.trim().slice(1) : null;
+        inputs.push(wire ? { name, value: "", wire } : { name, value });
+      }
+      const outputs = [{ name: catalog.ENO, value: "", power: true }];
+      if (!fn || fn.error || !fn.user || fn.result) outputs.push({ name: "", value: node.out || "", result: true });
+      for (const name of Object.keys((fn && fn.outputs) || {})) outputs.push({ name, value: wired(node.outs, name) });
+      return measureBox("call", node, node.call || "?", "", Boolean(fn && !fn.error), inputs, outputs);
     }
 
     function measureGroup(node, key, rung) {
@@ -181,6 +209,7 @@
       }
       if (has(node, "expr")) return measureTextBox("expr", node, "", boxLines(node.expr));
       if (has(node, "block")) return measureBlock(node);
+      if (has(node, "call")) return measureCall(node);
       return measureTextBox("unknown", node, "?", [""]);
     }
 
@@ -249,12 +278,34 @@
       y += h;
     });
 
+    // Data wires: from the result pin of box `@id` to the input that names it,
+    // straight when both are on the same row, else with one vertical step.
+    // A wire whose source is not an earlier box of the rung shows "@id" as text.
+    const links = [];
+    for (const item of items) {
+      if (item.kind !== "call") continue;
+      for (const pin of item.inputs) {
+        if (!pin.wire) continue;
+        const src = items.find(i => i.kind === "call" && i.rung === item.rung && i.id === pin.wire);
+        const res = src && src.x < item.x ? src.outputs.find(o => o.result) : null;
+        if (!res) {
+          pin.value = `@${pin.wire}`;
+          continue;
+        }
+        const x1 = src.box.x + src.box.w;
+        const x2 = pin.x;
+        const mid = Math.round((Math.max(x1, res.to) + Math.min(x2, pin.from)) / 2);
+        links.push({ from: src.id, to: item.id, pin: pin.name, rung: item.rung,
+          points: res.y === pin.y ? [[x1, res.y], [x2, pin.y]] : [[x1, res.y], [mid, res.y], [mid, pin.y], [x2, pin.y]] });
+      }
+    }
+
     return {
       constants: C,
       width: right + 24,
       height: Math.max(y + C.TOP, 80),
       rails: { left, right, top: C.TOP, bottom: y },
-      rungs, items, wires
+      rungs, items, wires, links
     };
   }
 

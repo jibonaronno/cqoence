@@ -101,3 +101,54 @@ test("left-to-right order for keyboard selection", () => {
   assert.deepEqual(L.order(l, "r1"), ["n3", "n4", "n5", "o1"]);
   assert.deepEqual(L.order(l, "r4"), ["n13", "n14", "n15", "o5", "o4"].sort((a, b) => byId(l, a).x - byId(l, b).x || byId(l, a).y - byId(l, b).y));
 });
+
+// ---------------------------------------------- function boxes (plan D, D2)
+
+test("function boxes follow IEC 61131-3 2.5.1.1 rules 10/11; @ wires become links", () => {
+  const ex = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "web-ide", "ladder", "examples", "weigh-ld-body.ld.json"), "utf8"));
+  const fn = ex.pous[0];
+  const l = L.layoutProject({ variables: fn.variables, rungs: fn.rungs, pous: [] });
+  const [bcd, sub, out] = ["f1n3", "f1n4", "f1n5"].map(id => byId(l, id));
+  for (const box of [bcd, sub, out]) {
+    assert.equal(box.kind, "call");
+    assert.deepEqual([box.inputs[0].name, box.inputs[0].power, box.outputs[0].name, box.outputs[0].power], ["EN", true, "ENO", true]);
+    assert.equal(box.inputs[0].y, box.wy, "EN and ENO on the rung wire");
+    assert.equal(box.outputs[1].result, true, "the result is the row below ENO");
+    assert.equal(box.outputs[1].name, "", "no output name is shown for the result");
+    assert.equal(box.outputs[1].y, box.outputs[0].y + l.constants.PIN);
+  }
+  assert.deepEqual(sub.inputs.map(p => p.name), ["EN", "IN1", "IN2"]);
+  assert.equal(sub.inputs[2].value, "tare_weight");
+  assert.equal(out.outputs[1].value, "WEIGH");
+  assert.deepEqual(l.links.map(k => [k.from, k.to, k.pin]), [["f1n3", "f1n4", "IN1"], ["f1n4", "f1n5", "IN"]]);
+  for (const k of l.links) {
+    assert.equal(k.points.length, 2, "result row and input row match: a straight wire");
+    assert.equal(k.points[0][1], k.points[1][1]);
+  }
+  assert.equal(l.links[0].points[0][0], bcd.box.x + bcd.box.w, "starts at the source box edge");
+  assert.equal(l.links[0].points[1][0], sub.box.x, "ends at the input pin");
+});
+
+test("a wire to another row bends once; a wire with no earlier source shows its text", () => {
+  const p = { format: "st-ide-ladder", version: 2, program: "P", variables: [], rungs: [
+    { id: "r1", logic: { id: "n1", series: [
+      { id: "n2", call: "ABS", args: { IN: "N" } },
+      { id: "n3", call: "SUB", args: { IN1: "1", IN2: "@n2" } },
+      { id: "n4", call: "ABS", args: { IN: "@n9" } }] }, outputs: [{ id: "o1", coil: "normal", var: "Y" }] }] };
+  const l = L.layoutProject(p);
+  assert.equal(l.links.length, 1);
+  const pts = l.links[0].points;
+  assert.equal(pts.length, 4, "result row 1 -> IN2 row 2");
+  assert.equal(pts[1][0], pts[2][0], "one vertical step");
+  assert.equal(byId(l, "n4").inputs[1].value, "@n9");
+});
+
+test("palette function box: inputs pre-filled; ids stay unique across LD function bodies", () => {
+  const model = require("../web-ide/ladder/ld-model");
+  const edit = require("../web-ide/ladder/ld-edit");
+  const p = model.createProject("Main");
+  p.pous = [{ id: "f1", name: "F", kind: "FUNCTION", language: "LD", variables: [],
+    rungs: [{ id: "r1", logic: { id: "n1", contact: "NO", var: "X" }, outputs: [{ id: "o1", coil: "normal", var: "ENO" }] }] }];
+  assert.deepEqual(edit.create(p, { kind: "call", call: "LIMIT" }).node, { id: "n2", call: "LIMIT", args: { MN: "", IN: "", MX: "" } });
+  assert.equal(model.newId(p, "r"), "r2", "r1 is taken inside F");
+});

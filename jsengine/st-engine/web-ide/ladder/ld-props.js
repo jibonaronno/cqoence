@@ -13,6 +13,9 @@
   const COMPARES = Object.keys(catalog.COMPARE_OPS).map(k => [k, `${k}  ${catalog.COMPARE_OPS[k]}`]);
   const COMMON_FUNCTIONS = ["ADD", "SUB", "MUL", "DIV", "MOD", "MIN", "MAX", "LIMIT", "SEL", "MUX", "ABS", "SQRT",
     "MOVE", "SHL", "SHR", "AND", "OR", "XOR", "NOT", "INT_TO_REAL", "REAL_TO_INT", "TRUNC", "LEN", "CONCAT"];
+  // Suggestions for function boxes besides COMMON_FUNCTIONS (any engine function can be typed).
+  const CONVERSIONS = ["BCD_TO_INT", "INT_TO_BCD", "INT_TO_DINT", "DINT_TO_INT", "INT_TO_WORD", "WORD_TO_INT",
+    "BOOL_TO_INT", "INT_TO_BOOL", "REAL_TO_DINT", "DINT_TO_REAL", "TIME_TO_DINT", "DINT_TO_TIME"];
 
   function el(tag, attrs, children) {
     const node = document.createElement(tag);
@@ -199,7 +202,8 @@
       const isValue = v => catalog.isElementaryType(v.type);
       const kind = Object.keys(catalog.LOGIC_KINDS).concat(Object.keys(catalog.OUTPUT_KINDS)).find(k => k in node);
       const titles = { series: "Series group", parallel: "Parallel group", contact: "Contact", compare: "Compare",
-        expr: "ST condition", block: "Function block", coil: "Coil", move: "Move", func: "Function", execute: "ST statements" };
+        expr: "ST condition", block: "Function block", call: "Function box", coil: "Coil", move: "Move", func: "Function",
+        execute: "ST statements" };
       this.form.append(el("h3", { text: `${titles[kind] || kind}  (${node.id})` }));
 
       switch (kind) {
@@ -250,6 +254,9 @@
         }
         case "block":
           this.blockForm(node, vars);
+          break;
+        case "call":
+          this.callForm(node, at);
           break;
         default:
       }
@@ -310,6 +317,115 @@
       for (const pin of inputs) this.pinField(node, "pins", pin, `${pin} : ${def.inputs[pin]}`, isValue, null);
       if (outputs.length) this.form.append(el("h4", { text: "Outputs" }));
       for (const pin of outputs) this.pinField(node, "outs", pin, `${pin} : ${def.outputs[pin]}`, isValue, def.outputs[pin]);
+    }
+
+    // Function box (FORMAT-v2 §4.2): power into EN, rung continues from ENO.
+    callForm(node, at) {
+      const project = this.ctx.project;
+      const pous = catalog.pouTable(project);
+      const keys = Object.keys(node.args || {});
+      const { fn, names, extensible } = catalog.callParams(node.call, keys.length, pous);
+      const listId = `ldpf${++this.uid}`;
+      const userFns = (project.pous || []).filter(p => p.kind === "FUNCTION").map(p => p.name);
+      const pick = el("input", { value: node.call, list: listId, spellcheck: "false" });
+      this.field("Function", pick, "call", "a standard function or a FUNCTION of this file");
+      this.form.append(el("datalist", { id: listId }, userFns.concat(COMMON_FUNCTIONS, CONVERSIONS).map(f => el("option", { value: f }))));
+      pick.addEventListener("change", () => {
+        // The new function's inputs keep the old values in order.
+        const name = pick.value.trim();
+        const next = catalog.callParams(name, Math.max(keys.length, 1), pous);
+        const values = keys.map(k => node.args[k]);
+        const args = {};
+        (next.fn ? next.names : keys).forEach((n, i) => { args[n] = values[i] !== undefined ? values[i] : ""; });
+        const changes = { call: next.fn ? next.fn.name : name, args, outs: undefined };
+        if (next.fn && next.fn.user && !next.fn.result) changes.out = undefined;
+        this.update(node, "change function", changes);
+      });
+      this.form.append(el("p", { className: "ld-help", text:
+        "Rung power goes into EN and the rung continues from ENO (FALSE when the box is off or fails). " +
+        "An input may be wired from an earlier box of this rung: @<box id>." }));
+      if (!fn) {
+        this.form.append(el("p", { className: "ld-help", text: "Unknown function: its inputs cannot be listed." }));
+        return;
+      }
+
+      // Earlier boxes of the rung that return a value can feed an input.
+      const wires = [];
+      let seen = false;
+      LD.model.eachNode(at.rung.logic, n => {
+        if (n === node) seen = true;
+        if (seen || !n.call) return;
+        const c = catalog.callParams(n.call, Object.keys(n.args || {}).length, pous);
+        if (c.fn && (!c.fn.user || c.fn.result)) wires.push([`@${n.id}`, `result of ${n.call} (${n.id})`]);
+      });
+
+      const isValue = v => catalog.isElementaryType(v.type);
+      this.form.append(el("h4", { text: "Inputs" }));
+      const shown = names.concat(keys.filter(k => !names.some(n => catalog.upper(n) === catalog.upper(k))));
+      for (const name of shown) {
+        const param = (fn.params || []).find(p => catalog.upper(p.name) === catalog.upper(name));
+        const label = param && param.type ? `${name} : ${param.type}` : name;
+        this.argField(node, name, label, isValue, wires, !fn.user);
+      }
+      if (extensible) {
+        const more = el("button", { type: "button", className: "small", text: "+ input" });
+        more.addEventListener("click", () => {
+          const next = catalog.callParams(node.call, names.length + 1, pous).names;
+          this.update(node, "add input", { args: Object.assign({}, node.args, { [next[next.length - 1]]: "" }) });
+        });
+        const row = el("div", { className: "ld-propfield" }, [el("label", { text: "" }), more]);
+        if (names.length > 2) {
+          const less = el("button", { type: "button", className: "small", text: "− input" });
+          less.addEventListener("click", () => this.update(node, "remove input", { args: this.without(node.args, names[names.length - 1]) || {} }));
+          row.append(less);
+        }
+        this.form.append(row);
+      }
+
+      this.form.append(el("h4", { text: "Result" }));
+      if (fn.user && !fn.result) {
+        this.form.append(el("p", { className: "ld-help", text: `${fn.name} returns no value.` }));
+      } else {
+        // A standard function's result type depends on its inputs ("ANY" here).
+        const resultType = fn.user ? fn.result : null;
+        const out = this.varInput(node.out || "", isValue, resultType);
+        out.placeholder = "not stored";
+        const id = `ldp${++this.uid}`;
+        out.id = id;
+        out.dataset.key = "out";
+        this.form.append(el("div", { className: "ld-propfield" }, [el("label", { for: id, text: `Result to${resultType ? ` (${resultType})` : ""}` }), out.wrapper,
+          el("span", { className: "ld-help", text: `written only when ENO is TRUE; wire it on with @${node.id}` })]));
+        out.addEventListener("change", () => this.update(node, "edit result", { out: out.value.trim() || undefined }));
+      }
+      const outputs = Object.keys(fn.outputs || {});
+      if (outputs.length) this.form.append(el("h4", { text: "Outputs" }));
+      for (const pin of outputs) this.pinField(node, "outs", pin, `${pin} : ${fn.outputs[pin]}`, isValue, fn.outputs[pin]);
+    }
+
+    // One input of a function box: a variable, a literal or an @box wire.
+    // Standard function inputs stay listed when empty (all are required).
+    argField(node, name, label, filter, wires, keepEmpty) {
+      const key = Object.keys(node.args).find(k => catalog.upper(k) === catalog.upper(name));
+      const input = this.varInput(key !== undefined ? node.args[key] : "", filter, null);
+      input.placeholder = keepEmpty ? "required" : "default";
+      const list = input.wrapper.querySelector("datalist");
+      for (const [value, text] of wires) list.append(el("option", { value, label: text }));
+      input.dataset.key = `args.${name}`;
+      const id = `ldp${++this.uid}`;
+      input.id = id;
+      this.form.append(el("div", { className: "ld-propfield" }, [el("label", { for: id, text: label }), input.wrapper]));
+      input.addEventListener("change", () => {
+        const args = {};
+        for (const k of Object.keys(node.args)) if (catalog.upper(k) !== catalog.upper(name)) args[k] = node.args[k];
+        if (input.value.trim() !== "" || keepEmpty) args[key !== undefined ? key : name] = input.value.trim();
+        // Keep the formal order of the inputs.
+        const ordered = {};
+        for (const k of Object.keys(node.args).concat([name])) {
+          const match = Object.keys(args).find(a => catalog.upper(a) === catalog.upper(k));
+          if (match !== undefined && !(match in ordered)) ordered[match] = args[match];
+        }
+        this.update(node, `wire ${name}`, { args: ordered });
+      });
     }
 
     without(map, pin) {
