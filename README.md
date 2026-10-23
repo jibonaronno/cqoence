@@ -533,7 +533,8 @@ exact only up to 2^53; `REAL` is stored in double precision; TIME resolution 1 m
 
 Every FUNCTION and FUNCTION_BLOCK has an implicit `EN : BOOL` input and `ENO : BOOL`
 output (they may also be declared explicitly; a PROGRAM has neither). Standard
-functions and standard FBs accept them too. `EN` is formal-only, never positional.
+functions and standard FBs accept them too. A call that uses `EN` or `ENO` must name
+every argument (IEC 61131-3 table 19a); `ADD(EN := c, 2, 3)` is a compile error.
 
 ```
 net := WEIGH(EN := scale_ready, weigh_command := cmd, gross_weight := g,
@@ -545,7 +546,9 @@ fb(EN := run, x := 5);  ok := fb.ENO;
 - `EN = FALSE`: the call is skipped. No arguments are evaluated, `=>` outputs are not
   written, a connected `ENO` and `instance.ENO` become FALSE, and a function returns the
   default value of its result type.
-- Otherwise `ENO` starts TRUE and the body may set `ENO := FALSE`.
+- Otherwise `ENO` starts TRUE and the body may set `ENO := FALSE`. If a FUNCTION_BLOCK
+  ends with `ENO = FALSE`, its VAR_OUTPUTs go back to their values from the previous
+  call (2.5.2.1a rule 3). Only FBs whose body mentions `ENO` pay for this save/restore.
 - A standard function whose `ENO` is connected traps its own runtime errors (negative
   or invalid BCD, division by zero, ...): `ENO` becomes FALSE and the result is the
   default value, so the PLC keeps running. Errors inside a user POU body still stop it.

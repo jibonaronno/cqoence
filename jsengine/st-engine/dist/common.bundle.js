@@ -757,24 +757,26 @@ check("EN/ENO: IEC WEIGH example (Annex F) with ENO from INT_TO_BCD", () => {
 
 check("EN/ENO: standard functions skip on EN = FALSE and trap errors with ENO", () => {
   const vm = run(`
-    VAR off : BOOL; r : INT := 77; e : BOOL := TRUE; r2 : INT; e2 : BOOL; b : WORD; e3 : BOOL := TRUE; x : INT; END_VAR
+    VAR off : BOOL; r : INT := 77; e : BOOL := TRUE; r2 : INT; e2 : BOOL; b : WORD; e3 : BOOL := TRUE; END_VAR
     r := ADD(EN := off, IN1 := 5, IN2 := 1, ENO => e);
     r2 := ADD(EN := TRUE, IN1 := 5, IN2 := 1, ENO => e2);
     b := INT_TO_BCD(IN := -5, ENO => e3);
-    x := ADD(EN := TRUE, 2, 3);
   `);
-  equalList([vm.get("r"), vm.get("e"), vm.get("r2"), vm.get("e2"), vm.get("b"), vm.get("e3"), vm.get("x")],
-    [0, false, 6, true, 0, false, 5], "results and ENO");
+  equalList([vm.get("r"), vm.get("e"), vm.get("r2"), vm.get("e2"), vm.get("b"), vm.get("e3")],
+    [0, false, 6, true, 0, false], "results and ENO");
   throws(() => run("VAR b : WORD; END_VAR b := INT_TO_BCD(-5);"), /negative/);
 });
 
 check("EN/ENO: function blocks (user and standard), instance.ENO and ENO set in the body", () => {
+  // Acc refuses to go above 10: the body sets ENO := FALSE, so its outputs
+  // keep the values of the previous call (IEC 61131-3 2.5.2.1a rule 3).
   const source = `
     FUNCTION_BLOCK Acc
       VAR_INPUT x : INT; END_VAR
-      VAR_OUTPUT sum : INT; END_VAR
+      VAR_OUTPUT sum : INT; over : BOOL; END_VAR
       sum := sum + x;
-      IF sum > 10 THEN ENO := FALSE; END_IF;
+      over := sum > 10;
+      IF over THEN ENO := FALSE; END_IF;
     END_FUNCTION_BLOCK
     VAR a, b : Acc; s : INT; ok : BOOL; okA, okB : BOOL := TRUE; t : TON; q, okT : BOOL := TRUE; END_VAR
     a(x := 6, sum => s, ENO => ok);
@@ -789,7 +791,10 @@ check("EN/ENO: function blocks (user and standard), instance.ENO and ENO set in 
   equalList([vm.get("b.sum"), vm.get("okB")], [0, false], "EN = FALSE: body skipped");
   equalList([vm.get("q"), vm.get("okT"), vm.get("t.ENO")], [true, false, false], "TON skipped, outputs untouched");
   vm.scan({}, { now: 100 });
-  equalList([vm.get("s"), vm.get("ok"), vm.get("okA")], [12, false, false], "body sets ENO := FALSE");
+  equalList([vm.get("s"), vm.get("ok"), vm.get("okA"), vm.get("a.sum"), vm.get("a.over")],
+    [6, false, false, 6, false], "body sets ENO := FALSE: outputs restored");
+  vm.scan({}, { now: 200 });
+  equalList([vm.get("s"), vm.get("ok")], [6, false], "stays at the last good value");
   const watch = new Runtime({ clock: () => 0 }).load(source).watch.map(w => w.path);
   equal(watch.indexOf("a.ENO"), -1, "implicit EN/ENO stay out of the watch");
 });
@@ -812,6 +817,10 @@ check("EN/ENO: explicit declarations and compile-time errors", () => {
   throws(() => compile("VAR x : INT; e : BOOL; END_VAR x := ADD(IN1 := 1, IN2 := 2, EN => e);"), /use := instead of =>/);
   throws(() => compile("VAR x, e : INT; END_VAR x := ADD(IN1 := 1, IN2 := 2, ENO => e);"), /ENO expects INT, got BOOL/);
   throws(() => compile("PROGRAM P VAR x : INT; END_VAR ENO := FALSE; END_PROGRAM"), /Undeclared variable: ENO/);
+  throws(() => compile("VAR x : INT; END_VAR x := ADD(EN := TRUE, 2, 3);"), /EN \/ ENO need a formal call to ADD/);
+  throws(() => compile("VAR x : INT; e : BOOL; END_VAR x := ADD(2, 3, ENO => e);"), /EN \/ ENO need a formal call/);
+  throws(() => compile("FUNCTION G : INT VAR_INPUT x : INT; END_VAR G := x; END_FUNCTION VAR r : INT; END_VAR r := G(EN := TRUE, 1);"),
+    /EN \/ ENO need a formal call to G/);
 });
 
 finish();
@@ -1842,6 +1851,10 @@ function compile(input) {
   // Takes EN (and, for standard functions, ENO) out of the argument list.
   // User POUs and standard FBs keep ENO as an ordinary output.
   function takeEnEno(call, owner, withEno) {
+    // Table 19a: EN / ENO need the formal invocation (every argument named).
+    if (call.args.some(a => a.name !== null && EN_ENO[a.name.toUpperCase()]) && call.args.some(a => a.name === null)) {
+      throw located(`EN / ENO need a formal call to ${owner}: name every argument (name := value)`, call.line);
+    }
     let en = null;
     let eno = null;
     const args = [];
@@ -2332,17 +2345,47 @@ function compile(input) {
         if (v.section === "VAR_TEMP" && !v.alias) emit("INIT", { s: v.slot, tpl: addTemplate(v.template) });
       }
     }
+    let saved = [];
+    let eno = null;
     if (rec.kind === "FUNCTION_BLOCK") {
       // A FUNCTION frame is fresh (ENO = TRUE); an FB instance keeps ENO
       // from the previous call, so it is set again on every run of the body.
+      eno = localDesc(rec.varIndex.get("ENO"));
       emit("PUSH", true);
-      emitStore(localDesc(rec.varIndex.get("ENO")));
+      emitStore(eno);
+      // IEC 61131-3 2.5.2.1a rule 3: when the body leaves ENO = FALSE, the
+      // outputs keep their values from the previous call. Only bodies that
+      // mention ENO can do that, so only they save and restore the outputs.
+      if (mentionsEno(rec.node.body)) {
+        saved = rec.vars
+          .filter(v => v.section === "VAR_OUTPUT" && v !== rec.varIndex.get("ENO") && !v.alias &&
+            v.type.kind !== "fb" && v.type.kind !== "stdfb")
+          .map(v => ({ out: localDesc(v), copy: addHidden(rec, v.type) }));
+        saved.forEach(x => { emitLoad(x.out); emitStore(x.copy); });
+      }
     }
     rec.node.body.forEach(compileStatement);
     ctx.returns.forEach(a => { code[a].arg = code.length; });
     currentLine = rec.node.endLine;
+    if (saved.length) {
+      emitLoad(eno);
+      const keep = emit("JUMP_IF_FALSE", -1);
+      const done = emit("JUMP", -1);
+      code[keep].arg = code.length;
+      saved.forEach(x => { emitLoad(x.copy); emitStore(x.out); });
+      code[done].arg = code.length;
+    }
     emit("RET");
     ctx = null;
+  }
+
+  // True when any identifier in the statements is ENO (read, write, => or
+  // VAR_IN_OUT argument).
+  function mentionsEno(node) {
+    if (Array.isArray(node)) return node.some(mentionsEno);
+    if (node === null || typeof node !== "object") return false;
+    if (node.type === "Identifier" && node.name.toUpperCase() === "ENO") return true;
+    return Object.keys(node).some(key => mentionsEno(node[key]));
   }
 
   // ------------------------------------------------- configuration, tasks

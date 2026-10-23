@@ -117,6 +117,22 @@ module.exports = [
     run: () => expectCompileError("VAR x : INT; e : BOOL; END_VAR x := ADD(IN1 := 1, IN2 := 2, ENO := e);", /ENO must be connected with =>/)
   },
   {
+    id: "CF-ENENO-ERR-002",
+    featureId: "ST-ENENO-001",
+    title: "EN / ENO require a formal invocation (table 19a)",
+    run: () => expectCompileError("VAR x : INT; END_VAR x := ADD(EN := TRUE, 2, 3);", /need a formal call/)
+  },
+  {
+    id: "CF-ENENO-OK-003",
+    featureId: "ST-ENENO-001",
+    title: "FB outputs keep their previous values when the body sets ENO := FALSE",
+    run: () => {
+      const src = "FUNCTION_BLOCK B VAR_OUTPUT y : INT; END_VAR y := y + 1; IF y > 1 THEN ENO := FALSE; END_IF; END_FUNCTION_BLOCK " +
+        "PROGRAM Main VAR b : B; END_VAR b(); b(); END_PROGRAM";
+      expectRunValue(src, "Main.b.y", 1);
+    }
+  },
+  {
     id: "CF-SUBRANGE-PARTIAL-001",
     featureId: "ST-SUBRANGE-001",
     title: "Out-of-range subrange value currently fails at runtime",

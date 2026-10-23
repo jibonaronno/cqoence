@@ -963,6 +963,10 @@ function compile(input) {
   // Takes EN (and, for standard functions, ENO) out of the argument list.
   // User POUs and standard FBs keep ENO as an ordinary output.
   function takeEnEno(call, owner, withEno) {
+    // Table 19a: EN / ENO need the formal invocation (every argument named).
+    if (call.args.some(a => a.name !== null && EN_ENO[a.name.toUpperCase()]) && call.args.some(a => a.name === null)) {
+      throw located(`EN / ENO need a formal call to ${owner}: name every argument (name := value)`, call.line);
+    }
     let en = null;
     let eno = null;
     const args = [];
@@ -1453,17 +1457,47 @@ function compile(input) {
         if (v.section === "VAR_TEMP" && !v.alias) emit("INIT", { s: v.slot, tpl: addTemplate(v.template) });
       }
     }
+    let saved = [];
+    let eno = null;
     if (rec.kind === "FUNCTION_BLOCK") {
       // A FUNCTION frame is fresh (ENO = TRUE); an FB instance keeps ENO
       // from the previous call, so it is set again on every run of the body.
+      eno = localDesc(rec.varIndex.get("ENO"));
       emit("PUSH", true);
-      emitStore(localDesc(rec.varIndex.get("ENO")));
+      emitStore(eno);
+      // IEC 61131-3 2.5.2.1a rule 3: when the body leaves ENO = FALSE, the
+      // outputs keep their values from the previous call. Only bodies that
+      // mention ENO can do that, so only they save and restore the outputs.
+      if (mentionsEno(rec.node.body)) {
+        saved = rec.vars
+          .filter(v => v.section === "VAR_OUTPUT" && v !== rec.varIndex.get("ENO") && !v.alias &&
+            v.type.kind !== "fb" && v.type.kind !== "stdfb")
+          .map(v => ({ out: localDesc(v), copy: addHidden(rec, v.type) }));
+        saved.forEach(x => { emitLoad(x.out); emitStore(x.copy); });
+      }
     }
     rec.node.body.forEach(compileStatement);
     ctx.returns.forEach(a => { code[a].arg = code.length; });
     currentLine = rec.node.endLine;
+    if (saved.length) {
+      emitLoad(eno);
+      const keep = emit("JUMP_IF_FALSE", -1);
+      const done = emit("JUMP", -1);
+      code[keep].arg = code.length;
+      saved.forEach(x => { emitLoad(x.copy); emitStore(x.out); });
+      code[done].arg = code.length;
+    }
     emit("RET");
     ctx = null;
+  }
+
+  // True when any identifier in the statements is ENO (read, write, => or
+  // VAR_IN_OUT argument).
+  function mentionsEno(node) {
+    if (Array.isArray(node)) return node.some(mentionsEno);
+    if (node === null || typeof node !== "object") return false;
+    if (node.type === "Identifier" && node.name.toUpperCase() === "ENO") return true;
+    return Object.keys(node).some(key => mentionsEno(node[key]));
   }
 
   // ------------------------------------------------- configuration, tasks
