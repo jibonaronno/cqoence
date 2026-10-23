@@ -1,0 +1,176 @@
+
+I have to change my engine so that it can support IEC 61131-3 style coding. First add support for EN/ENO to my engine.
+
+Your engine now supports EN/ENO as IEC 61131-3 defines it. All tests pass (78 unit tests, the portable bundles and the conformance run). I haven't run the bundles in the real `jerry` binary or on the ESP32 yet. The change is pushed to `claude/fervent-allen-ymr4t3` as commit 414c1ca.
+
+**What you can write now**
+```
+net := WEIGH(EN := scale_ready, weigh_command := cmd,
+             gross_weight := g, tare_weight := t, ENO => weigh_ok);
+
+(* inside WEIGH: pass INT_TO_BCD's ENO through as WEIGH's own ENO *)
+WEIGH := INT_TO_BCD(IN := BCD_TO_INT(gross_weight) - tare_weight, ENO => ENO);
+
+fb(EN := run, x := 5);   ok := fb.ENO;
+```
+
+**How it behaves**
+- **Where EN/ENO exist:** every FUNCTION and FUNCTION_BLOCK gets `EN` and `ENO` automatically. You can also declare them yourself (`VAR_INPUT EN : BOOL`, `VAR_OUTPUT ENO : BOOL`); a wrong type or section is a compile error. Standard functions and standard FBs (TON, CTU, …) accept them too. A PROGRAM has neither, as in IEC.
+- **EN = FALSE:** the call is skipped completely. Arguments aren't evaluated, `=>` outputs aren't written, and `ENO` (and `instance.ENO`) become FALSE. A function then returns the default value of its type, e.g. 0. IEC leaves that result up to the implementation, so I chose this and recorded it in the compliance statement.
+- **EN = TRUE:** `ENO` starts TRUE, and the POU body can set `ENO := FALSE`.
+- **Error trapping:** when `ENO` is connected on a standard function, its runtime errors (negative or invalid BCD, division by zero) set `ENO` to FALSE and return the default result. The PLC keeps running instead of stopping.
+- **Debugger:** the automatic EN/ENO variables are left out of the watch list, so they don't clutter it. You can still read them by path, e.g. `Main.fb.ENO`.
+
+**Limits**
+- A runtime error inside your own FUNCTION or FB body still stops the PLC. To have such a POU report the error through ENO instead, connect the inner standard function's `ENO` to the POU's own `ENO`, as `WEIGH` does above.
+- `EN` and `ENO` are now reserved names inside functions and FBs. An existing program that declares a variable `EN` that isn't a BOOL input (or an `ENO` that isn't a BOOL output) will no longer compile.
+- The ladder editor still has no EN/ENO. Only the ST engine changed.
+
+**Also in the commit:**
+- Regression checks in `test/common-elements.js`, including your WEIGH example. It gives 250 − 20 = `16#0230`; with EN = FALSE or a negative result, `ENO` is FALSE.
+- A conformance feature `ST-ENENO-001` with three cases.
+- Updates to the README and `14.Compliance Statement and Implementation Limits.md`.
+- Regenerated `dist/` and `web-ide/st-runtime.js` bundles.
+
+Before pushing, I rebased onto the newer ladder work that was already on the branch, and reran all the tests on the result.
+
+Are those Limits aligned with IEC 61131-3  ?
+
+Mostly, but not completely. I checked the three limits against your copy of IEC 61131-3 (Ed.2, `pdf_to_markdown_files/07.IEC-61131-3-Edit.md`, clauses 2.5.1.2 and 2.5.2.1a). Two are aligned and one is not. The check also turned up two rules my EN/ENO change breaks.
+
+## The three limits
+
+| Limit | Aligned? | Why |
+|---|---|---|
+| A runtime error inside a user FUNCTION or FB body stops the PLC | **Yes** | The ENO error rule (2.5.1.2 rule 3) covers only errors raised by *standard* functions. For your own POUs, ENO is whatever the body sets. Other runtime errors follow the error handling in Annex E, which your compliance statement already documents as "R". |
+| A standard function stops the PLC on an error when ENO is not connected | **Yes** | Rule 3 says ENO "shall be reset to FALSE, **or the manufacturer shall specify other disposition** of such an error". Stopping the PLC is that other disposition, and it is documented. One related gap: integer overflow wraps silently, so ENO stays TRUE on overflow. That is allowed because it is also documented (disposition "N"). |
+| `EN`/`ENO` are reserved names in functions and FBs | **Yes, but stricter than required** | The standard defines them only as `VAR_INPUT EN : BOOL := 1` and `VAR_OUTPUT ENO : BOOL`. Rejecting a variable named `EN` of another type avoids a clash with the implicit one. The standard doesn't require that, but it doesn't contradict it either. |
+| The ladder editor has no EN/ENO | **No** | The footnote to Table 20 says: *"Features, if chosen by a vendor, shall be in effect for **all languages supported by the vendor** (IL, ST, LD, FBD)."* Because you support both ST and LD, EN/ENO must also work in your ladder. |
+
+## Two rules my change doesn't meet
+
+1. **FB outputs when the body sets ENO := FALSE.** Clause 2.5.2.1a rule 3 says: *"If the ENO output is evaluated to FALSE, the values of the function block outputs (VAR_OUTPUT) keep their states from the previous invocation."*
+   - The engine gets this right when EN = FALSE, because the body doesn't run.
+   - It gets it wrong when EN = TRUE and the body changes an output and then sets `ENO := FALSE`: the new output value is kept. My `Acc` regression test even checks for that wrong behaviour.
+   - **Fix:** save the FB's VAR_OUTPUTs on entry and restore them at return if ENO is FALSE. The compiler can see which bodies assign ENO, so only those FBs pay the cost.
+
+2. **EN/ENO in positional calls.** Table 19a requires the formal form: *"feature #1 [formal] shall be used if EN/ENO is necessary in function invocations."* My change also accepts mixed calls such as `ADD(EN := TRUE, 2, 3)`. That is a non-standard extension, and a compliant system must either reject it or document it as an extension.
+   - **Fix:** reject EN/ENO unless every argument in the call is formal. This also matches your compliance statement, which already says mixing formal and positional arguments isn't supported.
+
+## Already aligned
+
+These rules are left to the implementation, and your choices are documented:
+- **Function outputs and result when ENO = FALSE:** your engine returns the default result and doesn't write outputs (2.5.1.2 rule 4).
+- **FB inputs when EN = FALSE:** the standard says they "may or may not be made"; your engine doesn't assign them (2.5.2.1a rule 1).
+
+One smaller point: when EN = FALSE, the engine also skips the `Q => q` copies, so the caller's variables aren't updated. The instance's outputs keep their old values as required, so this is allowed. Copying them anyway would match how the output wire behaves in FBD and LD.
+
+I haven't changed anything yet. Fixes 1 and 2 are small engine changes that I can make and test now. EN/ENO in the ladder is a larger job: it needs the FORMAT-v1 JSON, the code generator, the validator and the drawing to change. Do you want me to start with the two engine fixes?
+
+yes proceed
+
+I made both engine fixes, and all tests pass. They're pushed to `claude/fervent-allen-ymr4t3` as commit 4fdcb98.
+
+**1. FB outputs when the body sets ENO := FALSE (clause 2.5.2.1a, rule 3)**
+- If a FUNCTION_BLOCK's body ends with `ENO = FALSE`, its outputs (VAR_OUTPUTs) now go back to the values they had after the previous call. Before, they kept whatever the body had just written.
+- This also works when the body leaves early with `RETURN`, and for array outputs.
+- Only FBs whose body mentions `ENO` get the extra save-and-restore code. An FB that never touches ENO still runs exactly 2 extra instructions per call.
+- I corrected the `Acc` regression test, which had been checking the old, wrong behaviour. It now checks that `sum` stays at 6 once a call would take it above 10.
+
+**2. EN/ENO need a formal call (Table 19a)**
+- A call that uses `EN` or `ENO` must now name every argument. For example, `ADD(EN := c, 2, 3)` gives the compile error: `EN / ENO need a formal call to ADD: name every argument (name := value)`.
+- Calls that use neither EN nor ENO are unchanged, so `ADD(2, 3)` still compiles.
+
+**Tests and docs**
+- All suites pass: 78 unit tests, the portable bundles, and 12 conformance cases (2 of them new).
+- The README and the compliance statement now describe both rules and quote the clauses.
+
+The engine now follows every EN/ENO rule in clauses 2.5.1.2 and 2.5.2.1a. Where those rules leave a choice to the implementation, the choice is documented in the compliance statement.
+
+One gap against IEC remains: Table 20 requires EN/ENO in every language you support, and the ladder editor doesn't have it yet. Adding it means changing the ladder JSON format (FORMAT-v1), the code generator, the validator and the rung drawing. I can plan that next if you want.
+
+Okay make a plan and let me know
+
+I've finished surveying the ladder code (catalog, codegen, validator, layout, render, props). Writing the plan now.
+
+Checking the one factual claim in step 2, that the engine bundle already exposes `formalParams`:
+
+It's already exported, so step 2 needs no engine change. I'll tighten that row and commit the plan.
+
+The plan is in `jsengine/st-engine/web-ide/ladder/planC-EN-ENO.md` and pushed to `claude/fervent-allen-ymr4t3`. No code has changed yet.
+
+**What's missing today.** In IEC ladder, rung power goes into a box's `EN` and the rung continues from its `ENO`. Your editor can't do that yet:
+- **Function blocks (`block`):** power can only enter and leave through the block's own BOOL pins, such as TON's `IN` and `Q`. `EN` and `ENO` can't be picked.
+- **Functions (`func`):** a function can only be a right-side output (`IF P THEN out := F(...)`). It has no ENO and can't sit in the middle of a rung, so the WEIGH chain can't be drawn.
+
+**The design**
+1. **EN/ENO as power pins on blocks.** `powerIn: "EN"` and `powerOut: "ENO"` become allowed on every block. The generated ST is `T1(EN := power, IN := …, PT := …);`, and the rung continues with `T1.ENO`. The defaults don't change, so every existing file behaves exactly as before.
+2. **A new `call` node: a function box on the rung.** It works with any standard function or user FUNCTION:
+   ```json
+   { "id": "n4", "call": "SUB", "args": { "IN1": "GrossInt", "IN2": "Tare" }, "out": "NetInt" }
+   ```
+   This generates `NetInt := SUB(EN := power, IN1 := GrossInt, IN2 := Tare, ENO => LD_ENO_3);`, and the rung continues from `LD_ENO_3`. Boxes can therefore be chained like the IEC WEIGH figure: contact → `BCD_TO_INT` → `SUB` → `INT_TO_BCD` → coil. Values pass between boxes through variables, because rungs are trees and have no data wires.
+
+**Phases**
+| Phase | Content | Estimate |
+|---|---|---|
+| **C1** | Format doc, catalog, schema check, validator, ST generator, with Node tests. It works from JSON files after this phase. | 1–1.5 days |
+| **C2** | Drawing EN/ENO on boxes, property panel, palette "Function" item | 1.5–2 days |
+| **C3** | WEIGH example file, remaining tests, docs | ½ day |
+
+It's done when the WEIGH chain draws like the IEC figure, compiles and runs in the simulator with `weigh_ok` going FALSE on a negative result, and every existing ladder test and example still generates the same ST.
+
+**Decisions I need from you**
+1. **File format version:** neither change makes an old file invalid, and your FORMAT-v1 rules allow additions like this. I recommend keeping `version: 1` and adding an "Additions" section. The cost is that an older editor build rejects files that use the new features, with a clear message. The alternative is a `version: 2` bump.
+2. **Order:** I recommend doing C1 before Phase 4 (Save/Load), so the format is settled before the file loader is written.
+3. **Colouring ENO in the live view:** I've left this for Phase 5, alongside the rest of the live colouring.
+
+If those three defaults suit you, I'll start with C1.
+
+1. Bump to V2 . Update all the document mention that we are moving to JSON V2
+2. Do C1 first. I will test with other IEC 61131-3 Examples, Succeed then Freeze V2.
+3. Left it for Phase 5.
+
+Browser check passed cleanly—VERSION 2 loads, the v1 autosave opens, and the EN/ENO power pins render correctly. I noticed the POUs panel help text is now outdated, so I'll update that string.
+
+C1 is finished and the ladder JSON format is now version 2, marked as a draft until your tests pass. All 86 tests pass (8 of them new), and the IDE loads in a headless browser with no errors. It's pushed to `claude/fervent-allen-ymr4t3` as commit 99d1511.
+
+**What version 2 adds**
+- **EN/ENO on blocks:** `"powerIn": "EN"` and `"powerOut": "ENO"` work on every block. A function block with no BOOL inputs or outputs can now sit on a rung, because the power then defaults to EN/ENO.
+- **New `call` box:** puts a function on the rung. The rung power goes into `EN` and the rung continues from `ENO`, so boxes can be chained as in IEC ladder. Your WEIGH example is now `examples/weigh-en-eno.ld.json`, and its generated ST is:
+  ```
+  LD_R_1 := BCD_TO_INT(EN := weigh_command, IN := gross_weight, ENO => LD_ENO_1);
+  IF LD_ENO_1 THEN gross_int := LD_R_1; END_IF;
+  LD_R_2 := SUB(EN := LD_ENO_1, IN1 := gross_int, IN2 := tare_weight, ENO => LD_ENO_2);
+  ...
+  weigh_ok := LD_ENO_3;
+  ```
+  The tests run this program: 250 − 20 gives `16#0230`. A tare of 300 makes `weigh_ok` FALSE while the PLC keeps running.
+
+**Decisions I made that you should check**
+- **A disabled or failing box doesn't change its output variable.** The result is copied to `out` only when ENO is TRUE (via a hidden `LD_R_n`). Without this, a box with its rung off would write 0 into the variable. IEC leaves this choice to the implementation, and it's how ladder users expect a box to behave.
+- **Your own FUNCTIONs may leave inputs out**, which then keep their declared default, as in ST. Standard functions must have every input wired, because the engine needs all of them to pick the right overload.
+
+**Version 1 files**
+- Old files still open. They are upgraded to version 2 when loaded, including the browser's saved work, and the editor always saves version 2.
+- A file marked `version: 1` that uses `call` or EN/ENO power pins is rejected with a message asking for `"version": 2`.
+
+**Documents**
+- **Format spec:** `FORMAT-v2.md` is new. It includes the WEIGH example as a drawing, JSON and ST (§9a) and a list of changes from v1 (§11). `FORMAT-v1.md` is kept as the record of v1 and now points to v2.
+- **Plans, README, compliance statement:** they now say the format is moving to version 2, and `planC-EN-ENO.md` records your three decisions and what C1 changed.
+- **Conversation-record docs** (`01`–`04`): these got a short "moving to v2" note at the top instead of a rewrite.
+- **Not changed:** the exported conversation file `set-reset-coil-support-in-st-implementation.json` has no banner, because that would break its JSON.
+
+**Testing your IEC examples.** Write the file as v2 JSON, then run this from `jsengine/st-engine/`:
+```
+node -e "const c=require('./web-ide/ladder/ld-check');const r=c.checkText(require('fs').readFileSync(process.argv[1],'utf8'));console.log(r.ok?r.compile.generated.st:c.formatErrors(r.errors))" my-example.ld.json
+```
+It prints the generated ST, or every problem with its JSON path. To keep an example as a regression test, add the `.ld.json` and its expected `.st` to `examples/` and add its name to the examples loop in `test/ld-codegen.test.js`.
+
+**Still open (C2)**
+- A block with EN as its power input already draws correctly.
+- A `call` box shows as a placeholder `?` box, and the property panel and palette don't offer EN/ENO yet. So for now, write `call` boxes in JSON.
+
+When your examples pass, tell me and I'll mark v2 as frozen, or send me any example that fails.
+
+
