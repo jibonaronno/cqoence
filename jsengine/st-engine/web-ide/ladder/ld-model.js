@@ -29,6 +29,25 @@
 
   const clone = project => JSON.parse(JSON.stringify(project));
 
+  // ------------------------------------------------------------- scopes
+  //
+  // A scope is the PROGRAM ({ kind: "program" }) or one LD FUNCTION
+  // ({ kind: "function", id }). scopeView() returns an object shaped like a
+  // project whose `variables` and `rungs` are the scope's own arrays, so every
+  // function in this file (and ld-edit, the editor and the panels) works on a
+  // FUNCTION body unchanged. Ids stay unique in the whole file through `$root`.
+  function scopeView(project, scope) {
+    if (!scope || scope.kind !== "function") return project;
+    const index = (project.pous || []).findIndex(p => p.id === scope.id);
+    const pou = project.pous[index];
+    if (!pou || !catalog.isLadderPou(pou)) return project;
+    return {
+      $root: project, $pou: pou, $index: index,
+      format: project.format, version: project.version, program: pou.name,
+      pous: project.pous, variables: pou.variables, rungs: pou.rungs
+    };
+  }
+
   // ------------------------------------------------------------------ ids
 
   function eachNode(node, fn) {
@@ -38,7 +57,8 @@
   }
 
   // Ids are unique in the whole file: the program and every LD FUNCTION body.
-  function allIds(project) {
+  function allIds(view) {
+    const project = view.$root || view;
     const ids = new Set();
     const rungsOf = [project.rungs];
     for (const pou of project.pous || []) {
@@ -56,7 +76,8 @@
   }
 
   // Next free id with this prefix: "r" rungs, "n" logic nodes, "o" outputs, "p" POUs.
-  function newId(project, prefix) {
+  function newId(view, prefix) {
+    const project = view.$root || view;
     if (!reserved.has(project)) reserved.set(project, new Set());
     const taken = reserved.get(project);
     const used = allIds(project);
@@ -141,17 +162,23 @@
     if (findVariable(project, newName) && upper(newName) !== upper(oldName)) {
       throw new Error(`Variable "${newName}" already exists`);
     }
+    v.name = newName;
+    return renameRefs(project, oldName, newName);
+  }
+
+  // Points every operand and target in a scope's rungs that names oldName at
+  // newName. Returns the ids of expr / execute boxes whose text still uses it.
+  function renameRefs(project, oldName, newName) {
     const same = s => typeof s === "string" && upper(s.trim()) === upper(oldName);
     const fix = (obj, key) => { if (same(obj[key])) obj[key] = newName; };
     const fixMap = map => { if (map) for (const k of Object.keys(map)) fix(map, k); };
     const word = new RegExp(`(^|[^A-Za-z0-9_])${oldName}(?![A-Za-z0-9_])`, "i");
     const mentions = [];
-
-    v.name = newName;
     for (const rung of project.rungs) {
       eachNode(rung.logic, n => {
-        for (const key of ["var", "left", "right", "instance"]) fix(n, key);
+        for (const key of ["var", "left", "right", "instance", "out"]) fix(n, key);
         fixMap(n.pins);
+        fixMap(n.args);
         fixMap(n.outs);
         if (has(n, "expr") && word.test(n.expr)) mentions.push(n.id);
       });
@@ -354,6 +381,86 @@
     return project.pous.splice(i, 1)[0];
   }
 
+  const FUNCTION_TEMPLATE = name => `FUNCTION ${name} : INT\nVAR_INPUT\n  X : INT;\nEND_VAR\n${name} := X;\nEND_FUNCTION`;
+
+  // A new FUNCTION at the end of `pous`: drawn in ladder ("LD", one INT input
+  // and no rungs yet) or written in ST (a small template).
+  function addFunction(project, name, language) {
+    const pou = language === "LD"
+      ? { id: newId(project, "f"), name, kind: "FUNCTION", language: "LD", returnType: "INT",
+        variables: [{ name: "X", type: "INT", section: "VAR_INPUT" }], rungs: [] }
+      : { id: newId(project, "p"), name, kind: "FUNCTION", source: FUNCTION_TEMPLATE(name) };
+    project.pous = project.pous || [];
+    project.pous.push(pou);
+    return pou;
+  }
+
+  // The program and the LD FUNCTION bodies, each as { variables, rungs }.
+  const ladderScopes = project => [project].concat((project.pous || []).filter(catalog.isLadderPou));
+
+  // Renames a POU and everything that refers to it: the header of its ST
+  // source, variables of that type, blocks, function boxes and func outputs in
+  // the program and in every LD body. ST text that calls it is not changed;
+  // the ids of those POUs are returned so the caller can say so.
+  function renamePou(project, id, name) {
+    const target = (project.pous || []).find(p => p.id === id);
+    if (!target) throw new Error(`No POU "${id}"`);
+    const old = target.name;
+    target.name = name;
+    if (typeof target.source === "string") {
+      target.source = target.source.replace(new RegExp(`^(\\s*(?:FUNCTION_BLOCK|FUNCTION)\\s+)${old}\\b`, "i"), `$1${name}`);
+    }
+    const same = s => typeof s === "string" && upper(s) === upper(old);
+    for (const scope of ladderScopes(project)) {
+      for (const v of scope.variables) if (same(v.type)) v.type = name;
+      for (const rung of scope.rungs) {
+        eachNode(rung.logic, node => {
+          if (same(node.block)) node.block = name;
+          if (same(node.call)) node.call = name;
+        });
+        for (const out of rung.outputs) if (same(out.func)) out.func = name;
+      }
+    }
+    // Inside its own ladder body the name is the result variable.
+    if (catalog.isLadderPou(target)) renameRefs(target, old, name);
+    const word = new RegExp(`(^|[^A-Za-z0-9_])${old}(?![A-Za-z0-9_])`, "i");
+    return (project.pous || []).filter(p => p !== target && typeof p.source === "string" && word.test(p.source)).map(p => p.id);
+  }
+
+  // Where a POU is used: "program", or the names of the POUs that use it.
+  function pouUsers(project, id) {
+    const target = (project.pous || []).find(p => p.id === id);
+    if (!target) return [];
+    const same = s => typeof s === "string" && upper(s) === upper(target.name);
+    const word = new RegExp(`(^|[^A-Za-z0-9_])${target.name}(?![A-Za-z0-9_])`, "i");
+    const users = [];
+    for (const scope of ladderScopes(project)) {
+      if (scope === target) continue;
+      let used = scope.variables.some(v => same(v.type));
+      for (const rung of scope.rungs) {
+        eachNode(rung.logic, node => { if (same(node.block) || same(node.call)) used = true; });
+        for (const out of rung.outputs) if (same(out.func)) used = true;
+        if (rung.logic) eachNode(rung.logic, node => { if (typeof node.expr === "string" && word.test(node.expr)) used = true; });
+        for (const out of rung.outputs) if (typeof out.execute === "string" && word.test(out.execute)) used = true;
+      }
+      if (used) users.push(scope === project ? "program" : scope.name);
+    }
+    for (const p of project.pous || []) {
+      if (p !== target && typeof p.source === "string" && word.test(p.source.replace(/^\s*\w+\s+\w+/, ""))) users.push(p.name);
+    }
+    return users;
+  }
+
+  // Moves a POU one place up (-1) or down (+1); order matters (§2).
+  function movePou(project, id, step) {
+    const i = (project.pous || []).findIndex(p => p.id === id);
+    const j = i + step;
+    if (i === -1 || j < 0 || j >= project.pous.length) return false;
+    const [pou] = project.pous.splice(i, 1);
+    project.pous.splice(j, 0, pou);
+    return true;
+  }
+
   // ------------------------------------------------------------ save text
 
   // The file text: fixed key order, 2-space indent, empty `pous` left out.
@@ -375,6 +482,7 @@
     findVariable, addVariable, updateVariable, removeVariable, renameVariable,
     findRung, addRung, removeRung, moveRung,
     findNode, normalize, insertSeries, insertParallel, appendLogic, addOutput, removeNode, updateNode,
-    locatePath, addPou, removePou, toJSON
+    locatePath, addPou, removePou, toJSON,
+    scopeView, addFunction, renamePou, pouUsers, movePou
   };
 });

@@ -56,6 +56,27 @@
 
 .ld-center { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .ld-canvas { flex: 1; min-height: 200px; display: flex; flex-direction: column; overflow: hidden; }
+.ld-canvas[hidden], .ld-props[hidden] { display: none; }
+
+/* PROGRAM / FUNCTIONS sub-tabs and the function list (ld-functions.js) */
+.ld-scopebar { background: var(--panel); border-bottom: 1px solid var(--border); }
+.ld-scopetabs { display: flex; }
+.ld-scopetabs button {
+  background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted);
+  padding: 5px 14px; font: 12px ui-monospace, Consolas, monospace;
+}
+.ld-scopetabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.ld-scopetabs button.bad { color: var(--ld-bad); }
+.ld-fnlist { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 8px; border-top: 1px solid var(--border); }
+.ld-fnlist .sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+.ld-fnchip { display: inline-flex; gap: 6px; align-items: baseline; padding: 2px 8px; font: 12px ui-monospace, Consolas, monospace; }
+.ld-fnchip small { font-size: 9px; color: #4ec9b0; }
+.ld-fnchip[aria-selected="true"] { border-color: var(--accent); background: #3fa7ff22; }
+.ld-fnchip.bad { border-color: var(--ld-bad); }
+.ld-stsource { flex: 1; min-height: 200px; display: flex; flex-direction: column; gap: 6px; padding: 0 0 8px; overflow: auto; }
+.ld-stsource textarea { flex: 1; min-height: 240px; margin: 0 8px; font: 13px ui-monospace, Consolas, monospace; resize: vertical; }
+.ld-stsource > .ld-help, .ld-stsource > .ld-propproblems { margin: 8px; }
+.ld-fnheader select { margin-left: 4px; }
 .ld-bottom { height: 200px; flex: none; display: flex; border-top: 1px solid var(--border); }
 .ld-bottom > .ld-slot { flex: 3; display: flex; min-width: 0; border-right: 1px solid var(--border); }
 .ld-bottom > .problems { flex: 2; min-width: 0; }

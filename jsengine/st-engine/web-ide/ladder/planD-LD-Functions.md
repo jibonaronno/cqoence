@@ -1,6 +1,6 @@
 # Plan D: FUNCTION bodies drawn in ladder (PROGRAM / FUNCTIONS tabs)
 
-Status: **D1 and D2 done** (2026-10-23); D3–D4 open. Builds on plan C (EN/ENO, format v2 draft).
+Status: **D1, D2 and D3 done** (D3: 2026-10-26); D4 open. Builds on plan C (EN/ENO, format v2 draft).
 Plan C phase C2 (drawing `call` boxes) is folded into this plan as D2.
 
 ## Decisions (2026-10-23)
@@ -51,6 +51,34 @@ Plan C phase C2 (drawing `call` boxes) is folded into this plan as D2.
 - **Checked:** layout tests (rules 10/11, straight and bent wires, unresolved wire text, palette factory,
   ids); all 100 tests pass. In Chromium: the WEIGH body draws like the IEC figure, and a box built from
   the palette (ADD → MUL, `@n2` wire, third input, result) generates ST that compiles, with no console errors.
+
+## D3 result
+
+- **Sub-tabs** (`ld-functions.js`, `index.html`, `ladder.css`): a strip above the diagram with
+  **PROGRAM \<name\>** and **FUNCTIONS (n)**; a tab turns red when its scope has problems.
+- **FUNCTIONS tab:** one chip per FUNCTION in file order with its language (LD / ST); **+ LD function**
+  (`FN_Ladder1 : INT` with input `X`, no rungs yet), **+ ST function** (a small template); ↑ / ↓ swap
+  with the neighbouring function; ✕ deletes, refused with a console message while the program or another
+  POU still uses it. *Changed from the sketch:* the list is a row of chips above the canvas rather
+  than a column beside it, so the canvas keeps its width.
+- **LD function:** the normal canvas, property panel and palette edit its body. The canvas header shows
+  `FUNCTION <name> : <result type>`; renaming updates every call and the result inside the body. The
+  palette has no blocks and no P/N contacts. The Variables panel shows the function's INPUT / OUTPUT / VAR
+  table (no addresses, elementary types) and a note about the result and `ENO`.
+- **ST function:** a source pane replaces the canvas (name, interface summary, source; Ctrl+Enter applies).
+- **Scopes** (`ld-model.js` `scopeView`, `ld-tab.js`): the editor, property panel, Variables panel and
+  palette work on the current scope through a project-shaped view whose `variables` / `rungs` are the
+  function's arrays; ids stay unique in the whole file. Problems keep whole-file paths; the Problems list
+  shows all of them (`WEIGH › pous[0]…`) and clicking one switches to its scope and selects the element.
+- **Model helpers:** `addFunction`, `renamePou` (calls, func outputs, block types, the result inside its
+  own body, ST headers; reports ST text that still uses the old name), `pouUsers`, `movePou`;
+  `renameVariable` now also renames function-box inputs and `out`.
+- **POUs side panel:** FUNCTION_BLOCKs only (written in ST); FUNCTION_BLOCK bodies in ladder come later
+  as a third sub-tab.
+- **Checked:** 2 new Node tests (102 pass). In Chromium, from `examples/weigh-ld-body`: open WEIGH's ladder
+  body, insert a contact (file-unique id), jump from a problem into the function, rename WEIGH (program call
+  and result follow), delete refused, add ST and LD functions, back to PROGRAM; the file still validates and
+  compiles, and there are no console errors.
 
 ---
 

@@ -28,8 +28,8 @@
   }
 
   class LadderEditor {
-    // ctx: { project, problems, selection, select(sel), change(label, fn), undo(), redo(),
-    //        history, focusProps(), log(text, level) }
+    // ctx: { project (the scope: program or LD FUNCTION body), problems, selection, select(sel),
+    //        change(label, fn), undo(), redo(), history, focusProps(), header(bar)?, log(text, level) }
     constructor(container, ctx) {
       this.container = container;
       this.ctx = ctx;
@@ -89,13 +89,16 @@
         return b;
       };
 
-      const program = el("label", { className: "ld-progname" }, ["PROGRAM"]);
-      const input = el("input", { value: ctx.project.program, spellcheck: "false", "aria-label": "Program name" });
-      const bad = ctx.problems.find(p => p.path === "program");
-      if (bad) { input.classList.add("bad"); input.title = bad.message; }
-      input.addEventListener("change", () => ctx.change("rename program", p => { p.program = input.value.trim(); }));
-      program.append(input);
-      bar.append(program, el("span", { className: "sep" }));
+      // An LD FUNCTION draws its own header (name, result type); see ld-tab.js.
+      if (!(ctx.header && ctx.header(bar))) {
+        const program = el("label", { className: "ld-progname" }, ["PROGRAM"]);
+        const input = el("input", { value: ctx.project.program, spellcheck: "false", "aria-label": "Program name" });
+        const bad = ctx.problems.find(p => p.path === "program");
+        if (bad) { input.classList.add("bad"); input.title = bad.message; }
+        input.addEventListener("change", () => ctx.change("rename program", p => { p.program = input.value.trim(); }));
+        program.append(input);
+        bar.append(program, el("span", { className: "sep" }));
+      }
 
       button("+ Rung", "Add a rung after the selected one (Insert)", () => this.addRung());
       button("Delete", "Delete the selection (Delete)", () => this.remove(), !ctx.selection);
@@ -200,7 +203,7 @@
     // spec from the palette, see ld-edit.create().
     insert(spec) {
       let next = null;
-      this.ctx.change(`insert ${spec.block || spec.mode || spec.kind}`, project => {
+      this.ctx.change(`insert ${spec.block || spec.call || spec.mode || spec.kind}`, project => {
         const made = edit.create(project, spec);
         next = edit.insert(project, this.ctx.selection, made.node, made.side, this.mode);
       }, () => next);

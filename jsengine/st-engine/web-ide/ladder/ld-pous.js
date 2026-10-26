@@ -56,17 +56,15 @@
       const pous = project.pous || [];
       this.container.textContent = "";
 
-      const add = kind => {
-        const b = el("button", { type: "button", className: "small", text: kind === "FUNCTION" ? "+ Function" : "+ Function block" });
-        b.addEventListener("click", () => this.add(kind));
-        return b;
-      };
-      this.container.append(el("div", { className: "ld-poubar" }, [add("FUNCTION_BLOCK"), add("FUNCTION")]),
+      const add = el("button", { type: "button", className: "small", text: "+ Function block" });
+      add.addEventListener("click", () => this.add("FUNCTION_BLOCK"));
+      this.container.append(el("div", { className: "ld-poubar" }, [add]),
         el("p", { className: "ld-help", text:
-          "Function blocks and functions of this file, written in ST. Every function block appears in the palette (it takes rung power on its first BOOL input, or else on EN); a function can be used in Function boxes. A POU may use the ones listed above it." }));
-      if (pous.length === 0) this.container.append(el("p", { className: "ld-help", text: "No POUs yet." }));
+          "Function blocks of this file, written in ST. Every function block appears in the palette (it takes rung power on its first BOOL input, or else on EN). Functions (ST or ladder) are in the FUNCTIONS tab above the diagram. A POU may use the ones listed above it in the file." }));
+      const blocks = pous.map((pou, i) => ({ pou, i })).filter(x => x.pou.kind === "FUNCTION_BLOCK");
+      if (blocks.length === 0) this.container.append(el("p", { className: "ld-help", text: "No function blocks yet." }));
 
-      pous.forEach((pou, i) => this.container.append(this.card(pou, i, pous.length)));
+      blocks.forEach(x => this.container.append(this.card(x.pou, x.i, pous.length)));
 
       if (keep) {
         const again = this.container.querySelector(`[data-key="${keep}"]`);
@@ -96,7 +94,7 @@
         el("span", { className: "ld-poukind", text: pou.kind === "FUNCTION" ? "FUNCTION" : "FB" }), name,
         button("↑", "Move up (a POU may only use POUs above it)", () => this.move(i, -1), i === 0),
         button("↓", "Move down", () => this.move(i, 1), i === count - 1),
-        button("✕", `Delete ${pou.name}`, () => this.ctx.change(`delete ${pou.name}`, p => { p.pous.splice(i, 1); }))
+        button("✕", `Delete ${pou.name}`, () => this.remove(pou))
       ]);
       const card = el("section", { className: "ld-pou", "data-index": String(i) }, [head,
         el("div", { className: "ld-help", text: pins }), source]);
@@ -139,27 +137,23 @@
       this.ctx.change(`add ${name}`, (p, m) => m.addPou(p, { name, kind, source: TEMPLATES[kind](name) }));
     }
 
-    // Renames the entry and the name inside its source header.
+    // Renames the entry, its source header and every use (ld-model.renamePou).
     rename(pou, name) {
       if (!name || name === pou.name) return;
-      const old = pou.name;
-      this.ctx.change(`rename ${old}`, p => {
-        const target = p.pous.find(x => x.id === pou.id);
-        target.name = name;
-        if (typeof target.source === "string") target.source = target.source.replace(new RegExp(`^(\\s*(?:FUNCTION_BLOCK|FUNCTION)\\s+)${old}\\b`, "i"), `$1${name}`);
-        // Variables of that type, blocks placed from it and calls of it follow the
-        // new name, in the program and in every LD function body.
-        for (const scope of [p].concat((p.pous || []).filter(catalog.isLadderPou))) {
-          for (const v of scope.variables) if (catalog.upper(v.type) === catalog.upper(old)) v.type = name;
-          for (const rung of scope.rungs) {
-            LD.model.eachNode(rung.logic, node => {
-              if (catalog.upper(node.block || "") === catalog.upper(old)) node.block = name;
-              if (catalog.upper(node.call || "") === catalog.upper(old)) node.call = name;
-            });
-            for (const out of rung.outputs) if (catalog.upper(out.func || "") === catalog.upper(old)) out.func = name;
-          }
-        }
+      this.ctx.change(`rename ${pou.name}`, (p, m) => {
+        const textUsers = m.renamePou(p, pou.id, name);
+        if (textUsers.length) this.ctx.log(`Renamed ${pou.name} to ${name}. ST text in ${textUsers.join(", ")} still uses the old name.`, "warn");
       });
+    }
+
+    // Refused while the program or another POU still uses it.
+    remove(pou) {
+      const users = LD.model.pouUsers(this.ctx.project, pou.id);
+      if (users.length) {
+        this.ctx.log(`${pou.name} is still used by ${users.join(", ")}; remove those uses first.`, "warn");
+        return;
+      }
+      this.ctx.change(`delete ${pou.name}`, (p, m) => m.removePou(p, pou.id));
     }
 
     move(i, step) {
