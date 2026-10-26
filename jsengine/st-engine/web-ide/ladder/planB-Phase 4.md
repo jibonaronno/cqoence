@@ -51,8 +51,8 @@ A group on the right of the PROGRAM / FUNCTIONS strip:
   last opened or saved). A new project is `Untitled.ld.json` until saved.
 - **New**: an empty project (`PROGRAM Main`).
 - **Open…**: file picker (`.ld.json`, `.json`). Dropping a file on the Ladder tab does the same.
-- **Save**: writes the file (see question 1). **Save as…** always asks for a name.
-- **Examples ▾**: opens one of `examples/*.ld.json` (see question 2).
+- **Save**: writes the file (decision 1). **Save as…** always asks for a name.
+- **Examples ▾**: opens one of `examples/*.ld.json` (decision 2).
 - Keys while the Ladder tab is shown: **Ctrl+O** open, **Ctrl+S** save, **Ctrl+Shift+S** save as
   (the browser's own save-page / open-file is suppressed there).
 
@@ -84,7 +84,7 @@ A group on the right of the PROGRAM / FUNCTIONS strip:
 - Text = `LD.model.toJSON(project)`, so a saved file opens to the same diagram and saves to the same
   bytes again (round trip).
 - Saving a project with problems is allowed (work in progress), with a console warning that the file
-  will not open until they are fixed. (Alternative: refuse; see question 3.)
+  will not open until they are fixed. (decision 3)
 - After saving: name set, not dirty, autosaved.
 
 ### Autosave
@@ -176,7 +176,7 @@ not a new mechanism.
 | `ld-io.js` (new, no DOM, Node-testable) | `openText(text, name)` → `{ ok, project, stage, title, errors, notes, compileErrors }`; `saveText(project)`; `fileName(project, current)`; `isDirty(project, savedText)`; autosave read/write with a storage adapter |
 | `ld-files.js` (new, DOM) | file bar, `<dialog>` error box, `ComputerStore` (real save / download) and `PlcStore` (protocol), a PLC file dialog (list, open, delete, free space), drag and drop, keys, Examples menu |
 | `ld-tab.js` | uses `ld-io` for autosave and project replacement (`replaceProject(project, name)`: history clear, selection, view) |
-| `examples/index.js` (generated, question 2) | the example files as a JS list, so they load from `file://` and from the device |
+| `examples/index.js` (generated, decision 2) | the example files as a JS list, so they load from `file://` and from the device |
 | `index.html`, `ladder.css` | script tags, file bar and dialog styles |
 | tests | `test/storage.test.js`: the fs commands against the memory adapter (names, chunks, atomic save, ENOSPC, ENOENT), also in the portable bundle for JerryScript. `test/ld-io.test.js`: every example opens and saves to identical text; each rejection stage gives its title and paths; v1 opens upgraded and dirty; stage 5 opens with compile errors; size limit; dirty tracking. Browser run (Playwright): open via the file input, error box, New with unsaved changes, Save as download, drag and drop |
 | docs | `planB.md` items 19–20 marked done, this file's result section, README ladder section |
