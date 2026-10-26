@@ -207,3 +207,43 @@ test("version 1 files cannot use LD functions or @box wires", () => {
   doc.version = 1;
   assert.equal(rejected(doc), 'rungs[0].outputs[0]: "@" box wires need "version": 2\npous[0].language: "language" needs "version": 2');
 });
+
+// ------------------------------------------------- scopes (plan D, D3)
+
+test("model.scopeView edits an LD FUNCTION body with the program's helpers; ids stay file-unique", () => {
+  const model = require("../web-ide/ladder/ld-model");
+  const edit = require("../web-ide/ladder/ld-edit");
+  const p = JSON.parse(read("examples/weigh-ld-body.ld.json"));
+  const view = model.scopeView(p, { kind: "function", id: "f1" });
+  assert.equal(view.rungs, p.pous[0].rungs);
+  assert.equal(view.variables, p.pous[0].variables);
+  assert.equal(model.scopeView(p, { kind: "program" }), p);
+  const made = edit.create(view, { kind: "contact", mode: "NC" });
+  edit.insert(view, { id: "f1n2" }, made.node, made.side, "after");
+  assert.equal(p.pous[0].rungs[0].logic.series[1], made.node, "inserted into WEIGH's body");
+  assert.equal(model.allIds(p).size, model.allIds(view).size, "one id space for the whole file");
+  model.addVariable(view, { name: "limit", type: "INT", section: "VAR" });
+  assert.equal(p.pous[0].variables[3].name, "limit");
+  assert.equal(p.variables.length, 7, "program variables untouched");
+});
+
+test("model: add, rename, find users of and move FUNCTIONs", () => {
+  const model = require("../web-ide/ladder/ld-model");
+  const p = JSON.parse(read("examples/weigh-ld-body.ld.json"));
+  const st = model.addFunction(p, "Clamp", "ST");
+  const ld = model.addFunction(p, "Scale", "LD");
+  assert.equal(st.source.split("\n")[0], "FUNCTION Clamp : INT");
+  assert.deepEqual([ld.language, ld.returnType, ld.variables.length, ld.rungs.length], ["LD", "INT", 1, 0]);
+  assert.deepEqual(model.pouUsers(p, "f1"), ["program"]);
+  assert.deepEqual(model.pouUsers(p, st.id), []);
+  model.renamePou(p, "f1", "WEIGH2");
+  assert.equal(p.rungs[0].logic.series[1].call, "WEIGH2", "the program's call follows");
+  assert.equal(p.pous[0].rungs[0].logic.series[3].out, "WEIGH2", "the result inside its own body follows");
+  assert.equal(model.movePou(p, ld.id, -1), true);
+  assert.deepEqual(p.pous.map(x => x.name), ["WEIGH2", "Scale", "Clamp"]);
+  assert.equal(model.movePou(p, "f1", -1), false);
+  model.renameVariable(p, "tare", "tare_w");
+  assert.equal(p.rungs[0].logic.series[1].args.tare_weight, "tare_w", "function box inputs follow a variable rename");
+  const r = check.checkObject(p);
+  assert.equal(r.ok, true, check.formatErrors(r.errors));
+});

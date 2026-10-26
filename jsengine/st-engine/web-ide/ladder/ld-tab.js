@@ -5,7 +5,13 @@
 //
 // The toolbar still runs the ST Editor program; Run with the generated ST comes
 // in Phase 5, files in Phase 4. Rung editing (Phase 3) is ld-editor.js, the
-// property panel ld-props.js, POU sources ld-pous.js, undo ld-history.js.
+// property panel ld-props.js, FUNCTION_BLOCK sources ld-pous.js, the PROGRAM /
+// FUNCTIONS sub-tabs ld-functions.js, undo ld-history.js.
+//
+// Scope (plan D, D3): the canvas, property panel, Variables panel and palette
+// edit one scope at a time, the PROGRAM or one LD FUNCTION body, through
+// model.scopeView(). Problems keep their whole-file paths; scopedProblems()
+// gives the current scope's with its "pous[i]." prefix removed.
 "use strict";
 
 (function (root) {
@@ -15,6 +21,8 @@
   const PROJECT_KEY = "st-ide.ladder.project";     // until ld-io.js (Phase 4)
   const PROFILE_KEY = "st-ide.ladder.profile";
   const PANE_KEY = "st-ide.ladder.pane";
+  const VIEW_KEY = "st-ide.ladder.view";            // "program" | "functions"
+  const FUNCTION_KEY = "st-ide.ladder.function";    // id of the FUNCTION shown in FUNCTIONS
   const POLL_MS = 250;
 
   const $ = id => document.getElementById(id);
@@ -45,12 +53,15 @@
       this.selection = null;           // { id } of a rung, logic node or output
       this.history = new LD.History(100);
       this.problemsById = new Map();
+      this.view = storage(VIEW_KEY) === "functions" ? "functions" : "program";
+      this.fnId = storage(FUNCTION_KEY) || null;
 
       this.vars = new LD.VariablesPanel($("ldVars"), this.panelContext());
+      this.functions = new LD.FunctionsView($("ldScopeBar"), $("ldStSource"), this.functionsContext());
       this.io = new LD.IOView($("ldIO"), this.ioContext());
       this.editor = new LD.LadderEditor($("ldCanvas"), this.editorContext());
       this.props = new LD.PropertyPanel($("ldProps"), this.editorContext());
-      this.pous = new LD.PouPanel($("ldPous"), this.panelContext());
+      this.pous = new LD.PouPanel($("ldPous"), this.fileContext());
 
       this.setupPanes();
       this.revalidate();
@@ -98,10 +109,12 @@
 
     // Runs fn(project, model) as one undoable step, then saves, re-validates and
     // redraws. after() may return the new selection. A failing fn is rolled back.
-    change(label, fn, after) {
+    // fn gets the current scope (model.scopeView), or the whole file when
+    // `whole` is set (POUs, functions list).
+    change(label, fn, after, whole) {
       const before = model.toJSON(this.project);
       try {
-        fn(this.project, model);
+        fn(whole ? this.project : this.scopeProject(), model);
       } catch (error) {
         this.app.console.log(`Ladder: cannot ${label}: ${error.message}`, "error");
         this.project = JSON.parse(before);
@@ -114,7 +127,7 @@
 
     // After any change of this.project: keep the selection valid, save, check, redraw.
     settle(text) {
-      if (this.selection && !LD.edit.where(this.project, this.selection.id)) this.selection = null;
+      if (this.selection && !LD.edit.where(this.scopeProject(), this.selection.id)) this.selection = null;
       storage(PROJECT_KEY, text || model.toJSON(this.project));
       this.revalidate();
       // Redraw after the browser has moved focus (Tab from a cell fires "change"
@@ -138,10 +151,15 @@
       } else {
         this.problems = [];
       }
-      // Messages per rung / element id, for the red outlines in the diagram.
+      this.indexProblems();
+    }
+
+    // Messages per rung / element id of the current scope, for the red outlines.
+    indexProblems() {
+      const view = this.scopeProject();
       this.problemsById = new Map();
-      for (const p of this.problems) {
-        const at = model.locatePath(this.project, p.path);
+      for (const p of this.scopedProblems()) {
+        const at = model.locatePath(view, p.path);
         if (!at) continue;
         const rest = p.path.slice(at.path.length).replace(/^\./, "");
         if (!this.problemsById.has(at.id)) this.problemsById.set(at.id, []);
@@ -149,7 +167,103 @@
       }
     }
 
+    // ------------------------------------------------------------- scopes
+
+    // The FUNCTION shown in the FUNCTIONS tab: the selected one, else the first.
+    currentFunction() {
+      const fns = (this.project.pous || []).filter(p => p.kind === "FUNCTION");
+      return fns.find(p => p.id === this.fnId) || fns[0] || null;
+    }
+
+    scope() {
+      const fn = this.view === "functions" ? this.currentFunction() : null;
+      return fn && catalog.isLadderPou(fn) ? { kind: "function", id: fn.id } : { kind: "program" };
+    }
+
+    scopeProject() {
+      return model.scopeView(this.project, this.scope());
+    }
+
+    // The canvas edits the program or an LD FUNCTION; an ST FUNCTION has its own pane.
+    canvasActive() {
+      return this.view === "program" || this.scope().kind === "function";
+    }
+
+    scopedProblems() {
+      const view = this.scopeProject();
+      if (!view.$root) return this.problems.filter(p => !/^pous\[/.test(p.path || ""));
+      const prefix = `pous[${view.$index}]`;
+      const out = [];
+      for (const p of this.problems) {
+        if (p.path === prefix) out.push(Object.assign({}, p, { path: "" }));
+        else if ((p.path || "").startsWith(`${prefix}.`)) out.push(Object.assign({}, p, { path: p.path.slice(prefix.length + 1) }));
+      }
+      return out;
+    }
+
+    setView(view) {
+      this.view = view;
+      storage(VIEW_KEY, view);
+      this.selection = null;
+      this.indexProblems();
+      this.renderAll();
+    }
+
+    selectFunction(id) {
+      this.fnId = id;
+      storage(FUNCTION_KEY, id || "");
+      this.view = "functions";
+      storage(VIEW_KEY, "functions");
+      this.selection = null;
+      this.indexProblems();
+      this.renderAll();
+    }
+
+    // The canvas toolbar header of an LD FUNCTION: name and result type.
+    // Returns false for the program (the editor draws its own header).
+    functionHeader(bar) {
+      const view = this.scopeProject();
+      if (!view.$root) return false;
+      const pou = view.$pou;
+      const index = view.$index;
+      const problems = this.scopedProblems();
+      const el = (tag, attrs) => Object.assign(document.createElement(tag), attrs || {});
+      const label = el("label", { className: "ld-progname ld-fnheader" });
+      label.append("FUNCTION");
+      const name = el("input", { value: pou.name, spellcheck: false });
+      name.setAttribute("aria-label", "Function name");
+      const badName = problems.find(p => p.path === "name");
+      if (badName) { name.classList.add("bad"); name.title = badName.message; }
+      name.addEventListener("change", () => {
+        const value = name.value.trim();
+        if (!value || value === pou.name) return;
+        this.change(`rename ${pou.name}`, (p, m) => {
+          const textUsers = m.renamePou(p, pou.id, value);
+          if (textUsers.length) this.app.console.log(`ST text in ${textUsers.map(id => p.pous.find(x => x.id === id).name).join(", ")} still uses ${pou.name}.`, "warn");
+        }, null, true);
+      });
+      const type = el("select");
+      type.setAttribute("aria-label", "Result type");
+      type.append(el("option", { value: "", textContent: "(no result)" }));
+      for (const t of catalog.elementaryTypes()) type.append(el("option", { value: t, textContent: t, selected: catalog.upper(pou.returnType || "") === t }));
+      const badType = problems.find(p => p.path === "returnType");
+      if (badType) { type.classList.add("bad"); type.title = badType.message; }
+      type.addEventListener("change", () => this.change(`result type of ${pou.name}`, p => {
+        if (type.value) p.pous[index].returnType = type.value;
+        else delete p.pous[index].returnType;
+      }, null, true));
+      label.append(name, " : ", type);
+      bar.append(label);
+      const sep = el("span", { className: "sep" });
+      bar.append(sep);
+      return true;
+    }
+
     renderAll() {
+      const active = this.canvasActive();
+      $("ldCanvas").hidden = !active;
+      $("ldProps").hidden = !active;
+      this.functions.render();
       this.vars.render();
       this.io.render();
       this.pous.render();
@@ -161,7 +275,7 @@
     }
 
     select(selection) {
-      this.selection = selection && LD.edit.where(this.project, selection.id) ? { id: selection.id } : null;
+      this.selection = selection && LD.edit.where(this.scopeProject(), selection.id) ? { id: selection.id } : null;
       this.editor.render();
       this.props.render();
       this.editor.reveal();
@@ -181,13 +295,45 @@
 
     // ---------------------------------------------------------- contexts
 
+    // Variables panel: the current scope.
     panelContext() {
       const tab = this;
       return {
-        get project() { return tab.project; },
+        get project() { return tab.scopeProject(); },
         get profile() { return tab.profile; },
-        get problems() { return tab.problems; },
+        get problems() { return tab.scopedProblems(); },
+        get scope() {
+          const view = tab.scopeProject();
+          if (view.$root) return { kind: "function", name: view.$pou.name, returnType: view.$pou.returnType || null };
+          const fn = tab.view === "functions" ? tab.currentFunction() : null;
+          return fn ? { kind: "st-function", name: fn.name } : { kind: "program" };
+        },
         change: (label, fn, after) => tab.change(label, fn, after),
+        log: (text, level) => tab.app.console.log(text, level)
+      };
+    }
+
+    // POUs panel: the whole file.
+    fileContext() {
+      const tab = this;
+      return {
+        get project() { return tab.project; },
+        get problems() { return tab.problems; },
+        change: (label, fn, after) => tab.change(label, fn, after, true),
+        log: (text, level) => tab.app.console.log(text, level)
+      };
+    }
+
+    functionsContext() {
+      const tab = this;
+      return {
+        get project() { return tab.project; },
+        get problems() { return tab.problems; },
+        get view() { return tab.view; },
+        get current() { return tab.currentFunction(); },
+        change: (label, fn, after) => tab.change(label, fn, after, true),
+        setView: view => tab.setView(view),
+        selectFunction: id => tab.selectFunction(id),
         log: (text, level) => tab.app.console.log(text, level)
       };
     }
@@ -195,9 +341,10 @@
     editorContext() {
       const tab = this;
       return {
-        get project() { return tab.project; },
-        get problems() { return tab.problems; },
+        get project() { return tab.scopeProject(); },
+        get problems() { return tab.scopedProblems(); },
         get problemsById() { return tab.problemsById; },
+        header: bar => tab.functionHeader(bar),
         get selection() { return tab.selection; },
         get history() { return tab.history; },
         select: sel => tab.select(sel),
@@ -368,7 +515,16 @@
     renderPalette() {
       const box = $("ldPalette");
       box.textContent = "";
-      const groups = [
+      if (!this.canvasActive()) {
+        const p = document.createElement("p");
+        p.className = "ld-help";
+        p.textContent = "Select an LD function, or the PROGRAM tab, to draw rungs.";
+        box.append(p);
+        return;
+      }
+      // A FUNCTION has no memory: no edge contacts and no function blocks (FORMAT-v2 §2.1).
+      const inFunction = this.scope().kind === "function";
+      let groups = [
         ["Contacts", [
           [{ kind: "contact", mode: "NO" }, "┤ ├", "Normally open"], [{ kind: "contact", mode: "NC" }, "┤/├", "Normally closed"],
           [{ kind: "contact", mode: "P" }, "┤P├", "Rising edge"], [{ kind: "contact", mode: "N" }, "┤N├", "Falling edge"]]],
@@ -381,6 +537,10 @@
           [{ kind: "move" }, "MOV", "Move"], [{ kind: "func" }, "f()", "Function (output)"], [{ kind: "execute" }, "ST;", "ST statements (execute)"]]],
         ["Blocks", catalog.paletteBlocks(this.project).map(d => [{ kind: "block", block: d.name }, d.name, `${d.name}${d.user ? " (this file)" : ""}`])]
       ];
+      if (inFunction) {
+        groups = groups.filter(g => g[0] !== "Blocks")
+          .map(g => [g[0], g[1].filter(item => !(item[0].kind === "contact" && (item[0].mode === "P" || item[0].mode === "N")))]);
+      }
       for (const [title, items] of groups) {
         const section = document.createElement("section");
         const h = document.createElement("h3");
@@ -426,26 +586,47 @@
         const row = document.createElement("button");
         row.type = "button";
         row.className = `ld-problem ${p.level}`;
-        row.textContent = p.path ? `${p.path}: ${p.message}` : p.message;
+        // Problems inside a FUNCTION are labelled with its name.
+        const m = /^pous\[(\d+)\]/.exec(p.path || "");
+        const pou = m ? this.project.pous[Number(m[1])] : null;
+        const where = pou ? `${pou.name} › ` : "";
+        row.textContent = p.path ? `${where}${p.path}: ${p.message}` : p.message;
         row.addEventListener("click", () => this.reveal(p.path));
         list.append(row);
       }
     }
 
+    // Shows where a problem is: switches to its scope first.
     reveal(path) {
+      const m = /^pous\[(\d+)\](?:\.(.*))?$/.exec(path || "");
+      if (m) {
+        const pou = this.project.pous[Number(m[1])];
+        if (pou && pou.kind === "FUNCTION") {
+          this.selectFunction(pou.id);
+          if (catalog.isLadderPou(pou)) this.revealInScope(m[2] || "");
+          else this.functions.focus(path);
+        } else {
+          this.showPane("pous");
+          this.pous.focus(path);
+        }
+        return;
+      }
+      if (this.view !== "program") this.setView("program");
+      this.revealInScope(path);
+    }
+
+    // path is relative to the current scope (variables[i]…, rungs[i]…, program / name).
+    revealInScope(path) {
       const m = /^variables\[(\d+)\](?:\.(\w+))?/.exec(path || "");
       if (m) {
         this.showPane("vars");
         const field = ["name", "type", "section", "address", "init", "comment"].includes(m[2]) ? m[2] : "name";
         this.vars.focus(`${m[1]}.${field}`);
-      } else if (/^pous\[/.test(path || "")) {
-        this.showPane("pous");
-        this.pous.focus(path);
-      } else if (path === "program") {
-        const input = document.querySelector(".ld-progname input");
+      } else if (path === "program" || path === "name" || path === "returnType" || path === "") {
+        const input = document.querySelector(path === "returnType" ? ".ld-fnheader select" : ".ld-progname input");
         if (input) input.focus();
       } else {
-        const at = model.locatePath(this.project, path);
+        const at = model.locatePath(this.scopeProject(), path);
         if (at) this.select({ id: at.id });
       }
     }

@@ -341,7 +341,9 @@
       const keys = Object.keys(node.args || {});
       const { fn, names, extensible } = catalog.callParams(node.call, keys.length, pous);
       const listId = `ldpf${++this.uid}`;
-      const userFns = (project.pous || []).filter(p => p.kind === "FUNCTION").map(p => p.name);
+      // Inside an LD FUNCTION only the functions above it may be called.
+      const userFns = (project.pous || []).filter((p, i) => p.kind === "FUNCTION" && (project.$index === undefined || i < project.$index))
+        .map(p => p.name);
       const pick = el("input", { value: node.call, list: listId, spellcheck: "false" });
       this.field("Function", pick, "call", "a standard function or a FUNCTION of this file");
       this.form.append(el("datalist", { id: listId }, userFns.concat(COMMON_FUNCTIONS, CONVERSIONS).map(f => el("option", { value: f }))));

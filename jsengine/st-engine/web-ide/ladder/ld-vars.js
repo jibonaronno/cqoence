@@ -1,5 +1,7 @@
 // Variables panel of the Ladder tab: one table for VAR_GLOBAL variables and one
-// for the program's VAR_INPUT / VAR_OUTPUT / VAR variables. Every edit goes
+// for the program's VAR_INPUT / VAR_OUTPUT / VAR variables. In an LD FUNCTION
+// (ctx.scope) one table of its VAR_INPUT / VAR_OUTPUT / VAR, with no addresses
+// and elementary types only (FORMAT-v2 §2.1). Every edit goes
 // through LD.model; ld-tab.js then re-validates and calls render() again,
 // and the errors whose path starts with variables[i] are shown on row i.
 "use strict";
@@ -41,10 +43,23 @@
       const locals = rows.filter(r => r.v.section !== "VAR_GLOBAL");
 
       this.container.textContent = "";
-      this.container.append(
-        this.table("Global variables", "VAR_GLOBAL is visible to every POU (VAR_EXTERNAL)", globals, true),
-        this.table(`Program variables (${project.program})`, "VAR_INPUT, VAR_OUTPUT and VAR of the program", locals, false)
-      );
+      const scope = this.ctx.scope || { kind: "program" };
+      this.inFunction = scope.kind === "function";
+      if (scope.kind === "st-function") {
+        this.container.append(el("p", { className: "ld-help", text:
+          `${scope.name} is written in ST: its variables are declared in its source (VAR_INPUT … END_VAR). ` +
+          "The PROGRAM tab shows the program's variables." }));
+      } else if (this.inFunction) {
+        this.container.append(
+          this.table(`Variables of FUNCTION ${scope.name}`, "VAR_INPUT, VAR_OUTPUT and VAR (locals) of the function", rows, false),
+          el("p", { className: "ld-help", text: `Also in the body: ${scope.name}${scope.returnType ? ` : ${scope.returnType} (the result)` : " (no result)"} ` +
+            "and ENO : BOOL (TRUE at the start of every call; a coil can set it). Program variables are not visible here." }));
+      } else {
+        this.container.append(
+          this.table("Global variables", "VAR_GLOBAL is visible to every POU (VAR_EXTERNAL)", globals, true),
+          this.table(`Program variables (${project.program})`, "VAR_INPUT, VAR_OUTPUT and VAR of the program", locals, false)
+        );
+      }
 
       if (focusKey) {
         const target = this.container.querySelector(`[data-key="${focusKey}"]`);
@@ -53,10 +68,11 @@
     }
 
     table(title, hint, rows, global) {
-      const head = el("tr", {}, ["Name", "Type", "Section", "Address", "Init", "Comment", ""].map(t => el("th", { text: t })));
+      const columns = ["Name", "Type", "Section", "Address", "Init", "Comment", ""].filter(c => !(this.inFunction && c === "Address"));
+      const head = el("tr", {}, columns.map(t => el("th", { text: t })));
       const body = el("tbody");
       for (const row of rows) body.append(this.row(row.v, row.index));
-      if (rows.length === 0) body.append(el("tr", { className: "ld-empty" }, [el("td", { colspan: 7, text: "No variables yet." })]));
+      if (rows.length === 0) body.append(el("tr", { className: "ld-empty" }, [el("td", { colspan: columns.length, text: "No variables yet." })]));
 
       const add = el("button", { className: "small", type: "button", text: global ? "+ Global variable" : "+ Variable" });
       add.addEventListener("click", () => this.add(global));
@@ -94,12 +110,14 @@
       const section = cell("section", this.sectionSelect(v.section));
       section.addEventListener("change", () => this.update(v.name, { section: section.value }));
 
-      const address = cell("address", el("input", {
-        value: v.address || "", placeholder: isBlock ? "" : "%IX0.0", disabled: isBlock, spellcheck: "false",
-        list: this.addressList(tr, v, index)
-      }));
-      address.addEventListener("change", () => this.update(v.name, { address: address.value.trim() }));
-      this.addressHint(address, v, problems.address);
+      if (!this.inFunction) {
+        const address = cell("address", el("input", {
+          value: v.address || "", placeholder: isBlock ? "" : "%IX0.0", disabled: isBlock, spellcheck: "false",
+          list: this.addressList(tr, v, index)
+        }));
+        address.addEventListener("change", () => this.update(v.name, { address: address.value.trim() }));
+        this.addressHint(address, v, problems.address);
+      }
 
       const init = cell("init", el("input", { value: v.init || "", disabled: isBlock, spellcheck: "false",
         placeholder: isBlock ? "" : "default" }));
@@ -139,11 +157,11 @@
 
     typeSelect(current) {
       const select = el("select");
-      const groups = [
-        ["Elementary", catalog.elementaryTypes()],
-        ["Standard blocks", Object.keys(STEngine.stdlib.FB_DEFS).filter(n => !catalog.PALETTE_HIDDEN.includes(n))],
-        ["Function blocks in this file", (this.ctx.project.pous || []).filter(p => p.kind === "FUNCTION_BLOCK").map(p => p.name)]
-      ];
+      const groups = [["Elementary", catalog.elementaryTypes()]];
+      if (!this.inFunction) {
+        groups.push(["Standard blocks", Object.keys(STEngine.stdlib.FB_DEFS).filter(n => !catalog.PALETTE_HIDDEN.includes(n))],
+          ["Function blocks in this file", (this.ctx.project.pous || []).filter(p => p.kind === "FUNCTION_BLOCK").map(p => p.name)]);
+      }
       let found = false;
       for (const [label, names] of groups) {
         if (names.length === 0) continue;
@@ -162,7 +180,7 @@
     sectionSelect(current) {
       const select = el("select");
       const labels = { VAR_INPUT: "INPUT", VAR_OUTPUT: "OUTPUT", VAR: "VAR", VAR_GLOBAL: "GLOBAL" };
-      for (const s of PROGRAM_SECTIONS.concat(["VAR_GLOBAL"])) {
+      for (const s of this.inFunction ? PROGRAM_SECTIONS : PROGRAM_SECTIONS.concat(["VAR_GLOBAL"])) {
         select.append(el("option", { value: s, text: labels[s], title: s, selected: s === current }));
       }
       return select;
