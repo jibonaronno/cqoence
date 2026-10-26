@@ -247,3 +247,24 @@ test("model: add, rename, find users of and move FUNCTIONs", () => {
   const r = check.checkObject(p);
   assert.equal(r.ok, true, check.formatErrors(r.errors));
 });
+
+// ------------------------------------------ palette functions (plan D, D4)
+
+test("palette: callable FUNCTIONs per scope, user boxes start unwired, standard picker groups", () => {
+  const catalog = require("../web-ide/ladder/ld-catalog");
+  const model = require("../web-ide/ladder/ld-model");
+  const edit = require("../web-ide/ladder/ld-edit");
+  const p = JSON.parse(read("examples/weigh-ld-body.ld.json"));
+  const calc = model.addFunction(p, "Calc", "ST");
+  const names = view => catalog.callableFunctions(view).map(x => x.name);
+  assert.deepEqual(names(p), ["WEIGH", "Calc"], "the PROGRAM may call all of them");
+  assert.deepEqual(names(model.scopeView(p, { kind: "function", id: "f1" })), [], "WEIGH may call none (none above it)");
+  model.movePou(p, calc.id, -1);
+  assert.deepEqual(names(model.scopeView(p, { kind: "function", id: "f1" })), ["Calc"]);
+  assert.deepEqual(edit.create(p, { kind: "call", call: "WEIGH" }).node.args, {}, "a FUNCTION of the file: inputs keep their default");
+  assert.deepEqual(edit.create(p, { kind: "call", call: "SUB" }).node.args, { IN1: "", IN2: "" }, "a standard function: all inputs listed");
+  const groups = catalog.standardFunctionGroups();
+  assert.deepEqual(groups.map(g => g[0]), ["Arithmetic", "Comparison", "Selection", "Bit shift", "Conversion", "String"]);
+  for (const [, list] of groups) for (const n of list) assert.equal(catalog.isStandardFunction(n), true, n);
+  assert.ok(groups.find(g => g[0] === "Conversion")[1].includes("BCD_TO_INT"));
+});

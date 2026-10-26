@@ -63,6 +63,17 @@
     execute: { value: "string", fields: {} }
   };
 
+  // The palette's standard function picker, by IEC 61131-3 table. Any other
+  // engine function can still be typed in a function box.
+  const STANDARD_FUNCTION_GROUPS = [
+    ["Arithmetic", ["ADD", "SUB", "MUL", "DIV", "MOD", "EXPT", "MOVE", "ABS", "SQRT"]],
+    ["Comparison", ["GT", "GE", "EQ", "LE", "LT", "NE"]],
+    ["Selection", ["SEL", "MAX", "MIN", "LIMIT", "MUX"]],
+    ["Bit shift", ["SHL", "SHR", "ROL", "ROR"]],
+    ["Conversion", ["BCD_TO_INT", "INT_TO_BCD", "INT_TO_REAL", "REAL_TO_INT", "INT_TO_DINT", "DINT_TO_INT", "TRUNC"]],
+    ["String", ["LEN", "LEFT", "RIGHT", "MID", "CONCAT", "FIND"]]
+  ];
+
   // Engine blocks that work but are not offered in the palette.
   const PALETTE_HIDDEN = ["FB_MOCK_PERIPH_CHIPID"];
 
@@ -111,6 +122,17 @@
 
   function isStandardFunction(name) {
     return E.functions.isStandardFunction(String(name));
+  }
+
+  // STANDARD_FUNCTION_GROUPS without names this engine does not have.
+  function standardFunctionGroups() {
+    return STANDARD_FUNCTION_GROUPS.map(([title, names]) => [title, names.filter(isStandardFunction)]).filter(g => g[1].length);
+  }
+
+  // The FUNCTIONs of the file a scope may call: all of them from the PROGRAM,
+  // only those listed above it from an LD FUNCTION (FORMAT-v2 §2).
+  function callableFunctions(project) {
+    return (project.pous || []).filter((p, i) => p.kind === "FUNCTION" && (project.$index === undefined || i < project.$index));
   }
 
   const isLadderPou = pou => Boolean(pou) && pou.language === "LD";
@@ -292,6 +314,7 @@
     FORMAT, VERSION, READ_VERSIONS, HIDDEN_PREFIX, EN, ENO, SECTIONS, FUNCTION_SECTIONS, LANGUAGES, POU_KINDS, CONTACT_KINDS, COIL_KINDS, COMPARE_OPS,
     LOGIC_KINDS, OUTPUT_KINDS, PALETTE_HIDDEN, KEYWORDS,
     has, upper, checkName, canonicalType, isElementaryType, elementaryTypes, standardBlock, isStandardFunction,
+    standardFunctionGroups, callableFunctions,
     isLadderPou, pouInterface, pouTable, pousBefore, callParams, callResultType, blockDef, findPin, defaultPowerIn, defaultPowerOut, powerPin, functionDef, paletteBlocks
   };
 });

@@ -1,6 +1,7 @@
 # Plan D: FUNCTION bodies drawn in ladder (PROGRAM / FUNCTIONS tabs)
 
-Status: **D1, D2 and D3 done** (D3: 2026-10-26); D4 open. Builds on plan C (EN/ENO, format v2 draft).
+Status: **done** (D1–D2: 2026-10-23, D3–D4: 2026-10-26). Next (not planned yet): FUNCTION_BLOCK
+bodies in ladder as a third sub-tab. Format v2 stays a draft until the user freezes it. Builds on plan C (EN/ENO, format v2 draft).
 Plan C phase C2 (drawing `call` boxes) is folded into this plan as D2.
 
 ## Decisions (2026-10-23)
@@ -79,6 +80,22 @@ Plan C phase C2 (drawing `call` boxes) is folded into this plan as D2.
   body, insert a contact (file-unique id), jump from a problem into the function, rename WEIGH (program call
   and result follow), delete refused, add ST and LD functions, back to PROGRAM; the file still validates and
   compiles, and there are no console errors.
+
+## D4 result
+
+- **Palette group *Functions*** (`ld-tab.js`): the file's FUNCTIONs (LD and ST) as items; clicking one
+  inserts its function box. In the PROGRAM all of them; inside an LD FUNCTION only those above it
+  (`catalog.callableFunctions`), with a note when there are none.
+- **Standard function picker:** a *Standard function…* list in the same group, grouped as IEC 61131-3
+  tables (arithmetic, comparison, selection, bit shift, conversion incl. BCD, string;
+  `catalog.standardFunctionGroups`); choosing one inserts its box.
+- **New boxes** (`ld-edit.create`): a standard function lists every input, empty (all are required); a
+  FUNCTION of the file starts with none wired, so its inputs keep their declared default until set (the
+  property panel lists them all). The property panel's function list uses the same callable rule.
+- **Checked:** 1 new Node test (103 pass). In Chromium: on the PROGRAM tab a rung
+  `scale_ready ─[EN WEIGH ENO]─( weigh_ok )` built only from the palette and property panel generates
+  `LD_R_1 := WEIGH(EN := scale_ready, …, ENO => LD_ENO_1); weigh_ok := LD_ENO_1;`; the picker inserts an
+  `INT_TO_BCD` box; inside WEIGH the group offers only functions moved above it; no console errors.
 
 ---
 

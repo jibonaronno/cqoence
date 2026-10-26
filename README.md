@@ -594,7 +594,8 @@ example programs have been tested; version 1 files are still read and upgraded o
 Format v2 also lets a FUNCTION's body be drawn in ladder (`"language": "LD"`), with boxes
 connected by `@box` wires as in the IEC drawings (`planD-LD-Functions.md`). The Ladder tab has
 **PROGRAM** and **FUNCTIONS** sub-tabs: FUNCTIONS lists the file's functions (ladder or ST) and edits
-their bodies; FUNCTION_BLOCK bodies in ladder will be a third sub-tab. 
+their bodies; the palette's **Functions** group drops them (and standard functions) on a rung as
+function boxes. FUNCTION_BLOCK bodies in ladder will be a third sub-tab. 
 ### Claude : 
 1. First confirm the JSON format to save and load ladder diagram
 2. 
