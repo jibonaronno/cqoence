@@ -1,6 +1,6 @@
 # Phase 4: Save and load ladder files
 
-Status: **plan, not started** (2026-10-26, revised the same day).
+Status: **4a done** (2026-10-26); 4b and 4c open.
 
 ## Decisions (2026-10-26)
 
@@ -12,6 +12,21 @@ Status: **plan, not started** (2026-10-26, revised the same day).
    save to its QSPI/OSPI flash, behind a platform layer for ESP32 / STM32 / RP2040 (Pico) / embedded
    Linux. Phase 4 therefore adds a **storage layer** (below) so the web IDE, the simulator and every
    future target save files the same way.
+
+## 4a result
+
+- `ld-io.js` (no DOM, runs in Node): `openText(text, name)` gives `{ ok, stage, title, errors }` for a
+  rejected file (stage titles 1–4, plus "too large" over 2 MB) or `{ project, notes, compileErrors,
+  upgradedFrom, savedText }` for an opened one; `saveText` (= `model.toJSON`); `saveWarnings` (decision 3);
+  `fileName` / `baseName` / `isValidName` (the portable name rule); `isDirty`; `autosave(store)` with
+  `loadProject` / `saveProject` / `loadFile` / `saveFile` (keys `st-ide.ladder.project`, `st-ide.ladder.file`).
+- **Layout is not a change:** `savedText` is the canonical text of the opened project, so a hand-formatted
+  file opens clean and is written in the canonical layout. A v1 file keeps its original text there, so it
+  counts as unsaved until saved as v2.
+- `ld-tab.js` uses `LD.io.autosave` (same keys and behaviour as before).
+- The example `.ld.json` files are now stored in the saved (canonical) layout, same content, so each one
+  opens and saves back to identical bytes.
+- Tests: `test/ld-io.test.js` (7 tests; 110 pass). Browser smoke run: no console errors.
 
 ## What Phase 4 was planned to do (planA.md §Phase 4, planB.md items 19–20)
 

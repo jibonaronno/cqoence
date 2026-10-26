@@ -18,7 +18,6 @@
   const LD = root.LD;
   const { catalog, model, check, ioprofile } = LD;
 
-  const PROJECT_KEY = "st-ide.ladder.project";     // until ld-io.js (Phase 4)
   const PROFILE_KEY = "st-ide.ladder.profile";
   const PANE_KEY = "st-ide.ladder.pane";
   const VIEW_KEY = "st-ide.ladder.view";            // "program" | "functions"
@@ -41,6 +40,7 @@
     constructor(app) {
       this.app = app;
       this.profile = ioprofile.get(storage(PROFILE_KEY));
+      this.autosave = LD.io.autosave({ get: key => storage(key), set: (key, value) => storage(key, value) });
       this.project = this.loadProject();
       this.problems = [];
       this.result = null;
@@ -91,20 +91,9 @@
     // (a rung without an output, a contact without a variable), so it only needs
     // a ladder header and the two lists; every other problem is listed as usual.
     loadProject() {
-      const text = storage(PROJECT_KEY);
-      if (text) {
-        let errors;
-        try {
-          const doc = JSON.parse(text);
-          const header = LD.schema.checkHeader(doc);
-          if (!header && Array.isArray(doc.variables) && Array.isArray(doc.rungs)) return LD.schema.upgrade(doc);
-          errors = [{ path: "", message: header || "variables and rungs must be lists" }];
-        } catch (error) {
-          errors = [{ path: "", message: error.message }];
-        }
-        this.app.console.log(`Saved ladder project could not be loaded:\n${check.formatErrors(errors)}`, "warn");
-      }
-      return model.createProject("Main");
+      const r = this.autosave.loadProject();
+      if (r.errors.length) this.app.console.log(`Saved ladder project could not be loaded:\n${check.formatErrors(r.errors)}`, "warn");
+      return r.project;
     }
 
     // Runs fn(project, model) as one undoable step, then saves, re-validates and
@@ -128,7 +117,7 @@
     // After any change of this.project: keep the selection valid, save, check, redraw.
     settle(text) {
       if (this.selection && !LD.edit.where(this.scopeProject(), this.selection.id)) this.selection = null;
-      storage(PROJECT_KEY, text || model.toJSON(this.project));
+      this.autosave.saveProject(this.project, text);
       this.revalidate();
       // Redraw after the browser has moved focus (Tab from a cell fires "change"
       // first); the panels then put focus back on the same cell.

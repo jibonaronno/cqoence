@@ -4,45 +4,189 @@
   "program": "ToggleSetReset",
   "comment": "Push-on / push-off relay with S/R coils: the 1st debounced press of %IX0.0 sets %MX0.0, the 2nd resets it. %IX0.0 must stay TRUE for DebounceTime before a press counts, so bounce on press and on release is ignored.",
   "variables": [
-    { "name": "Button",       "type": "BOOL", "section": "VAR_INPUT", "address": "%IX0.0", "comment": "Momentary push button" },
-    { "name": "Relay",        "type": "BOOL", "section": "VAR",       "address": "%MX0.0", "comment": "Relay M0.0" },
-    { "name": "DebounceTime", "type": "TIME", "section": "VAR",       "init": "T#30ms",    "comment": "Button must be stable this long" },
-    { "name": "Stable",       "type": "BOOL", "section": "VAR",       "comment": "Debounced button" },
-    { "name": "Pulse",        "type": "BOOL", "section": "VAR",       "comment": "One scan TRUE per debounced press" },
-    { "name": "SetCmd",       "type": "BOOL", "section": "VAR",       "comment": "Press while Relay was OFF" },
-    { "name": "ResetCmd",     "type": "BOOL", "section": "VAR",       "comment": "Press while Relay was ON" },
-    { "name": "TDeb",         "type": "TON",  "section": "VAR",       "comment": "Debounce timer" }
+    {
+      "name": "Button",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "Momentary push button"
+    },
+    {
+      "name": "Relay",
+      "type": "BOOL",
+      "section": "VAR",
+      "address": "%MX0.0",
+      "comment": "Relay M0.0"
+    },
+    {
+      "name": "DebounceTime",
+      "type": "TIME",
+      "section": "VAR",
+      "init": "T#30ms",
+      "comment": "Button must be stable this long"
+    },
+    {
+      "name": "Stable",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Debounced button"
+    },
+    {
+      "name": "Pulse",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "One scan TRUE per debounced press"
+    },
+    {
+      "name": "SetCmd",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Press while Relay was OFF"
+    },
+    {
+      "name": "ResetCmd",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Press while Relay was ON"
+    },
+    {
+      "name": "TDeb",
+      "type": "TON",
+      "section": "VAR",
+      "comment": "Debounce timer"
+    }
   ],
   "rungs": [
-    { "id": "r1", "comment": "Debounce: Button must be TRUE for DebounceTime",
-      "logic": { "id": "n1", "series": [
-        { "id": "n2", "contact": "NO", "var": "Button" },
-        { "id": "n3", "block": "TON", "instance": "TDeb", "powerIn": "IN", "powerOut": "Q",
-          "pins": { "PT": "DebounceTime" } } ] },
-      "outputs": [ { "id": "o1", "coil": "normal", "var": "Stable" } ] },
-
-    { "id": "r2", "comment": "One pulse per debounced press",
-      "logic": { "id": "n4", "contact": "P", "var": "Stable" },
-      "outputs": [ { "id": "o2", "coil": "normal", "var": "Pulse" } ] },
-
-    { "id": "r3", "comment": "Decide before acting: press while OFF means set",
-      "logic": { "id": "n5", "series": [
-        { "id": "n6", "contact": "NO", "var": "Pulse" },
-        { "id": "n7", "contact": "NC", "var": "Relay" } ] },
-      "outputs": [ { "id": "o3", "coil": "normal", "var": "SetCmd" } ] },
-
-    { "id": "r4", "comment": "Press while ON means reset",
-      "logic": { "id": "n8", "series": [
-        { "id": "n9",  "contact": "NO", "var": "Pulse" },
-        { "id": "n10", "contact": "NO", "var": "Relay" } ] },
-      "outputs": [ { "id": "o4", "coil": "normal", "var": "ResetCmd" } ] },
-
-    { "id": "r5", "comment": "S coil: turn the relay on",
-      "logic": { "id": "n11", "contact": "NO", "var": "SetCmd" },
-      "outputs": [ { "id": "o5", "coil": "set", "var": "Relay" } ] },
-
-    { "id": "r6", "comment": "R coil: turn the relay off",
-      "logic": { "id": "n12", "contact": "NO", "var": "ResetCmd" },
-      "outputs": [ { "id": "o6", "coil": "reset", "var": "Relay" } ] }
+    {
+      "id": "r1",
+      "comment": "Debounce: Button must be TRUE for DebounceTime",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "Button"
+          },
+          {
+            "id": "n3",
+            "block": "TON",
+            "instance": "TDeb",
+            "powerIn": "IN",
+            "powerOut": "Q",
+            "pins": {
+              "PT": "DebounceTime"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Stable"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "comment": "One pulse per debounced press",
+      "logic": {
+        "id": "n4",
+        "contact": "P",
+        "var": "Stable"
+      },
+      "outputs": [
+        {
+          "id": "o2",
+          "coil": "normal",
+          "var": "Pulse"
+        }
+      ]
+    },
+    {
+      "id": "r3",
+      "comment": "Decide before acting: press while OFF means set",
+      "logic": {
+        "id": "n5",
+        "series": [
+          {
+            "id": "n6",
+            "contact": "NO",
+            "var": "Pulse"
+          },
+          {
+            "id": "n7",
+            "contact": "NC",
+            "var": "Relay"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o3",
+          "coil": "normal",
+          "var": "SetCmd"
+        }
+      ]
+    },
+    {
+      "id": "r4",
+      "comment": "Press while ON means reset",
+      "logic": {
+        "id": "n8",
+        "series": [
+          {
+            "id": "n9",
+            "contact": "NO",
+            "var": "Pulse"
+          },
+          {
+            "id": "n10",
+            "contact": "NO",
+            "var": "Relay"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o4",
+          "coil": "normal",
+          "var": "ResetCmd"
+        }
+      ]
+    },
+    {
+      "id": "r5",
+      "comment": "S coil: turn the relay on",
+      "logic": {
+        "id": "n11",
+        "contact": "NO",
+        "var": "SetCmd"
+      },
+      "outputs": [
+        {
+          "id": "o5",
+          "coil": "set",
+          "var": "Relay"
+        }
+      ]
+    },
+    {
+      "id": "r6",
+      "comment": "R coil: turn the relay off",
+      "logic": {
+        "id": "n12",
+        "contact": "NO",
+        "var": "ResetCmd"
+      },
+      "outputs": [
+        {
+          "id": "o6",
+          "coil": "reset",
+          "var": "Relay"
+        }
+      ]
+    }
   ]
 }
