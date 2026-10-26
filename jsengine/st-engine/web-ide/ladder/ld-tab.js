@@ -4,7 +4,8 @@
 // app.on() for events, app.readImage() / app.writeImage() for the I/O image.
 //
 // The toolbar still runs the ST Editor program; Run with the generated ST comes
-// in Phase 5, files in Phase 4. Rung editing (Phase 3) is ld-editor.js, the
+// in Phase 5. Files (Phase 4): ld-io.js (open / save / autosave logic) and
+// ld-files.js (file bar, dialogs, this computer / PLC). Rung editing (Phase 3) is ld-editor.js, the
 // property panel ld-props.js, FUNCTION_BLOCK sources ld-pous.js, the PROGRAM /
 // FUNCTIONS sub-tabs ld-functions.js, undo ld-history.js.
 //
@@ -42,6 +43,7 @@
       this.profile = ioprofile.get(storage(PROFILE_KEY));
       this.autosave = LD.io.autosave({ get: key => storage(key), set: (key, value) => storage(key, value) });
       this.project = this.loadProject();
+      this.file = this.loadFileState();
       this.problems = [];
       this.result = null;
       this.image = {};                 // area -> { start, words } from the last imgRead
@@ -58,6 +60,7 @@
 
       this.vars = new LD.VariablesPanel($("ldVars"), this.panelContext());
       this.functions = new LD.FunctionsView($("ldScopeBar"), $("ldStSource"), this.functionsContext());
+      this.files = new LD.FileManager($("ldFileBar"), this.filesContext());
       this.io = new LD.IOView($("ldIO"), this.ioContext());
       this.editor = new LD.LadderEditor($("ldCanvas"), this.editorContext());
       this.props = new LD.PropertyPanel($("ldProps"), this.editorContext());
@@ -94,6 +97,35 @@
       const r = this.autosave.loadProject();
       if (r.errors.length) this.app.console.log(`Saved ladder project could not be loaded:\n${check.formatErrors(r.errors)}`, "warn");
       return r.project;
+    }
+
+    // The open file: { name, location: "computer" | "plc" | "example" | null, savedText, handle }.
+    // The handle (write access to a file on this computer) lives only in memory.
+    loadFileState() {
+      const f = this.autosave.loadFile();
+      if (f) return Object.assign({ location: null }, f, { handle: null });
+      return { name: `Untitled${LD.io.EXTENSION}`, location: null, savedText: LD.io.saveText(model.createProject("Main")), handle: null };
+    }
+
+    setFile(file) {
+      this.file = file;
+      this.autosave.saveFile({ name: file.name, location: file.location, savedText: file.savedText });
+      this.files.render();
+    }
+
+    // An opened or new project replaces the diagram: undo history and selection
+    // are cleared and the PROGRAM tab is shown.
+    replaceProject(project, file) {
+      this.project = project;
+      this.history.clear();
+      this.selection = null;
+      this.view = "program";
+      storage(VIEW_KEY, "program");
+      this.fnId = null;
+      this.autosave.saveProject(project);
+      this.revalidate();
+      this.setFile(file);
+      this.renderAll();
     }
 
     // Runs fn(project, model) as one undoable step, then saves, re-validates and
@@ -253,6 +285,7 @@
       $("ldCanvas").hidden = !active;
       $("ldProps").hidden = !active;
       this.functions.render();
+      this.files.render();
       this.vars.render();
       this.io.render();
       this.pous.render();
@@ -309,6 +342,19 @@
         get project() { return tab.project; },
         get problems() { return tab.problems; },
         change: (label, fn, after) => tab.change(label, fn, after, true),
+        log: (text, level) => tab.app.console.log(text, level)
+      };
+    }
+
+    filesContext() {
+      const tab = this;
+      return {
+        get project() { return tab.project; },
+        get file() { return tab.file; },
+        get visible() { return tab.visible; },
+        app: tab.app,
+        replace: (project, file) => tab.replaceProject(project, file),
+        setFile: file => tab.setFile(file),
         log: (text, level) => tab.app.console.log(text, level)
       };
     }

@@ -49,7 +49,10 @@
     <section class="ladder" id="ladder" role="tabpanel" aria-labelledby="tabLadder" hidden>
       <nav class="ld-palette" id="ldPalette" aria-label="Ladder palette"></nav>
       <div class="ld-center">
-        <div class="ld-scopebar" id="ldScopeBar"></div>
+        <div class="ld-topbar">
+          <div class="ld-scopebar" id="ldScopeBar"></div>
+          <div class="ld-filebar" id="ldFileBar" role="toolbar" aria-label="Ladder file"></div>
+        </div>
         <div class="ld-canvas" id="ldCanvas"></div>
         <section class="ld-stsource" id="ldStSource" aria-label="Function source" hidden></section>
         <section class="ld-props" id="ldProps" aria-label="Properties"></section>
@@ -120,6 +123,8 @@
   <script src="ladder/ld-props.js"></script>
   <script src="ladder/ld-pous.js"></script>
   <script src="ladder/ld-functions.js"></script>
+  <script src="ladder/ld-files.js"></script>
+  <script src="ladder/examples/index.js"></script>
   <script src="ladder/ld-vars.js"></script>
   <script src="ladder/ld-ioview.js"></script>
   <script src="ladder/ld-tab.js"></script>

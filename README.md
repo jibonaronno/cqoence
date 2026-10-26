@@ -598,7 +598,10 @@ from ladder format **version 2**, in ladder: `EN`/`ENO` as block power pins and 
 (`jsengine/st-engine/web-ide/ladder/FORMAT-v2.md`, `planC-EN-ENO.md`). Version 2 is a draft until the IEC 61131-3
 example programs have been tested; version 1 files are still read and upgraded on load.
 Format v2 also lets a FUNCTION's body be drawn in ladder (`"language": "LD"`), with boxes
-connected by `@box` wires as in the IEC drawings (`planD-LD-Functions.md`). The Ladder tab has
+connected by `@box` wires as in the IEC drawings (`planD-LD-Functions.md`).
+The ladder file bar opens and saves `.ld.json` files on this computer (a real save where the browser
+allows it, a download otherwise) or on the PLC (the simulator's 1 MB simulated flash today; the
+target's flash later through a storage adapter, `platform/STORAGE.md`); see `planB-Phase 4.md`. The Ladder tab has
 **PROGRAM** and **FUNCTIONS** sub-tabs: FUNCTIONS lists the file's functions (ladder or ST) and edits
 their bodies; the palette's **Functions** group drops them (and standard functions) on a rung as
 function boxes. FUNCTION_BLOCK bodies in ladder will be a third sub-tab. 

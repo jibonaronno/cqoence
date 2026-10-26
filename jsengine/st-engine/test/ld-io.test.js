@@ -128,3 +128,11 @@ test("autosave: project and open file survive a reload; broken text falls back t
   map.set(io.FILE_KEY, "nonsense");
   assert.equal(b.loadFile(), null);
 });
+
+test("examples/index.js (the Examples menu) is up to date with examples/*.ld.json", () => {
+  const { build } = require("../tools/ladder-examples");
+  const current = fs.readFileSync(path.join(EXAMPLES, "index.js"), "utf8");
+  assert.equal(current, build(), "run `node tools/ladder-examples.js` (or `npm run bundle`)");
+  const list = require("../web-ide/ladder/examples/index.js");
+  assert.deepEqual(list.map(e => e.name), examples.slice().sort());
+});

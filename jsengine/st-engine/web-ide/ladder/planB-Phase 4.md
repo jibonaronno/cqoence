@@ -1,6 +1,6 @@
 # Phase 4: Save and load ladder files
 
-Status: **4a and 4b done** (2026-10-26); 4c open.
+Status: **done** (2026-10-26).
 
 ## Decisions (2026-10-26)
 
@@ -46,6 +46,28 @@ Status: **4a and 4b done** (2026-10-26); 4c open.
   flash, remove / missing / info / no storage, persist hooks, asynchronous adapter); it is also bundled
   (`dist/files.bundle.js`) and run by `npm run test:portable`, the JerryScript-compatible way. 111 tests
   pass. In Chromium: write, list and read on the simulated PLC, also after a reload; no console errors.
+
+## 4c result
+
+- `ld-files.js`: the file bar (name, location, `•` for unsaved changes, New, Open…, Save, Save as…),
+  `ComputerStore` (File System Access API: open and a real save back to the same file; otherwise a file
+  input and a download), `PlcStore` (fs* commands, one request at a time, 5 s timeout), the error box,
+  the Open dialog (this computer, the PLC's `.ld.json` files with size, Open / Delete, used and free
+  space, *Clear simulated flash* in the simulator, Examples) and the Save as dialog (name, *Save to this
+  computer* / *Save to PLC*, replace confirmation, the PLC's files). Ctrl+O, Ctrl+S, Ctrl+Shift+S while
+  the Ladder tab is shown; a file dropped on the tab opens it. Discarding unsaved changes is confirmed.
+- `ld-tab.js`: the open file `{ name, location, savedText }` is autosaved with the project (the write
+  handle stays in memory, so after a reload Save asks for a place again); `replaceProject` clears the
+  undo history and the selection and shows the PROGRAM tab.
+- `tools/ladder-examples.js` writes `examples/index.js` (run by `npm run bundle`); a test checks it is
+  up to date.
+- **Behaviour to know:** a file saved with problems (decision 3) is refused when opened until it is
+  fixed, as FORMAT-v2 §7 requires; the save itself warns about this in the console.
+- **Checked:** 112 Node tests pass, portable bundles pass. In Chromium (Playwright), without the File
+  System Access API: examples, unsaved mark, save to the PLC (name made portable), download with the
+  same text, New, PLC file list, open from the PLC, the error box for a broken file with the diagram
+  unchanged, file name after a reload. With a stand-in for the API: open from this computer, edit,
+  Ctrl+S writes back to the same file without a dialog. No console errors.
 
 ## What Phase 4 was planned to do (planA.md §Phase 4, planB.md items 19–20)
 

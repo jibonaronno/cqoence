@@ -145,7 +145,7 @@ Each panel is drawn from data (the ladder project, a hardware profile, the runti
 17. `ld-props.js` is the property panel. Its variable fields use the Phase 2 address picker and type lists.
 18. `ld-history.js` provides undo/redo.
 
-**Phase 4: Save and load (1 day)**
+**Phase 4: Save and load (1 day)** — done, see `planB-Phase 4.md` (with a storage layer for PLC files)
 19. `ld-io.js` provides Download JSON, Open JSON and autosave.
 20. Loading checks three things in order: valid JSON, correct shape, correct meaning. If any check fails, an error box lists every problem with its path, for example `rungs[2].logic.series[0].var: undeclared variable "Strt"`. The current diagram is not replaced.
 

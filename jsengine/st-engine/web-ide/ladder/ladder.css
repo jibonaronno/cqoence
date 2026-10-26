@@ -59,12 +59,31 @@
 .ld-canvas { flex: 1; min-height: 200px; display: flex; flex-direction: column; overflow: hidden; }
 .ld-canvas[hidden], .ld-props[hidden] { display: none; }
 
-/* PROGRAM / FUNCTIONS sub-tabs and the function list (ld-functions.js) */
-.ld-scopebar { background: var(--panel); border-bottom: 1px solid var(--border); }
+/* PROGRAM / FUNCTIONS sub-tabs and the function list (ld-functions.js), file bar (ld-files.js) */
+.ld-topbar { display: flex; flex-wrap: wrap; align-items: flex-start; background: var(--panel); border-bottom: 1px solid var(--border); }
+.ld-scopebar { flex: 1 1 auto; min-width: 0; }
+.ld-filebar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px; justify-content: flex-end; margin-left: auto; }
+.ld-filename { font: 12px ui-monospace, Consolas, monospace; display: inline-flex; gap: 6px; align-items: baseline; margin-right: 4px; }
+.ld-filename small { font-size: 9px; color: var(--muted); }
+.ld-dirty { color: #d7ba7d; font-size: 16px; line-height: 0; }
+.ld-dialog { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px;
+  padding: 14px 18px; max-width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow: auto; }
+.ld-dialog::backdrop { background: #0008; }
+.ld-dialog h3 { margin: 0 0 8px; font-size: 15px; }
+.ld-dialog h4 { margin: 12px 0 6px; font-size: 12px; color: var(--muted); text-transform: uppercase; }
+.ld-dialog ul { margin: 6px 0; padding-left: 18px; font: 12px ui-monospace, Consolas, monospace; }
+.ld-dialog li { margin: 2px 0; }
+.ld-errorbox h3 { color: var(--ld-bad); }
+.ld-dialogbuttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; justify-content: flex-end; }
+.ld-examples { display: flex; flex-wrap: wrap; gap: 6px; }
+.ld-plcfile { display: flex; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--border); }
+.ld-plcfile span { flex: 1; font: 12px ui-monospace, Consolas, monospace; }
+.ld-plcfile small { color: var(--muted); min-width: 56px; text-align: right; }
+.ld-savedialog input { width: 100%; font: 13px ui-monospace, Consolas, monospace; }
 .ld-scopetabs { display: flex; }
 .ld-scopetabs button {
   background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted);
-  padding: 5px 14px; font: 12px ui-monospace, Consolas, monospace;
+  padding: 5px 14px; font: 12px ui-monospace, Consolas, monospace; white-space: nowrap;
 }
 .ld-scopetabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
 .ld-scopetabs button.bad { color: var(--ld-bad); }
