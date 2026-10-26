@@ -64,10 +64,12 @@ espusbncm/                              (workspace root)
     │   ├── stdlib.js                   standard function blocks (TON, CTU, ...)
     │   ├── limits.js                   implementation-dependent limits
     │   ├── image.js                    process image: byte-addressed %I / %Q / %M memory
+    │   ├── files.js                    PLC file service (fs* commands) over a storage adapter; memory adapter
     │   └── vm.test.js                  node:test unit tests (belongs in test/)
     ├── platform/                       the only layer that knows about hardware/time
     │   ├── io-binding.js               maps ST names to driver channels; scan loop factory
-    │   └── mock-driver.js              PC-side virtual GPIO with virtual time
+    │   ├── mock-driver.js              PC-side virtual GPIO with virtual time
+    │   └── STORAGE.md                  how to write the file storage adapter of a target
     ├── test/
     │   ├── harness.js                  dependency-free assertions (Node + JerryScript)
     │   ├── smoke.js                    core language, scheduler, debugger, protocol (21 checks)
@@ -248,6 +250,10 @@ command and calls the runtime; events go out through `send(text)`.
 | `{"cmd":"state"}`, `{"cmd":"vars"}` | `{"evt":"error","msg":"...","line":3,"pou":"Main"}` (with `cmd` for command errors) |
 | `{"cmd":"imgRead","area":"M","start":100,"count":4}` (max 125) | `{"evt":"image","area":"M","start":100,"words":[...]}` |
 | `{"cmd":"imgWrite","area":"M","start":100,"words":[50]}` | (none; errors as above) |
+| `{"cmd":"fsList"}`, `{"cmd":"fsInfo"}` | `{"evt":"fsList","files":[{"name":"a.ld.json","size":812}],"total":1048576,"used":812}` / `{"evt":"fsInfo",...}` |
+| `{"cmd":"fsRead","name":"a.ld.json","offset":0}` | `{"evt":"fsData","name":...,"offset":0,"data":"...","length":812,"last":true}` (16 KB chunks) |
+| `{"cmd":"fsWrite","name":...,"offset":0,"data":"...","last":true}` | `{"evt":"fsWritten",...}`; the last chunk saves atomically (`.tmp` then rename) |
+| `{"cmd":"fsRemove","name":...}` | `{"evt":"fsRemoved","name":...}`; file errors carry `code` (`ENOENT`, `ENOSPC`, `EINVAL`, `EIO`, `ENODEV` without storage) |
 
 **types.js** — `canonicalType`, `isElementaryType`, `isInteger`, `isReal`,
 `isNumeric`, `isBitString`, `isStringType`, `isDateType`, `bitWidth`,

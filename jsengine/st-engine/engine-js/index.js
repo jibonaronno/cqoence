@@ -12,10 +12,11 @@ const { ProcessImage, parseAddress, fits } = require("./image");
 const stdlib = require("./stdlib");
 const functions = require("./functions");
 const types = require("./types");
+const files = require("./files");
 
 module.exports = {
   tokenize, parse, compile,
-  VirtualMachine, ScanScheduler, Debugger, Runtime, Protocol, ProcessImage, parseAddress,
+  VirtualMachine, ScanScheduler, Debugger, Runtime, Protocol, ProcessImage, parseAddress, files,
   // Used by the ladder editor (web-ide/ladder/ld-*.js):
   stdlib, functions, types, KEYWORDS, fits
 };

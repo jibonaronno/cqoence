@@ -48,6 +48,13 @@ const COMMANDS = {
     runtime.emit({ evt: "image", area: message.area, start: message.start,
       words: runtime.readImage(message.area, message.start, message.count) });
   },
+  // PLC files (files.js): answered by fsList / fsData / fsWritten / fsRemoved /
+  // fsInfo events, or { evt: "error", cmd, code, msg }, possibly later (async storage).
+  fsList: runtime => runtime.files.list(),
+  fsInfo: runtime => runtime.files.info(),
+  fsRead: (runtime, message) => runtime.files.read(message),
+  fsWrite: (runtime, message) => runtime.files.write(message),
+  fsRemove: (runtime, message) => runtime.files.remove(message),
   imgWrite(runtime, message) {
     checkArea(message);
     const words = message.words;

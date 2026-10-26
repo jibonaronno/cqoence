@@ -104,6 +104,32 @@
   // Common surface: connect(), send(message), close(); callbacks
   // onmessage(event) and onstatus(connected, text).
 
+  // The simulator's "PLC flash" for the fs* commands (planB-Phase 4.md): the
+  // engine's memory adapter, kept in localStorage so files survive a reload.
+  // 1 MB, the size planned for the `plc` partition on the target.
+  const SIM_FLASH_KEY = "st-ide.plcflash";
+  const SIM_FLASH_BYTES = 1024 * 1024;
+
+  function simulatedFlash() {
+    return STEngine.files.createMemoryStorage({
+      capacity: SIM_FLASH_BYTES,
+      load() {
+        try {
+          return JSON.parse(localStorage.getItem(SIM_FLASH_KEY) || "null");
+        } catch (_error) {
+          return null;                               // private mode or broken text: start empty
+        }
+      },
+      save(files) {
+        try {
+          localStorage.setItem(SIM_FLASH_KEY, JSON.stringify(files));
+        } catch (_error) {
+          // Browser storage full or blocked: the files stay in memory for this session.
+        }
+      }
+    });
+  }
+
   class SimulatedDevice {
     constructor(options) {
       this.options = options || {};
@@ -122,7 +148,8 @@
         clock: () => performance.now(),
         cycleTimeMs: this.options.cycleTimeMs || 100,
         budget: 2000,
-        statsIntervalMs: 500
+        statsIntervalMs: 500,
+        storage: simulatedFlash()
       });
       this.protocol = new STEngine.Protocol(this.runtime, deliver);
       this.timer = setInterval(() => this.runtime.tick(), 2);

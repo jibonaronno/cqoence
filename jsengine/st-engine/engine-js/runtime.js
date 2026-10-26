@@ -6,10 +6,12 @@ const { VirtualMachine } = require("./vm");
 const { ScanScheduler } = require("./scheduler");
 const { Debugger } = require("./debugger");
 const { ProcessImage } = require("./image");
+const { FileService } = require("./files");
 
 class Runtime {
   // options: clock (required), binding | io, cycleTimeMs, budget, watchdogSteps,
-  //          statsIntervalMs, onEvent, image | imageSize (words per area, default 4000)
+  //          statsIntervalMs, onEvent, image | imageSize (words per area, default 4000),
+  //          storage (file adapter of the target, see files.js; without it fs* answer ENODEV)
   constructor(options = {}) {
     this.options = options;
     this.onEvent = options.onEvent || null;
@@ -19,6 +21,7 @@ class Runtime {
     this.vm = null;
     this.scheduler = null;
     this.debugger = null;
+    this.files = new FileService(options.storage || null, event => this.emit(event));
   }
 
   emit(event) {

@@ -1,6 +1,6 @@
 # Phase 4: Save and load ladder files
 
-Status: **4a done** (2026-10-26); 4b and 4c open.
+Status: **4a and 4b done** (2026-10-26); 4c open.
 
 ## Decisions (2026-10-26)
 
@@ -27,6 +27,25 @@ Status: **4a done** (2026-10-26); 4b and 4c open.
 - The example `.ld.json` files are now stored in the saved (canonical) layout, same content, so each one
   opens and saves back to identical bytes.
 - Tests: `test/ld-io.test.js` (7 tests; 110 pass). Browser smoke run: no console errors.
+
+## 4b result
+
+- `engine-js/files.js`: `FileService` answers `fsList` / `fsInfo` / `fsRead` / `fsWrite` / `fsRemove`
+  (protocol table in the README) over the adapter given as `Runtime({ storage })`: portable names,
+  16 KB chunks (`LIMITS.FILE_CHUNK_LENGTH`), files up to 256 KB (`FILE_MAX_LENGTH`), chunks in order,
+  atomic save (`<name>.tmp` + rename; on failure the temporary copy is removed and the old file kept),
+  errors with `code`, `ENODEV` without storage. Adapters may answer at once or later.
+- **Changed from the plan:** the memory adapter is `files.createMemoryStorage({ capacity, load, save })`
+  in the engine, not `platform/storage-memory.js`. It does no I/O, and being in the engine bundle lets
+  the browser simulator use it. `platform/STORAGE.md` documents the adapter interface and the planned
+  adapters per target (ESP32 LittleFS `plc` partition, STM32, RP2040, embedded Linux).
+- **Simulator:** `ide.js` gives the simulated PLC a 1 MB *simulated flash* (memory adapter kept in
+  `localStorage` key `st-ide.plcflash`), so PLC files survive a reload. The ESP32 firmware has no
+  adapter yet and answers `ENODEV`.
+- Tests: `test/files.js` (7 checks: names, chunks with non-ASCII text, order, atomic save on a full
+  flash, remove / missing / info / no storage, persist hooks, asynchronous adapter); it is also bundled
+  (`dist/files.bundle.js`) and run by `npm run test:portable`, the JerryScript-compatible way. 111 tests
+  pass. In Chromium: write, list and read on the simulated PLC, also after a reload; no console errors.
 
 ## What Phase 4 was planned to do (planA.md §Phase 4, planB.md items 19–20)
 
@@ -185,7 +204,7 @@ not a new mechanism.
 
 | File | Change |
 |---|---|
-| `platform/storage-memory.js` (new) | the adapter interface in memory, for Node tests; documents the interface |
+| `engine-js/files.js` (new; was planned as `platform/storage-memory.js`) | the file service and a memory adapter; `platform/STORAGE.md` documents the interface |
 | `engine-js/protocol.js`, `engine-js/runtime.js` | `fs*` commands with name rules, chunking and the atomic save, calling the adapter given in the options (`Runtime({ storage })`); without an adapter they answer `ENODEV` |
 | `web-ide/ide.js` | the simulator passes a browser *simulated flash* adapter (localStorage, 1 MB, survives reloads); a *Clear simulated flash* action |
 | `ld-io.js` (new, no DOM, Node-testable) | `openText(text, name)` → `{ ok, project, stage, title, errors, notes, compileErrors }`; `saveText(project)`; `fileName(project, current)`; `isDirty(project, savedText)`; autosave read/write with a storage adapter |
