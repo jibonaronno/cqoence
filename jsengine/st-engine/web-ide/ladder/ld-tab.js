@@ -541,6 +541,11 @@
         groups = groups.filter(g => g[0] !== "Blocks")
           .map(g => [g[0], g[1].filter(item => !(item[0].kind === "contact" && (item[0].mode === "P" || item[0].mode === "N")))]);
       }
+      // The file's FUNCTIONs as function boxes (plan D, D4): every one in the
+      // PROGRAM, only those above it inside an LD FUNCTION.
+      const fns = catalog.callableFunctions(this.scopeProject())
+        .map(p => [{ kind: "call", call: p.name }, "f", `${p.name} (${catalog.isLadderPou(p) ? "LD" : "ST"} function of this file)`]);
+      groups.splice(groups.findIndex(g => g[0] === "Boxes") + 1, 0, ["Functions", fns]);
       for (const [title, items] of groups) {
         const section = document.createElement("section");
         const h = document.createElement("h3");
@@ -564,8 +569,45 @@
           }
           section.append(item);
         }
+        if (title === "Functions") {
+          if (items.length === 0) {
+            const none = document.createElement("p");
+            none.className = "ld-help";
+            none.textContent = inFunction ? "No functions above this one." : "None yet: add them in the FUNCTIONS tab.";
+            section.append(none);
+          }
+          section.append(this.standardFunctionPicker());
+        }
         box.append(section);
       }
+    }
+
+    // A <select> of standard functions; choosing one inserts its function box.
+    standardFunctionPicker() {
+      const select = document.createElement("select");
+      select.className = "ld-stdfn";
+      select.title = "Standard function: insert its function box at the selection";
+      select.setAttribute("aria-label", "Insert a standard function box");
+      const first = document.createElement("option");
+      first.value = "";
+      first.textContent = "Standard function…";
+      select.append(first);
+      for (const [title, names] of catalog.standardFunctionGroups()) {
+        const group = document.createElement("optgroup");
+        group.label = title;
+        for (const name of names) {
+          const o = document.createElement("option");
+          o.value = name;
+          o.textContent = name;
+          group.append(o);
+        }
+        select.append(group);
+      }
+      select.addEventListener("change", () => {
+        if (select.value) this.editor.insert({ kind: "call", call: select.value });
+        select.value = "";
+      });
+      return select;
     }
 
     renderProblems() {

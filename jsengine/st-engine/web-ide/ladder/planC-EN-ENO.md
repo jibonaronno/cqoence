@@ -1,6 +1,7 @@
 # Plan C: EN/ENO in the ladder editor
 
-Status: **C1 done** (2026-10-23); C2 done as plan D phase D2; C3 open. The format is now **version 2**
+Status: **done.** C1 2026-10-23; C2 as plan D phase D2 (plus the block EN / ENO switch); C3's example
+(`examples/weigh-en-eno`), tests and docs came with C1 and plan D. The format is now **version 2**
 (`FORMAT-v2.md`, draft). It will be frozen after the IEC 61131-3 example programs have been tested.
 
 ## Decisions (2026-10-23)

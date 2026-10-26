@@ -44,11 +44,13 @@
         return { node: model.block(project, type, instance), side: "logic" };
       }
       case "call": {
-        // Every input listed and empty, so the property panel shows them all.
+        // A standard function starts with every input listed and empty (all are
+        // required). A FUNCTION of the file starts with none: an input that is
+        // not wired keeps its declared default, and the panel lists them all.
         const name = spec.call || "ADD";
         const { fn, names } = catalog.callParams(name, 2, catalog.pouTable(project));
         const args = {};
-        for (const n of names) args[n] = "";
+        if (!fn || !fn.user) for (const n of names) args[n] = "";
         return { node: model.call(project, fn ? fn.name : name, args), side: "logic" };
       }
       case "coil": return { node: model.coil(project, spec.mode || "normal", ""), side: "output" };
