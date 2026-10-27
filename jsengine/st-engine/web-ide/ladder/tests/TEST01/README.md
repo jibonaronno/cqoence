@@ -38,6 +38,7 @@ them in the simulator. Any failure goes to **Phase 4d**.
 | F06_01_LAG1 | F.6.1 | ST FB on a rung |
 | F06_02_DELAY | F.6.2 | ST FB (ARRAY, `MOD(...)`) on a rung |
 | F06_03_AVERAGE | F.6.3 | ST FB using DELAY, on a rung (the standard declares `EN` but uses `RUN`; declared `RUN`) |
+| F06_03_AVERAGE_CORRECTED | F.6.3, corrected | Same rung and DELAY; AVERAGE keeps the sum of the last N samples: after the FIFO call, `SUM := SUM + XIN - FIFO.XOUT`. Not in the standard; see the note below |
 | F06_04_INTEGRAL | F.6.4 | ST FB on a rung; power out of `Q` |
 | F06_05_DERIVATIVE | F.6.5 | ST FB on a rung |
 | F06_06_HYSTERESIS | F.6.6 | ST FB with no BOOL input, on the rung through `EN` |
@@ -56,7 +57,7 @@ After Phase 4d-3 (2026-10-27):
 
 | Result | Files |
 |---|---|
-| Opens, compiles, behaves as the standard's code says (VM scans in `test/ld-test01.test.js`) | F01, F02, F03, F05, F06_01, **F06_02, F06_03**, F06_04, F06_05, F06_06, F06_07, F06_09, F06_10, F06_12, F06_13, F07, F08 |
+| Opens, compiles, behaves as the standard's code says (VM scans in `test/ld-test01.test.js`) | F01, F02, F03, F05, F06_01, **F06_02, F06_03**, F06_03_AVERAGE_CORRECTED, F06_04, F06_05, F06_06, F06_07, F06_09, F06_10, F06_12, F06_13, F07, F08 |
 | Opens, but the ST does not compile (open arrays, 4d-5) | F06_11 |
 | Refused on open (stage 4; 4d-4, 4d-5) | F04 |
 
@@ -65,6 +66,8 @@ After Phase 4d-3 (2026-10-27):
 adds the new one, so SUM never takes in XIN. After a step from 10 to 20 with N = 4, XOUT settles at
 12.5 instead of 20. A running average would be `SUM := SUM + XIN - FIFO.XOUT` after the FIFO call.
 The file keeps the standard's code, and the test checks that the engine runs it exactly as written.
+**`F06_03_AVERAGE_CORRECTED`** is the corrected version. A step from 10 to 20 gives 12.5, 15, 17.5,
+then 20 from the N-th sample on.
 
 `test/ld-test01.test.js` lists the files still waiting for a Phase 4d step; every other file must open,
 compile and keep its saved layout.

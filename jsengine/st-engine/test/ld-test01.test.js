@@ -247,3 +247,13 @@ test("F06_11 DIFFEQ opens and reports the open array in its ST as a problem (no 
   assert.equal(r.compileErrors[0].path, "pous[0].source");
   assert.equal(r.compileErrors[0].converterBug, false);
 });
+
+test("F06_03 AVERAGE corrected: the mean of the last N samples", () => {
+  const p = plc("F06_03_AVERAGE_CORRECTED.ld.json");       // N 4
+  assert.equal(p.run(100, { XIN: 10.0 }).get("XOUT"), 10, "reset: XOUT = XIN");
+  const out = [];
+  for (let i = 0; i < 6; i++) out.push(p.run(100, { RUN: true, XIN: 20.0 }).get("XOUT"));
+  assert.deepEqual(out, [12.5, 15, 17.5, 20, 20, 20], "step 10 -> 20 reaches 20 after N samples");
+  const mixed = [4, 8, 0, 12].map(x => p.run(100, { XIN: x }).get("XOUT"));
+  assert.deepEqual(mixed, [16, 13, 8, 6], "mean of (20 20 20 4), (20 20 4 8), (20 4 8 0), (4 8 0 12)");
+});
