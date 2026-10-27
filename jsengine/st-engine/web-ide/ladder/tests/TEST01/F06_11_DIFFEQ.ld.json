@@ -2,14 +2,14 @@
   "format": "st-ide-ladder",
   "version": 2,
   "program": "F06_11_DIFFEQ",
-  "comment": "IEC 61131-3 Annex F F.6.11: general difference equation DIFFEQ, body in ST exactly as in the standard (A and B are open arrays ARRAY[1..] / ARRAY[0..] OF REAL). The rung leaves A and B unconnected: the program has no array variables to pass.",
+  "comment": "IEC 61131-3 Annex F F.6.11: general difference equation DIFFEQ, body in ST as in Ed.2 (fixed arrays A : ARRAY[1..127] OF REAL, B : ARRAY[0..127] OF REAL; the 1996 annex had open arrays). The program's coefficient arrays A_COEF and B_COEF are wired to the block's A and B pins. With A[1] = 0.5, B[0] = 0.5, M = 1, N = 0, as written the body gives XOUT(k) = 0.5 * XIN(k) + 0.5 * XOUT(k-2): A[I] multiplies XO[I] before the history shifts.",
   "pous": [
     {
       "id": "p1",
       "name": "DIFFEQ",
       "kind": "FUNCTION_BLOCK",
-      "comment": "IEC 61131-3 Annex F F.6.11",
-      "source": "FUNCTION_BLOCK DIFFEQ\nVAR_INPUT\n  RUN : BOOL;                 (* 1 = run, 0 = reset *)\n  XIN : REAL;\n  A : ARRAY[1..] OF REAL;     (* Input coefficients *)\n  M : INT;                    (* Length of input history *)\n  B : ARRAY[0..] OF REAL;     (* Output coefficients *)\n  N : INT;                    (* Length of output history *)\nEND_VAR\nVAR_OUTPUT XOUT : REAL := 0.0; END_VAR\nVAR (* NOTE : Manufacturer may specify other array sizes *)\n  XI : ARRAY [0..128] OF REAL;   (* Input history *)\n  XO : ARRAY [0..128] OF REAL;   (* Output history *)\n  I : INT;\nEND_VAR\nXO[0] := XOUT; XI[0] := XIN;\nXOUT := B[0] * XIN;\nIF RUN THEN\n  FOR I := M TO 1 BY -1 DO\n    XOUT := XOUT + A[I] * XO[I]; XO[I] := XO[I-1];\n  END_FOR;\n  FOR I := N TO 1 BY -1 DO\n    XOUT := XOUT + B[I] * XI[I]; XI[I] := XI[I-1];\n  END_FOR;\nELSE\n  FOR I := 1 TO M DO XO[I] := 0.0; END_FOR;\n  FOR I := 1 TO N DO XI[I] := 0.0; END_FOR;\nEND_IF;\nEND_FUNCTION_BLOCK"
+      "comment": "IEC 61131-3 Annex F F.6.11 (Ed.2 text)",
+      "source": "FUNCTION_BLOCK DIFFEQ\nVAR_INPUT\n  RUN : BOOL;                    (* 1 = run, 0 = reset *)\n  XIN : REAL;\n  A : ARRAY[1..127] OF REAL;     (* Input coefficients *)\n  M : INT;                       (* Length of input history *)\n  B : ARRAY[0..127] OF REAL;     (* Output coefficients *)\n  N : INT;                       (* Length of output history *)\nEND_VAR\nVAR_OUTPUT XOUT : REAL := 0.0; END_VAR\nVAR (* NOTE : Manufacturer may specify other array sizes *)\n  XI : ARRAY [0..127] OF REAL;   (* Input history *)\n  XO : ARRAY [0..127] OF REAL;   (* Output history *)\n  I : INT;\nEND_VAR\nXO[0] := XOUT; XI[0] := XIN;\nXOUT := B[0] * XIN;\nIF RUN THEN\n  FOR I := M TO 1 BY -1 DO\n    XOUT := XOUT + A[I] * XO[I]; XO[I] := XO[I-1];\n  END_FOR;\n  FOR I := N TO 1 BY -1 DO\n    XOUT := XOUT + B[I] * XI[I]; XI[I] := XI[I-1];\n  END_FOR;\nELSE\n  FOR I := 1 TO M DO XO[I] := 0.0; END_FOR;\n  FOR I := 1 TO N DO XI[I] := 0.0; END_FOR;\nEND_IF;\nEND_FUNCTION_BLOCK"
     }
   ],
   "variables": [
@@ -24,7 +24,7 @@
       "name": "XIN",
       "type": "REAL",
       "section": "VAR_INPUT",
-      "init": "1.0"
+      "init": "0.0"
     },
     {
       "name": "M",
@@ -37,7 +37,7 @@
       "name": "N",
       "type": "INT",
       "section": "VAR_INPUT",
-      "init": "1",
+      "init": "0",
       "comment": "Length of output history"
     },
     {
@@ -51,6 +51,20 @@
       "section": "VAR_OUTPUT",
       "address": "%QX0.0",
       "comment": "DIFFEQ.ENO"
+    },
+    {
+      "name": "A_COEF",
+      "type": "ARRAY[1..127] OF REAL",
+      "section": "VAR",
+      "init": "[0.5, 126(0.0)]",
+      "comment": "A: input coefficients"
+    },
+    {
+      "name": "B_COEF",
+      "type": "ARRAY[0..127] OF REAL",
+      "section": "VAR",
+      "init": "[0.5, 127(0.0)]",
+      "comment": "B: output coefficients"
     },
     {
       "name": "DEQ",
@@ -78,7 +92,9 @@
             "powerOut": "ENO",
             "pins": {
               "XIN": "XIN",
+              "A": "A_COEF",
               "M": "M",
+              "B": "B_COEF",
               "N": "N"
             },
             "outs": {

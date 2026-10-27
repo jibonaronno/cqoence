@@ -28,7 +28,12 @@ test("operands are variables or literals", () => {
   assert.equal(classifyOperand("INT#5").type, "INT");
   assert.equal(classifyOperand("'txt'").type, "STRING");
   assert.equal(classifyOperand("A + B").kind, "bad");
-  assert.equal(classifyOperand("T1.Q").kind, "bad");
+  assert.deepEqual(classifyOperand(" T1 . Q "), { kind: "member", name: "T1.Q", instance: "T1", pin: "Q" });
+  assert.equal(classifyOperand("A.B.C").kind, "bad");
+  assert.deepEqual(classifyOperand("STK[ PTR ]"), { kind: "element", name: "STK[PTR]", array: "STK", subs: [{ name: "PTR" }] });
+  assert.deepEqual(classifyOperand("M[-1, 2]").subs, [{ value: -1 }, { value: 2 }]);
+  assert.equal(classifyOperand("A[I - 1]").kind, "bad");
+  assert.equal(classifyOperand("A[1.5]").kind, "bad");
   assert.equal(classifyOperand("1; X := 2").kind, "bad");
   assert.equal(classifyOperand("").kind, "bad");
 });
@@ -211,4 +216,87 @@ test("the complete example of FORMAT-v2.md §9 is valid", () => {
   const md = fs.readFileSync(path.join(__dirname, "..", "web-ide", "ladder", "FORMAT-v2.md"), "utf8");
   const json = /## 9\.[\s\S]*?```json\n([\s\S]*?)```/.exec(md)[1];
   assert.deepEqual(messages(JSON.parse(json)), []);
+});
+
+// FORMAT-v2 §4.1 `instance.output`: IEC 61131-3 Table 32 lets a block's outputs
+// be read outside the block, never written; its inputs are not accessible.
+test("instance.output: outputs are read anywhere a rung reads, never written", () => {
+  const pous = [{ id: "p1", name: "FB_Pump", kind: "FUNCTION_BLOCK",
+    source: "FUNCTION_BLOCK FB_Pump\nVAR_INPUT Run : BOOL; END_VAR\nVAR_OUTPUT Ok : BOOL; Speed : INT; END_VAR\nOk := Run; Speed := 5;\nEND_FUNCTION_BLOCK" }];
+  const vars = [v("T1", "TON"), v("C1", "CTU"), v("P1", "FB_Pump"), v("A", "BOOL"), v("N", "INT"), v("E", "TIME")];
+  const no = (id, name, kind) => ({ id, contact: kind || "NO", var: name });
+  const good = project(vars, [
+    rung("r1", { id: "n1", series: [no("n2", "t1.q"), no("n3", "C1.Q", "P"), no("n4", "P1.Ok", "NC"), no("n5", "T1.ENO")] }, [coil("o1", "A")]),
+    rung("r2", { id: "n6", compare: "GE", left: "T1.ET", right: "T#2s" }, [{ id: "o2", move: "P1.Speed", to: "N" }]),
+    rung("r3", { id: "n7", call: "ADD", args: { IN1: "C1.CV", IN2: "P1.Speed" }, out: "N" }, [{ id: "o3", move: "T1.ET", to: "E" }])
+  ], { pous });
+  assert.deepEqual(messages(good), []);
+
+  const bad = project(vars, [
+    rung("r1", { id: "n1", series: [no("n2", "X.Q"), no("n3", "A.Q"), no("n4", "T1.QQ"), no("n5", "T1.ET"), no("n6", "T1.IN")] }, [coil("o1", "T1.Q")]),
+    rung("r2", null, [{ id: "o2", move: "1", to: "C1.CV" }, coil("o3", "P1.Run")]),
+    rung("r3", { id: "n7", call: "ADD", args: { IN1: "N", IN2: "1" }, out: "P1.Speed" }, [coil("o4", "A")])
+  ], { pous });
+  assert.deepEqual(messages(bad), [
+    'rungs[0].logic.series[0].var: undeclared variable "X"',
+    'rungs[0].logic.series[1].var: "A" is not a function block instance, so "A.Q" has no meaning',
+    'rungs[0].logic.series[2].var: TON has no output "QQ"',
+    'rungs[0].logic.series[3].var: contact needs BOOL, "T1.ET" is TIME',
+    'rungs[0].logic.series[4].var: "T1.IN" is an input of TON; only outputs can be read outside the block (IEC 61131-3 Table 32)',
+    'rungs[0].outputs[0].var: "T1.Q" is an output of T1 and can only be read (IEC 61131-3 Table 32)',
+    'rungs[1].outputs[0].to: "C1.CV" is an output of C1 and can only be read (IEC 61131-3 Table 32)',
+    'rungs[1].outputs[1].var: "P1.Run" is an input of FB_Pump; inputs are set only by the block call (IEC 61131-3 Table 32)',
+    'rungs[2].logic.out: "P1.Speed" is an output of P1 and can only be read (IEC 61131-3 Table 32)'
+  ]);
+});
+
+test("instance.output inside an LD FUNCTION: a FUNCTION has no instances", () => {
+  const doc = project([v("A", "BOOL")], [], { pous: [{ id: "f1", name: "Fn", kind: "FUNCTION", language: "LD", returnType: "BOOL",
+    variables: [v("X", "BOOL", "VAR_INPUT")],
+    rungs: [rung("f1r1", { id: "f1n1", contact: "NO", var: "X.Q" }, [coil("f1o1", "Fn")])] }] });
+  assert.deepEqual(messages(doc), ['pous[0].rungs[0].logic.var: "X" is not a function block instance, so "X.Q" has no meaning']);
+});
+
+test("call box: out may be one of its inputs; types are still checked", () => {
+  const vars = [v("X", "INT"), v("Y", "BOOL")];
+  const box = (call, args, out) => [rung("r1", { id: "n1", call, args, out }, [coil("o1", "Y")])];
+  assert.deepEqual(messages(project(vars, box("SUB", { IN1: "X", IN2: "1" }, "X"))), []);
+  assert.deepEqual(messages(project(vars, box("LT", { IN1: "X", IN2: "0" }, "X"))), ["rungs[0].logic: assignment to X: cannot assign BOOL to INT"]);
+});
+
+// FORMAT-v2 §3, §4.1: ARRAY variables and elements (Phase 4d-5).
+test("arrays: declarations, initialisers, elements, whole arrays on array pins", () => {
+  const pous = [{ id: "p1", name: "SUM3", kind: "FUNCTION_BLOCK",
+    source: "FUNCTION_BLOCK SUM3\nVAR_INPUT RUN : BOOL; A : ARRAY[1..3] OF REAL; END_VAR\nVAR_OUTPUT S : REAL; H : ARRAY[1..3] OF REAL; END_VAR\nS := A[1] + A[2] + A[3]; H := A;\nEND_FUNCTION_BLOCK" }];
+  const vars = [v("STK", "ARRAY[0..127] OF INT", "VAR", { init: "[128(0)]" }), v("F", "array [1..3] of BOOL"), v("K", "ARRAY[1..3] OF REAL", "VAR", { init: "[1.0, 2.0, 3.0]" }),
+    v("M2", "ARRAY[0..1, 0..2] OF INT"), v("PTR", "INT"), v("X", "INT"), v("Y", "BOOL"), v("R", "REAL"), v("S1", "SUM3"), v("H", "ARRAY[1..3] OF REAL")];
+  const good = project(vars, [
+    rung("r1", { id: "n1", series: [{ id: "n2", contact: "NO", var: "F[1]" }, { id: "n3", contact: "P", var: "F[ PTR ]" },
+      { id: "n4", compare: "GT", left: "STK[PTR]", right: "M2[1, 2]" }] }, [coil("o1", "F[3]"), { id: "o2", move: "X", to: "STK[PTR]" }]),
+    rung("r2", { id: "n5", call: "ADD", args: { IN1: "STK[PTR]", IN2: "1" }, out: "STK[PTR]" }, [{ id: "o3", func: "SUB", args: ["STK[0]", "1"], out: "M2[0, 0]" }]),
+    rung("r3", { id: "n6", block: "SUM3", instance: "S1", pins: { A: "K" }, outs: { S: "R", H: "H" } }, [coil("o4", "Y")])
+  ], { pous });
+  assert.deepEqual(messages(good), []);
+
+  const bad = project(vars.concat([v("Q", "REAL"), v("B1", "ARRAY[3..1] OF INT"), v("B2", "ARRAY[0..3] OF TON"), v("B3", "ARRAY[0..3] OF INT", "VAR", { address: "%MW0" }),
+    v("B4", "ARRAY[0..1] OF INT", "VAR", { init: "[1, 2, 3]" }), v("B5", "ARRAY[1..2] OF REAL")]), [
+    rung("r1", { id: "n1", series: [{ id: "n2", contact: "NO", var: "F[4]" }, { id: "n3", contact: "NO", var: "F[Q]" }, { id: "n4", contact: "NO", var: "X[1]" },
+      { id: "n5", contact: "NO", var: "M2[1]" }, { id: "n6", contact: "NO", var: "F" }] }, [coil("o1", "STK[0]")]),
+    rung("r2", { id: "n7", block: "SUM3", instance: "S1", pins: { A: "B5" } }, [{ id: "o2", move: "STK", to: "X" }, { id: "o3", move: "F[I - 1]", to: "Y" }])
+  ], { pous });
+  assert.deepEqual(messages(bad), [
+    "variables[11].type: array bounds 3..1: the lower bound is above the upper bound",
+    "variables[12].type: array elements must be of an elementary type",
+    "variables[13].address: an array cannot have an address",
+    'variables[14].init: "[1, 2, 3]" is not a valid ARRAY[0..1] OF INT initial value (Too many initial values for array)',
+    'rungs[0].logic.series[0].var: "F[4]": subscript 4 is outside 1..3',
+    'rungs[0].logic.series[1].var: "F[Q]": subscript "Q" must be an integer variable, not REAL',
+    'rungs[0].logic.series[2].var: "X" is not an array, so "X[1]" has no meaning',
+    'rungs[0].logic.series[3].var: M2 has 2 dimension(s), "M2[1]" gives 1 subscript(s)',
+    'rungs[0].logic.series[4].var: contact needs BOOL, "F" is ARRAY[1..3] OF BOOL',
+    "rungs[0].outputs[0].var: coil needs BOOL, \"STK[0]\" is INT",
+    'rungs[1].logic.pins.A: needs ARRAY[1..3] OF REAL, "B5" is ARRAY[1..2] OF REAL',
+    'rungs[1].outputs[0].move: "STK" is an array (ARRAY[0..127] OF INT); use an element such as STK[0]',
+    'rungs[1].outputs[1].move: "F[I - 1]": an array subscript must be an integer literal or a variable'
+  ]);
 });

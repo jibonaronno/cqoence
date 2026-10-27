@@ -20,10 +20,10 @@ them in the simulator. Any failure goes to **Phase 4d**.
   2. firing rungs: R the source steps, S the target steps;
   3. action rungs: N actions are normal coils, S and R actions are set and reset coils.
 
-  Initial steps have `init: TRUE`. A step time `X.T >= t` is a TON on the step.
+  Initial steps have `init: TRUE`. A step time `X.T >= t` is a TON on the step, placed in the
+  transition rung. Block outputs are read directly, as in the standard (`BLINK.Q`, `LEVEL_CTR.Q`).
 - Text kept exactly as the standard wrote it, even where it fails today, so the test shows the gap.
-  Examples: contacts on `FWD_MON.CMD`, `ARRAY` variables, `Q := 0` for a BOOL, `MOD(a, b)`, and the
-  open arrays in DIFFEQ. The only corrections are obvious typos in the standard; each one is named in
+  Examples: `ARRAY` variables, `Q := 0` for a BOOL, `MOD(a, b)`. DIFFEQ follows the Ed.2 text. The only corrections are obvious typos in the standard; each one is named in
   that file's `comment`.
 
 ## Files
@@ -38,51 +38,64 @@ them in the simulator. Any failure goes to **Phase 4d**.
 | F06_01_LAG1 | F.6.1 | ST FB on a rung |
 | F06_02_DELAY | F.6.2 | ST FB (ARRAY, `MOD(...)`) on a rung |
 | F06_03_AVERAGE | F.6.3 | ST FB using DELAY, on a rung (the standard declares `EN` but uses `RUN`; declared `RUN`) |
+| F06_03_AVERAGE_CORRECTED | F.6.3, corrected | Same rung and DELAY; AVERAGE keeps the sum of the last N samples: after the FIFO call, `SUM := SUM + XIN - FIFO.XOUT`. Not in the standard; see the note below |
 | F06_04_INTEGRAL | F.6.4 | ST FB on a rung; power out of `Q` |
 | F06_05_DERIVATIVE | F.6.5 | ST FB on a rung |
 | F06_06_HYSTERESIS | F.6.6 | ST FB with no BOOL input, on the rung through `EN` |
 | F06_07_LIMITS_ALARM | F.6.7 | FBD figure: DIV / SUB / ADD boxes with an `@` wire, two HYSTERESIS blocks, `>=1` as a parallel |
 | F06_09_ANALOG_MONITOR | F.6.8 + F.6.9 | FBD figure: four LIMITS_ALARM blocks, `>=1` of their QH. No STRUCT yet, so `L : ANALOG_LIMITS` is ten inputs `L_HS` … `L_LS` |
 | F06_10_PID | F.6.10 | ST FB PID (uses INTEGRAL, DERIVATIVE) on a rung |
-| F06_11_DIFFEQ | F.6.11 | ST FB with open arrays `ARRAY[1..] OF REAL`, on a rung |
+| F06_11_DIFFEQ | F.6.11 | ST FB, Ed.2 text with fixed arrays, on a rung; the program's arrays `A_COEF`, `B_COEF` (with initial coefficients) wired to the `A` and `B` pins |
 | F06_12_RAMP | F.6.12 | ST FB on a rung; power out of `BUSY` |
 | F06_13_TRANSFER | F.6.13 | ST FB (uses INTEGRAL) on a rung |
-| F07_GRAVEL | F.7 program GRAVEL | Three SFCs and the FBD action of figure F.6. Addresses from figure F.8. Timer presets are example values |
+| F07_GRAVEL | F.7 program GRAVEL | Three SFCs and the FBD action of figure F.6: the blinker `/BLANK.Q → BLINK → BLANK` and `PULSE → LEVEL_CTR` as chained blocks, `BLINK.Q`, `LEVEL_CTR.Q` and `LEVEL_CTR.CV` read directly. Addresses from figure F.8. Timer presets are example values |
 | F08_AGV | F.8 program AGV | Two SFCs of figure F.12. Addresses from figure F.11 |
 
-## Status when the files were made (Node: open → validate → generate → compile)
+## Status (Node: open → validate → generate → compile; `test/ld-test01.test.js`)
 
-| Result | Files |
-|---|---|
-| Opens, compiles, behaves as the standard says (checked in the VM) | F01, F02, F05, F06_01, F06_04, F06_05, F06_10, F07, F08 |
-| Opens, but the ST does not compile | F06_03, F06_06, F06_07, F06_09, F06_12, F06_13 |
-| Refused on open (stage 4) | F03, F04 |
-| The editor crashes on open (TypeError in `ld-catalog.powerPin`) | F06_02, F06_11 |
+After Phase 4d-5a (2026-10-27): **all files open, compile and behave as the standard's code says** (VM
+scans for each one in `test/ld-test01.test.js`).
 
-Problems found (candidates for Phase 4d):
+**Note on F06_03 AVERAGE.** The standard's own code is wrong, both in Annex F 1996 and in Ed.2. It runs
+`SUM := SUM - FIFO.XOUT; FIFO(...); SUM := SUM + FIFO.XOUT;`, which subtracts the old FIFO output and
+adds the new one, so SUM never takes in XIN. After a step from 10 to 20 with N = 4, XOUT settles at
+12.5 instead of 20. A running average would be `SUM := SUM + XIN - FIFO.XOUT` after the FIFO call.
+The file keeps the standard's code, and the test checks that the engine runs it exactly as written.
+**`F06_03_AVERAGE_CORRECTED`** is the corrected version. A step from 10 to 20 gives 12.5, 15, 17.5,
+then 20 from the N-th sample on.
 
-1. **Contacts on FB outputs** (`FWD_MON.CMD`), as the IEC drawing shows them, are refused:
-   "undeclared variable". Affects F03.
-2. **ARRAY variables and operands** (`STK : ARRAY[0..127] OF INT`, `STK[PTR]` in a move): unknown type
-   and "not a variable name". Affects F04.
-3. **A function box whose result is also its input** (`PTR := SUB(PTR, 1)`, drawn in STACK_INT) is
-   refused with "Duplicate declaration of PTR". Reproduced with a minimal file. Affects F04.
-4. **BOOL literals `0` and `1`** (`Q : BOOL := 0`, `BUSY := 0`, `RUN := 1`) do not compile. Ed.2 2.2.1:
-   "Boolean data shall be represented by integer literals with the value zero (0) or one (1), or the
-   keywords FALSE or TRUE". Affects F06_06, F06_07, F06_09, F06_12, F06_13.
-5. **`MOD(a, b)` as a function call** (Table 24 #16a) does not parse; only the operator `a MOD b`
-   works. Affects F06_02, F06_03.
-6. **Crash:** a block whose ST FUNCTION_BLOCK has a parse error (5 or 7) makes code generation
-   throw a TypeError. It should report the parse error instead. Affects F06_02, F06_11.
-7. **Open arrays `ARRAY[1..] OF REAL`** as VAR_INPUT (F.6.11, a 1996 form; Ed.3 writes `ARRAY[*]`)
-   are not supported. Affects F06_11.
-8. **Not in format v2 at all:** jumps and labels with `<RETURN>` (F.4), TYPE / STRUCT (F.6.8),
-   `VAR RETAIN` (F.7 LEVEL_CTR), SFC. These examples use the equivalents described above.
+**Note on F06_11 DIFFEQ.** The file uses the Ed.2 text, with fixed arrays `A : ARRAY[1..127] OF REAL` and
+`B : ARRAY[0..127] OF REAL`; the 1996 annex had open arrays. In the body, `XOUT := XOUT + A[I] * XO[I]`
+reads `XO[I]` before `XO[I] := XO[I-1]` shifts the history. So `A[1]` multiplies the output from two
+scans back: with `A[1] = 0.5`, `B[0] = 0.5`, `XOUT(k) = 0.5 XIN(k) + 0.5 XOUT(k-2)`, and a step 0 → 1 gives
+0.5, 0.5, 0.75, 0.75, 0.875 … This may be intended (Ed.2 keeps it), but it differs from the usual
+`y(k-1)` form. The test checks that the engine runs it as written.
+
+`test/ld-test01.test.js` lists the files still waiting for a Phase 4d step; every other file must open,
+compile and keep its saved layout.
+
+Problems found (candidates for Phase 4d), with the example files that show each one:
+
+| # | Problem | Example files |
+|---|---|---|
+| 1 | ~~**Contacts on FB outputs** (`FWD_MON.CMD`), as the IEC drawing shows them, are refused: "undeclared variable"~~ **Done in 4d-1:** `instance.output` reads (FORMAT-v2 §4.1) | `F03_FWD_REV_MON.ld.json` (also used now by F05, F07) |
+| 2 | ~~**ARRAY variables and operands** (`STK : ARRAY[0..127] OF INT`, `STK[PTR]` in a move): unknown type and "not a variable name"~~ **Done in 4d-5a:** ARRAY variables, `name[i]` elements, whole arrays on array pins (FORMAT-v2 §3, §4.1) | `F04_STACK_INT.ld.json` (unchanged), `F06_11_DIFFEQ.ld.json` |
+| 3 | ~~**A function box whose result is also its input** (`PTR := SUB(PTR, 1)`, drawn in STACK_INT) is refused with "Duplicate declaration of PTR"~~ **Done in 4d-4:** `out` may be one of the box's inputs; the next box reads the new value | `F04_STACK_INT.ld.json` |
+| 4 | ~~**BOOL literals `0` and `1`** (`Q : BOOL := 0`, `BUSY := 0`, `RUN := 1`) do not compile~~ **Done in 4d-2:** `0` / `1` are FALSE / TRUE where a BOOL is expected (initial values, assignments, call arguments). Ed.2 2.2.1: "Boolean data shall be represented by integer literals with the value zero (0) or one (1), or the keywords FALSE or TRUE" | `F06_06_HYSTERESIS.ld.json`, `F06_07_LIMITS_ALARM.ld.json`, `F06_09_ANALOG_MONITOR.ld.json` (HYSTERESIS: `Q := 0`), `F06_12_RAMP.ld.json` (RAMP: `BUSY := 0`), `F06_13_TRANSFER.ld.json` (TRANSFER: `RUN := 1`) |
+| 5 | ~~**`MOD(a, b)` as a function call** (Table 24 #16a) does not parse; only the operator `a MOD b` works~~ **Done in 4d-3:** `MOD(a, b)` and `MOD(IN1 := a, IN2 := b)` call the standard function | `F06_02_DELAY.ld.json`, `F06_03_AVERAGE.ld.json` (both through DELAY) |
+| 6 | ~~**Crash:** a block whose ST FUNCTION_BLOCK does not parse makes code generation throw a TypeError in `ld-catalog.powerPin`~~ **Done in 4d-3:** a user POU whose ST does not parse (block, function box, wired box, `func`, `expr`) is reported at its own source line, never a crash | `F06_02_DELAY.ld.json`, `F06_11_DIFFEQ.ld.json` |
+| 7 | ~~**Open arrays `ARRAY[1..] OF REAL`** as VAR_INPUT~~ **Resolved in 4d-5a:** Ed.2 gives DIFFEQ fixed arrays (`ARRAY[1..127]`, `ARRAY[0..127]`); the file uses the Ed.2 text. Open arrays (`ARRAY[*]`, Ed.3) stay out | `F06_11_DIFFEQ.ld.json` |
+| 8a | **Jumps, labels and `<RETURN>`** are not in format v2; the file uses dispatch flags instead | `F04_STACK_INT.ld.json` |
+| 8b | **TYPE / STRUCT** are not in format v2; the structure is ten REAL inputs instead | `F06_09_ANALOG_MONITOR.ld.json` (`L : ANALOG_LIMITS`, F.6.8) |
+| 8c | **`VAR RETAIN`** is not in format v2; LEVEL_CTR is an ordinary variable | `F07_GRAVEL.ld.json` |
+| 8d | **SFC** is not in format v2; the steps are drawn as BOOLs in ladder | `F05_MIX_2_BRIX.ld.json`, `F07_GRAVEL.ld.json`, `F08_AGV.ld.json` |
 
 ## Quick manual checks
 
 The scan period should match `CYCLE` (100 ms) for the F.6 examples.
 
+- **F03:** AUTO + AUTO_FWD → FWD_CMD. Add AUTO_REV → both commands off, FWD_REV_ALRM and KLAXON
+  latched. Both off + ACK → clear. AUTO_FWD with no FWD_FDBK for 5 s → FWD_ALRM and KLAXON.
 - **F02:** AUTO_MODE + AUTO_CMD → CMD. Without FDBK, ALRM comes on after 5 s. ACK does not clear ALRM
   while CMD is on, but does once CMD is off.
 - **F05:**

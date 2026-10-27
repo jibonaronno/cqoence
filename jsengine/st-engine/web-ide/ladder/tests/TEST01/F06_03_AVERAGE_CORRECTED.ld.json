@@ -1,0 +1,100 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "F06_03_AVERAGE_CORRECTED",
+  "comment": "IEC 61131-3 Annex F F.6.3 corrected: as printed (1996 and Ed.2), AVERAGE runs SUM := SUM - FIFO.XOUT; FIFO(...); SUM := SUM + FIFO.XOUT, so XIN never enters SUM and a step from 10 to 20 settles at 12.5 (see F06_03_AVERAGE). Here SUM is the sum of the last N samples: after the FIFO call, SUM := SUM + XIN - FIFO.XOUT (the sample leaving the window), so the average reaches the new value after N samples. DELAY (F.6.2) unchanged.",
+  "pous": [
+    {
+      "id": "p1",
+      "name": "DELAY",
+      "kind": "FUNCTION_BLOCK",
+      "comment": "IEC 61131-3 Annex F F.6.2",
+      "source": "FUNCTION_BLOCK DELAY   (* N-sample delay *)\nVAR_INPUT\n  RUN : BOOL;     (* 1 = run, 0 = reset *)\n  XIN : REAL;\n  N : INT;        (* 0 <= N < 128 or manufacturer-specified maximum value *)\nEND_VAR\nVAR_OUTPUT XOUT : REAL; END_VAR   (* Delayed output *)\nVAR X : ARRAY [0..127] OF REAL;   (* N-Element queue with FIFO discipline *)\n    I, IXIN, IXOUT : INT := 0;\nEND_VAR\nIF RUN THEN IXIN := MOD(IXIN + 1, 128); X[IXIN] := XIN;\n            IXOUT := MOD(IXOUT + 1, 128); XOUT := X[IXOUT];\nELSE XOUT := XIN; IXIN := N; IXOUT := 0;\n     FOR I := 0 TO N DO X[I] := XIN; END_FOR;\nEND_IF;\nEND_FUNCTION_BLOCK"
+    },
+    {
+      "id": "p2",
+      "name": "AVERAGE",
+      "kind": "FUNCTION_BLOCK",
+      "comment": "IEC 61131-3 Annex F F.6.3, corrected running sum",
+      "source": "FUNCTION_BLOCK AVERAGE\nVAR_INPUT\n  RUN : BOOL;     (* 1 = run, 0 = reset *)\n  XIN : REAL;     (* Input variable *)\n  N : INT;        (* 0 <= N < 128 or manufacturer-specified maximum value *)\nEND_VAR\nVAR_OUTPUT XOUT : REAL; END_VAR   (* Averaged output *)\nVAR SUM : REAL := 0.0;            (* Sum of the last N samples *)\n    FIFO : DELAY;                 (* N-Element FIFO *)\nEND_VAR\nFIFO(RUN := RUN, XIN := XIN, N := N);\nIF RUN THEN SUM := SUM + XIN - FIFO.XOUT;   (* newest sample in, sample N scans old out *)\n            XOUT := SUM / N;\nELSE SUM := N * XIN; XOUT := XIN;\nEND_IF;\nEND_FUNCTION_BLOCK"
+    }
+  ],
+  "variables": [
+    {
+      "name": "RUN",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "1 = run, 0 = reset"
+    },
+    {
+      "name": "XIN",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "10.0",
+      "comment": "Input variable"
+    },
+    {
+      "name": "N",
+      "type": "INT",
+      "section": "VAR_INPUT",
+      "init": "4",
+      "comment": "Samples, 0 <= N < 128"
+    },
+    {
+      "name": "XOUT",
+      "type": "REAL",
+      "section": "VAR_OUTPUT",
+      "comment": "Averaged output"
+    },
+    {
+      "name": "RUNNING",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "comment": "AVERAGE.ENO"
+    },
+    {
+      "name": "AVG",
+      "type": "AVERAGE",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "Running average",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "RUN"
+          },
+          {
+            "id": "n3",
+            "block": "AVERAGE",
+            "instance": "AVG",
+            "powerIn": "RUN",
+            "powerOut": "ENO",
+            "pins": {
+              "XIN": "XIN",
+              "N": "N"
+            },
+            "outs": {
+              "XOUT": "XOUT"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "RUNNING"
+        }
+      ]
+    }
+  ]
+}

@@ -235,3 +235,77 @@ test("FORMAT-v2.md §9: motor latch, timer and counter behave like the ladder", 
   scan(false, true, 100);
   assert.equal(motor(), false, "stop breaks the latch");
 });
+
+test("instance.output operands are copied into the ST as written (FORMAT-v2 §4.1)", () => {
+  const doc = project([v("A", "BOOL"), v("Y", "BOOL"), v("N", "INT"), v("T1", "TON"), v("C1", "CTU")], [
+    { id: "r1", logic: { id: "n1", series: [no("n2", "A"), { id: "n3", block: "TON", instance: "T1", pins: { PT: "T#1s" } }] }, outputs: [coil("o1", "Y")] },
+    { id: "r2", logic: { id: "n4", series: [{ id: "n5", contact: "P", var: "T1.Q" }, { id: "n6", block: "CTU", instance: "C1", pins: { PV: "3" } }] }, outputs: [coil("o2", "Y")] },
+    { id: "r3", logic: { id: "n7", series: [{ id: "n8", contact: "NC", var: "C1.Q" }, { id: "n9", call: "ADD", args: { IN1: "C1.CV", IN2: "1" } }] },
+      outputs: [{ id: "o3", move: "@n9", to: "N" }] }
+  ]);
+  const r = load(doc);
+  assert.equal(r.runnable, true, JSON.stringify(r.compile.errors));
+  const st = body(r.compile.generated.st);
+  assert.ok(st.includes("LD_RT_1(CLK := T1.Q);"), st.join("\n"));
+  assert.ok(st.includes("LD_R_1 := ADD(EN := NOT C1.Q, IN1 := C1.CV, IN2 := 1, ENO => LD_ENO_1);"), st.join("\n"));
+  assert.ok(r.compile.generated.hidden.some(h => h.name === "LD_R_1" && h.type === "INT"), "result typed from CTU.CV");
+});
+
+test("a user POU whose ST does not parse is reported at its source, wherever it is used", () => {
+  const fb = { id: "p1", name: "FB1", kind: "FUNCTION_BLOCK",
+    source: "FUNCTION_BLOCK FB1\nVAR_INPUT RUN : BOOL; END_VAR\nVAR_OUTPUT Q : BOOL; END_VAR\nQ := RUN +;\nEND_FUNCTION_BLOCK" };
+  const fn = { id: "p2", name: "FN1", kind: "FUNCTION", source: "FUNCTION FN1 : INT\nVAR_INPUT X : INT; END_VAR\nFN1 := X +;\nEND_FUNCTION" };
+  const vars = [v("A", "BOOL"), v("N", "INT"), v("I", "FB1")];
+  const uses = {
+    "block with default power pins": { id: "n1", block: "FB1", instance: "I" },
+    "block with pins and outs": { id: "n1", block: "FB1", instance: "I", powerIn: "RUN", powerOut: "Q", pins: { X: "N" }, outs: { Y: "N" } },
+    "function box": { id: "n1", call: "FN1", args: { X: "N" }, out: "N" },
+    "function box wired on": { id: "n1", series: [{ id: "n2", call: "FN1", args: { X: "N" } }, { id: "n3", call: "ADD", args: { IN1: "@n2", IN2: "1" }, out: "N" }] },
+    "expr": { id: "n1", expr: "FN1(N) > 0" }
+  };
+  for (const name of Object.keys(uses)) {
+    const r = check.checkText(JSON.stringify(project(vars, [{ id: "r1", logic: uses[name], outputs: [coil("o1", "A")] }], { pous: [fb, fn] })));
+    assert.equal(r.ok, true, `${name}: ${check.formatErrors(r.errors || [])}`);
+    assert.equal(r.runnable, false, name);
+    assert.deepEqual(r.compile.errors.map(e => [e.path, e.userLine, e.converterBug]), [["pous[0].source", 4, false]], name);
+  }
+});
+
+// IEC 61131-3 Annex F.4 (STACK_INT, POP_STK): PTR := SUB(PTR, 1), then EMPTY := LT(PTR, 0)
+// reads the new PTR. A box's result may go back into one of its own inputs.
+test("a function box may store its result in one of its inputs; the next box reads the new value", () => {
+  const twice = { id: "p1", name: "Twice", kind: "FUNCTION", source: "FUNCTION Twice : INT\nVAR_INPUT X : INT; END_VAR\nTwice := X * 2;\nEND_FUNCTION" };
+  const doc = project([v("A", "BOOL", { init: "TRUE" }), v("PTR", "INT", { init: "2" }), v("EMPTY", "BOOL"), v("N", "INT", { init: "1" }), v("M", "INT", { init: "3" }), v("Y", "BOOL")], [
+    { id: "r1", logic: { id: "n1", series: [no("n2", "A"),
+      { id: "n3", call: "SUB", args: { IN1: "PTR", IN2: "1" }, out: "PTR" },
+      { id: "n4", call: "LT", args: { IN1: "PTR", IN2: "0" }, out: "EMPTY" }] }, outputs: [coil("o1", "Y")] },
+    { id: "r2", logic: { id: "n5", call: "Twice", args: { X: "N" }, out: "N" }, outputs: [{ id: "o2", func: "ADD", args: ["M", "1"], out: "M" }] }
+  ], { pous: [twice] });
+  const r = load(doc);
+  assert.equal(r.runnable, true, JSON.stringify(r.compile.errors));
+  const vm = new VirtualMachine(r.compile.generated.st);
+  const scan = () => { vm.scan({}, { now: 0 }); return [vm.get("PTR"), vm.get("EMPTY"), vm.get("N"), vm.get("M")]; };
+  assert.deepEqual([scan(), scan(), scan()], [[1, false, 2, 4], [0, false, 4, 5], [-1, true, 8, 6]]);
+});
+
+// FORMAT-v2 §3, §4.1: array variables and elements are copied into the ST as written.
+test("arrays: elements in contacts, coils, boxes and moves; whole arrays into an LD FUNCTION", () => {
+  const sum = { id: "f1", name: "SUM3", kind: "FUNCTION", language: "LD", returnType: "INT",
+    variables: [v("A", "ARRAY[1..3] OF INT", { section: "VAR_INPUT" })],
+    rungs: [{ id: "f1r1", logic: { id: "f1n1", call: "ADD", args: { IN1: "A[1]", IN2: "A[2]", IN3: "A[3]" }, out: "SUM3" }, outputs: [coil("f1o1", "ENO")] }] };
+  const doc = project([v("T", "ARRAY[1..3] OF INT", { init: "[10, 20, 30]" }), v("F", "ARRAY[0..1] OF BOOL", { init: "[TRUE, FALSE]" }),
+    v("I", "INT", { init: "1" }), v("S", "INT"), v("Y", "BOOL")], [
+    { id: "r1", logic: { id: "n1", series: [no("n2", "F[0]"), { id: "n3", call: "ADD", args: { IN1: "T[I]", IN2: "1" }, out: "T[I]" }] },
+      outputs: [coil("o1", "F[1]"), { id: "o2", move: "T[3]", to: "T[2]" }] },
+    { id: "r2", logic: { id: "n4", call: "SUM3", args: { A: "T" }, out: "S" }, outputs: [coil("o3", "Y")] }
+  ], { pous: [sum] });
+  const r = load(doc);
+  assert.equal(r.runnable, true, JSON.stringify(r.compile.errors));
+  const st = r.compile.generated.st;
+  assert.match(st, /T : ARRAY\[1\.\.3\] OF INT := \[10, 20, 30\];/);
+  assert.match(st, /LD_R_1 := ADD\(EN := F\[0\], IN1 := T\[I\], IN2 := 1, ENO => LD_ENO_1\);/);
+  assert.ok(r.compile.generated.hidden.some(h => h.name === "LD_R_1" && h.type === "INT"), "result typed from the element");
+  const vm = new VirtualMachine(st);
+  vm.scan({}, { now: 0 });
+  assert.deepEqual([vm.get("T[1]"), vm.get("T[2]"), vm.get("T[3]"), vm.get("F[1]"), vm.get("S")], [11, 30, 30, true, 71]);
+});

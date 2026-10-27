@@ -114,13 +114,20 @@ ST, LD and FBD). An LD FUNCTION is its own scope:
 | Key | Type | Required | Rule |
 |---|---|---|---|
 | `name` | string | yes | ST identifier, not a keyword, unique (case-insensitive) |
-| `type` | string | yes | elementary type (`STEngine.types.isElementaryType`), a standard block (`FB_DEFS`), or a `FUNCTION_BLOCK` from `pous` |
+| `type` | string | yes | elementary type (`STEngine.types.isElementaryType`), a standard block (`FB_DEFS`), a `FUNCTION_BLOCK` from `pous`, or (v2) `ARRAY[lo..hi {, lo..hi}] OF <elementary type>` |
 | `section` | string | yes | `VAR`, `VAR_INPUT`, `VAR_OUTPUT` or `VAR_GLOBAL` |
-| `address` | string | no | `%I`/`%Q`/`%M` + `X`/`B`/`W`/`D`/`L` per `parseAddress`; `fits(size, type)` must hold; not allowed on block instances |
-| `init` | string | no | ST literal of the variable's type (`"TRUE"`, `"5"`, `"T#2s"`); not allowed on block instances |
+| `address` | string | no | `%I`/`%Q`/`%M` + `X`/`B`/`W`/`D`/`L` per `parseAddress`; `fits(size, type)` must hold; not allowed on block instances or arrays |
+| `init` | string | no | ST literal of the variable's type (`"TRUE"`, `"5"`, `"T#2s"`); for an array an ST array initialiser (`"[1, 2, 3]"`, `"[128(0)]"`); not allowed on block instances |
 | `comment` | string | no | |
 
 Emitted as `name AT address : type := init;`.
+
+**Arrays (v2).** IEC 61131-3 2.3.3.1, Table 12. `"type": "ARRAY[0..127] OF INT"`, in ST syntax and saved as
+typed:
+- bounds are integer literals (negative allowed) with `lo <= hi`, and the engine's size limits apply;
+- elements are of an elementary type (arrays of block instances come later);
+- open arrays (`ARRAY[*]`, Ed.3) are not part of v2;
+- arrays are allowed in the program and in LD FUNCTION variables.
 Bit numbers are 0..7 per byte (32 inputs = `%IX0.0`–`%IX3.7`). Which physical pin or
 expansion/Modbus module an address belongs to is defined in a separate hardware
 configuration file, not in the ladder file; an address with no mapped pin is still valid here.
@@ -156,7 +163,27 @@ them through `VAR_EXTERNAL`. The other sections go inside the PROGRAM.
   earlier in the **same rung** (drawing order: left to right, branches top to bottom) and return
   a value. It is the data wire from one box's result to the next box's input in an IEC drawing,
   for example `{ "IN1": "@f1n3" }`. Generated as the box's hidden result `LD_R_n`.
-- Targets (`to`, `out`, `outs` values) must be declared variables, never literals.
+- **Array elements (v2):** `name[s1 {, s2}]`, for example `STK[PTR]` or `M2[1, 0]`, may be used wherever a
+  variable of the element type may be: the contact and coil `var`, operands, and the targets `to`, `out`
+  and `outs`.
+  - Each subscript is an integer literal or an integer variable; expressions such as `XO[I-1]` belong
+    in `expr` / `execute`.
+  - A literal subscript is checked against the bounds on load.
+  - A variable subscript is checked at run time: out of range, the PLC stops with *"Array index 9 out
+    of bounds [0..3]"* (IEC 61131-3 Annex E: an error), as in ST.
+  - A **whole array** (a plain array name) is an operand only for a block pin, function box input or
+    user function input of exactly that array type, and a target only for an `outs` of that type.
+  - Copied into the ST unchanged.
+- **Block outputs (v2):** where a rung *reads* a value (a contact's `var`, and every operand above)
+  it may also name `<instance>.<output>`, for example `FWD_MON.CMD`, `T1.Q` or `C1.CV`. `<instance>`
+  is a variable of a standard block or a `pous` FUNCTION_BLOCK; `<output>` is one of that block's
+  outputs or `ENO`, in any letter case. The type is the output's type, so a contact needs a BOOL
+  output. It is copied into the ST unchanged. As with `outs` (§4.2), a rung placed above the
+  block's rung reads the value from the previous scan. IEC 61131-3 Table 32: outside the block,
+  outputs may be read but never written, and inputs are not accessible. So `T1.IN` is refused, and
+  a coil, `to`, `out` or `outs` that names `T1.Q` is refused. An LD FUNCTION has no instances.
+- Targets (`to`, `out`, `outs` values) must be declared variables, never literals and never
+  `<instance>.<output>`.
 
 ### 4.2 Logic nodes (left side)
 
@@ -164,7 +191,7 @@ them through `VAR_EXTERNAL`. The other sections go inside the PROGRAM.
 |---|---|---|
 | `series` | `{ "id", "series": [node, node, …] }` (≥ 2 items) | `a AND b AND …` |
 | `parallel` | `{ "id", "parallel": [node, node, …] }` (≥ 2 items) | `(a OR b OR …)` |
-| `contact` | `{ "id", "contact": "NO"\|"NC"\|"P"\|"N", "var": "X" }` (BOOL `var`) | `X` / `NOT X` / hidden `R_TRIG` / hidden `F_TRIG` |
+| `contact` | `{ "id", "contact": "NO"\|"NC"\|"P"\|"N", "var": "X" }` (BOOL `var`, or a BOOL block output such as `T1.Q`, §4.1) | `X` / `NOT X` / hidden `R_TRIG` / hidden `F_TRIG` |
 | `compare` | `{ "id", "compare": "GT"\|"GE"\|"EQ"\|"NE"\|"LT"\|"LE", "left": op, "right": op }` | `(left > right)` |
 | `expr` | `{ "id", "expr": "Count >= Limit AND Mode = 2" }` | `(<text>)` |
 | `block` | see below | FB call; power continues from `powerOut` |
@@ -224,7 +251,7 @@ in the rung logic, as in IEC LD: the rung power goes into `EN` and the rung cont
 |---|---|---|
 | `call` | yes | a standard function (`STEngine.functions.isStandardFunction`) or a `pous` FUNCTION |
 | `args` | yes | formal input name → operand. A standard function needs every parameter (`IN`, or `IN1`..`INn` for extensible ones such as `ADD`); a user FUNCTION's inputs that are left out keep their declared default. Never `EN`/`ENO`. |
-| `out` | no | target variable for the result; the type must fit. Leave it out when the result is only wired on with `@id` |
+| `out` | no | target variable for the result; the type must fit. It may be one of the box's own inputs (`PTR := SUB(PTR, 1)`, Annex F.4); boxes further on read the new value. Leave it out when the result is only wired on with `@id` |
 | `outs` | no | user FUNCTION `VAR_OUTPUT` name → target variable; never `ENO` |
 
 Generated, with a hidden BOOL `LD_ENO_n` and, when the function returns a value, a hidden
@@ -306,9 +333,9 @@ Paths use the JSON tree, for example `rungs[2].logic.series[1].var`.
 |---|---|
 | 1. JSON parse | reject the file: `Invalid JSON at position 214` |
 | 2. `format` / `version` | reject: `Not a ladder file` / `Unsupported version 3`. Versions 1 and 2 are accepted. |
-| 3. Shape (`ld-schema.js`): types, required keys, one kind key per node, unknown keys, enum values, list lengths; in a `version: 1` file, any v2 feature (`call`, `EN`/`ENO` power pins, `@` wires, `language`) | reject the file |
+| 3. Shape (`ld-schema.js`): types, required keys, one kind key per node, unknown keys, enum values, list lengths; in a `version: 1` file, any v2 feature (`call`, `EN`/`ENO` power pins, `@` wires, `instance.output` reads, ARRAY types and elements, `language`) | reject the file |
 | — Upgrade (`ld-schema.upgrade`) | a version 1 file becomes version 2 (only the number changes) |
-| 4. Meaning (`ld-validate.js`): names, keywords, `LD_` prefix, duplicate names and ids, declared variables, BOOL for contacts and coils, pin names and types, `EN`/`ENO` power pins, `call` functions, arguments and result types, `@` wires, addresses, instance used once, pou name matches source; LD FUNCTION scopes and rules (§2.1) and call order | reject the file |
+| 4. Meaning (`ld-validate.js`): names, keywords, `LD_` prefix, duplicate names and ids, declared variables, block outputs read only (`instance.output`, §4.1), array types, bounds of literal subscripts and integer subscript variables (§3, §4.1), BOOL for contacts and coils, pin names and types, `EN`/`ENO` power pins, `call` functions, arguments and result types, `@` wires, addresses, instance used once, pou name matches source; LD FUNCTION scopes and rules (§2.1) and call order | reject the file |
 | 5. Compile of generated ST (`STEngine.compile`) | **load anyway**, mark the failing `execute` / `expr` / POU in red with the message, and block Run until it is fixed |
 
 Stage 5 does not reject the file because user-typed ST is valid file content even
@@ -683,6 +710,8 @@ Layout is always computed from the tree. Nothing about position is saved.
 | `pous[].language`: FUNCTION bodies drawn in ladder (§2, §2.1) | none: ST POUs are unchanged (`language` defaults to `"ST"`) |
 | `@id` box wires as operands (§4.1); `out` of a `call` box is optional | none |
 | Hidden `LD_` names numbered per scope (§5) | none: programs without LD FUNCTIONs generate the same ST |
+| Block outputs read as `<instance>.<output>` in contacts and operands (§4.1, Phase 4d-1) | none: such names were refused in v1 |
+| ARRAY variables and `name[i]` elements (§3, §4.1, Phase 4d-5) | none: such types and names were refused in v1 |
 
 A file that says `"version": 1` but uses a v2 feature is rejected at stage 3 with a message
 asking for `"version": 2`.

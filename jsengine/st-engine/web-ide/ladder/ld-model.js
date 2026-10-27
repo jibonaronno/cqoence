@@ -170,7 +170,15 @@
   // newName. Returns the ids of expr / execute boxes whose text still uses it.
   function renameRefs(project, oldName, newName) {
     const same = s => typeof s === "string" && upper(s.trim()) === upper(oldName);
-    const fix = (obj, key) => { if (same(obj[key])) obj[key] = newName; };
+    // `oldName.pin` (an output of instance oldName, FORMAT-v2 §4.1) follows the instance.
+    const member = new RegExp(`^\\s*${oldName}\\s*\\.\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*$`, "i");
+    // In `STK[PTR]` both the array and its subscripts follow (FORMAT-v2 §4.1).
+    const words = new RegExp(`(^|[^A-Za-z0-9_])${oldName}(?![A-Za-z0-9_])`, "gi");
+    const rename = s => (same(s) ? newName
+      : typeof s !== "string" ? s
+      : member.test(s) ? s.replace(member, `${newName}.$1`)
+      : /^\s*[A-Za-z_][A-Za-z0-9_]*\s*\[[^\]]*\]\s*$/.test(s) ? s.replace(words, `$1${newName}`) : s);
+    const fix = (obj, key) => { if (has(obj, key)) obj[key] = rename(obj[key]); };
     const fixMap = map => { if (map) for (const k of Object.keys(map)) fix(map, k); };
     const word = new RegExp(`(^|[^A-Za-z0-9_])${oldName}(?![A-Za-z0-9_])`, "i");
     const mentions = [];
@@ -184,7 +192,7 @@
       });
       for (const out of rung.outputs) {
         for (const key of ["var", "move", "to", "out"]) fix(out, key);
-        if (out.args) out.args = out.args.map(a => (same(a) ? newName : a));
+        if (out.args) out.args = out.args.map(rename);
         if (has(out, "execute") && word.test(out.execute)) mentions.push(out.id);
       }
     }

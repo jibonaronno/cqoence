@@ -127,6 +127,25 @@ test("renaming a variable updates structured references and reports text boxes",
   assert.equal("init" in M.findVariable(p, "Sum"), false);
 });
 
+test("renaming a block instance renames its instance.output references (FORMAT-v2 §4.1)", () => {
+  const p = M.createProject("Main");
+  M.addVariable(p, { name: "T1", type: "TON" });
+  M.addVariable(p, { name: "T", type: "TIME" });
+  M.addVariable(p, { name: "Y", type: "BOOL" });
+  const rung = M.addRung(p, { outputs: [M.coil(p, "normal", "Y"), M.move(p, "T1.ET", "T")] });
+  M.appendLogic(p, rung.id, M.block(p, "TON", "T1", { pins: { PT: "T#1s" } }));
+  M.appendLogic(p, rung.id, M.contact(p, "NO", "t1.Q"));
+  M.appendLogic(p, rung.id, M.compare(p, "GT", "T1.ET", "T"));
+  M.renameVariable(p, "T1", "Delay");
+  const json = M.toJSON(p);
+  assert.equal(/T1/i.test(json), false, json);
+  assert.match(json, /"Delay\.Q"/);
+  assert.equal((json.match(/"Delay\.ET"/g) || []).length, 2);
+  M.renameVariable(p, "T", "Elapsed");
+  assert.match(M.toJSON(p), /"Delay\.ET"/, "renaming T leaves Delay.ET alone");
+  loadOk(M.toJSON(p));
+});
+
 test("new ids never repeat, even before insertion", () => {
   const p = M.createProject();
   const a = M.contact(p, "NO", "A");
@@ -156,4 +175,25 @@ test("palette lists rung-capable blocks and hides test blocks", () => {
     source: "FUNCTION_BLOCK FB_Pump\nVAR_INPUT Run : BOOL; END_VAR\nVAR_OUTPUT Ok : BOOL; END_VAR\nOk := Run;\nEND_FUNCTION_BLOCK" });
   const names = catalog.paletteBlocks(p).map(d => d.name);
   assert.deepEqual(names, ["TON", "TOF", "TP", "R_TRIG", "F_TRIG", "CTU", "CTD", "CTUD", "SR", "RS", "FB_Pump"]);
+});
+
+test("renaming an array or its subscript variable renames element references (FORMAT-v2 §4.1)", () => {
+  const p = M.createProject("Main");
+  M.addVariable(p, { name: "STK", type: "ARRAY[0..9] OF INT" });
+  M.addVariable(p, { name: "PTR", type: "INT" });
+  M.addVariable(p, { name: "P", type: "INT" });
+  M.addVariable(p, { name: "OUT", type: "INT" });
+  M.addVariable(p, { name: "Y", type: "BOOL" });
+  const rung = M.addRung(p, { outputs: [M.move(p, "STK[PTR]", "OUT"), M.move(p, "OUT", "STK[ PTR ]")] });
+  M.appendLogic(p, rung.id, M.compare(p, "GT", "STK[0]", "P"));
+  M.renameVariable(p, "STK", "Stack");
+  M.renameVariable(p, "PTR", "Top");
+  M.renameVariable(p, "P", "Q");
+  const json = M.toJSON(p);
+  assert.equal(/STK|PTR/.test(json), false, json);
+  assert.match(json, /"Stack\[Top\]"/);
+  assert.match(json, /"Stack\[ Top \]"/);
+  assert.match(json, /"Stack\[0\]"/);
+  assert.match(json, /"right": "Q"/);
+  loadOk(json);
 });

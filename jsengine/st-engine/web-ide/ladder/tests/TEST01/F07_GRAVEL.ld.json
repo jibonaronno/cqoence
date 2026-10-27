@@ -2,7 +2,7 @@
   "format": "st-ide-ladder",
   "version": 2,
   "program": "F07_GRAVEL",
-  "comment": "IEC 61131-3 Annex F F.7: program GRAVEL. The SFCs (figures F.4, F.5, F.7) become one BOOL per step: transition rungs, then firing rungs, then the actions CONTROL_ACTION and MONITOR_ACTION (figure F.6 FBD) as ladder. Step times RUN_IN.T and RUNOUT.T are TONs on those steps. Addresses from figure F.8 (%I0.0 -> %IX0.0, %IB2, %Q4.0 -> %QX4.0, %B6 -> %QB6). Timer presets are not given in the standard; the values here are examples. LEVEL_CTR is VAR RETAIN in the standard; the format has no RETAIN yet.",
+  "comment": "IEC 61131-3 Annex F F.7: program GRAVEL. The SFCs (figures F.4, F.5, F.7) become one BOOL per step: transition rungs, then firing rungs, then the actions CONTROL_ACTION and MONITOR_ACTION (figure F.6 FBD) as ladder. Step times RUN_IN.T and RUNOUT.T are TONs on those steps, in their transition rungs; block outputs such as BLINK.Q and LEVEL_CTR.Q are read directly. Addresses from figure F.8 (%I0.0 -> %IX0.0, %IB2, %Q4.0 -> %QX4.0, %B6 -> %QB6). Timer presets are not given in the standard; the values here are examples. LEVEL_CTR is VAR RETAIN in the standard; the format has no RETAIN yet.",
   "variables": [
     {
       "name": "OFF_PB",
@@ -210,46 +210,16 @@
       "comment": "BCD_TO_INT(SETPOINT)"
     },
     {
-      "name": "LEVEL_CV",
-      "type": "INT",
+      "name": "BLANK_PULSE",
+      "type": "BOOL",
       "section": "VAR",
-      "comment": "LEVEL_CTR.CV"
+      "comment": "BLANK.Q: blanking pulse"
     },
     {
-      "name": "LEVEL_Q",
+      "name": "BIN_FULL",
       "type": "BOOL",
       "section": "VAR",
       "comment": "LEVEL_CTR.Q"
-    },
-    {
-      "name": "BLINK_Q",
-      "type": "BOOL",
-      "section": "VAR",
-      "comment": "BLINK.Q"
-    },
-    {
-      "name": "BLANK_Q",
-      "type": "BOOL",
-      "section": "VAR",
-      "comment": "BLANK.Q"
-    },
-    {
-      "name": "PULSE_Q",
-      "type": "BOOL",
-      "section": "VAR",
-      "comment": "PULSE.Q"
-    },
-    {
-      "name": "RUN_IN_ELAPSED",
-      "type": "BOOL",
-      "section": "VAR",
-      "comment": "RUN_IN.T >= RUN_IN_TIME"
-    },
-    {
-      "name": "RUNOUT_ELAPSED",
-      "type": "BOOL",
-      "section": "VAR",
-      "comment": "RUNOUT.T >= RUNOUT_TIME"
     },
     {
       "name": "START",
@@ -473,7 +443,7 @@
           {
             "id": "n13",
             "contact": "NO",
-            "var": "LEVEL_Q"
+            "var": "LEVEL_CTR.Q"
           }
         ]
       },
@@ -544,7 +514,7 @@
     },
     {
       "id": "r6",
-      "comment": "G6: RUN_IN.T > RUN_IN_TIME",
+      "comment": "G6: RUN_IN.T > RUN_IN_TIME (TON on the RUN_IN step)",
       "logic": {
         "id": "n21",
         "series": [
@@ -555,13 +525,16 @@
           },
           {
             "id": "n23",
-            "contact": "NC",
-            "var": "G5"
+            "block": "TON",
+            "instance": "RUN_IN_T",
+            "pins": {
+              "PT": "RUN_IN_TIME"
+            }
           },
           {
             "id": "n24",
-            "contact": "NO",
-            "var": "RUN_IN_ELAPSED"
+            "contact": "NC",
+            "var": "G5"
           }
         ]
       },
@@ -658,7 +631,7 @@
     },
     {
       "id": "r10",
-      "comment": "G10: RUNOUT.T >= RUNOUT_TIME",
+      "comment": "G10: RUNOUT.T >= RUNOUT_TIME (TON on the RUNOUT step)",
       "logic": {
         "id": "n35",
         "series": [
@@ -669,13 +642,16 @@
           },
           {
             "id": "n37",
-            "contact": "NC",
-            "var": "G9"
+            "block": "TON",
+            "instance": "RUNOUT_T",
+            "pins": {
+              "PT": "RUNOUT_TIME"
+            }
           },
           {
             "id": "n38",
-            "contact": "NO",
-            "var": "RUNOUT_ELAPSED"
+            "contact": "NC",
+            "var": "G9"
           }
         ]
       },
@@ -1030,109 +1006,30 @@
     },
     {
       "id": "r27",
-      "comment": "Step time RUN_IN.T",
+      "comment": "CONTROL_ACTION: blinker. BLINK (OFF period) runs while CONTROL.X & NOT BLANK.Q; BLANK (ON period) runs while BLINK.Q",
       "logic": {
         "id": "n60",
         "series": [
           {
             "id": "n61",
             "contact": "NO",
-            "var": "RUN_IN"
-          },
-          {
-            "id": "n62",
-            "block": "TON",
-            "instance": "RUN_IN_T",
-            "pins": {
-              "PT": "RUN_IN_TIME"
-            }
-          }
-        ]
-      },
-      "outputs": [
-        {
-          "id": "o39",
-          "coil": "normal",
-          "var": "RUN_IN_ELAPSED"
-        }
-      ]
-    },
-    {
-      "id": "r28",
-      "comment": "Step time RUNOUT.T",
-      "logic": {
-        "id": "n63",
-        "series": [
-          {
-            "id": "n64",
-            "contact": "NO",
-            "var": "RUNOUT"
-          },
-          {
-            "id": "n65",
-            "block": "TON",
-            "instance": "RUNOUT_T",
-            "pins": {
-              "PT": "RUNOUT_TIME"
-            }
-          }
-        ]
-      },
-      "outputs": [
-        {
-          "id": "o40",
-          "coil": "normal",
-          "var": "RUNOUT_ELAPSED"
-        }
-      ]
-    },
-    {
-      "id": "r29",
-      "comment": "CONTROL_ACTION: BLINK (OFF period) runs while CONTROL.X & NOT BLANK.Q",
-      "logic": {
-        "id": "n66",
-        "series": [
-          {
-            "id": "n67",
-            "contact": "NO",
             "var": "CONTROL"
           },
           {
-            "id": "n68",
+            "id": "n62",
             "contact": "NC",
-            "var": "BLANK_Q"
+            "var": "BLANK.Q"
           },
           {
-            "id": "n69",
+            "id": "n63",
             "block": "TON",
             "instance": "BLINK",
             "pins": {
               "PT": "BLINK_TIME"
             }
-          }
-        ]
-      },
-      "outputs": [
-        {
-          "id": "o41",
-          "coil": "normal",
-          "var": "BLINK_Q"
-        }
-      ]
-    },
-    {
-      "id": "r30",
-      "comment": "CONTROL_ACTION: BLANK (ON period) runs while BLINK.Q",
-      "logic": {
-        "id": "n70",
-        "series": [
-          {
-            "id": "n71",
-            "contact": "NO",
-            "var": "BLINK_Q"
           },
           {
-            "id": "n72",
+            "id": "n64",
             "block": "TON",
             "instance": "BLANK",
             "pins": {
@@ -1143,25 +1040,25 @@
       },
       "outputs": [
         {
-          "id": "o42",
+          "id": "o39",
           "coil": "normal",
-          "var": "BLANK_Q"
+          "var": "BLANK_PULSE"
         }
       ]
     },
     {
-      "id": "r31",
+      "id": "r28",
       "comment": "CONTROL_ACTION: OK_TO_RUN := CONTROL.X & TRUCK_ON_RAMP",
       "logic": {
-        "id": "n73",
+        "id": "n65",
         "series": [
           {
-            "id": "n74",
+            "id": "n66",
             "contact": "NO",
             "var": "CONTROL"
           },
           {
-            "id": "n75",
+            "id": "n67",
             "contact": "NO",
             "var": "TRUCK_ON_RAMP"
           }
@@ -1169,43 +1066,43 @@
       },
       "outputs": [
         {
-          "id": "o43",
+          "id": "o40",
           "coil": "normal",
           "var": "OK_TO_RUN"
         }
       ]
     },
     {
-      "id": "r32",
+      "id": "r29",
       "comment": "CONTROL_ACTION: CONVEYOR_MOTOR := OK_TO_RUN & OR(JOG_PB, RUN_IN.X, DUMP_BIN.X, RUNOUT.X)",
       "logic": {
-        "id": "n76",
+        "id": "n68",
         "series": [
           {
-            "id": "n77",
+            "id": "n69",
             "contact": "NO",
             "var": "OK_TO_RUN"
           },
           {
-            "id": "n78",
+            "id": "n70",
             "parallel": [
               {
-                "id": "n79",
+                "id": "n71",
                 "contact": "NO",
                 "var": "JOG_PB"
               },
               {
-                "id": "n80",
+                "id": "n72",
                 "contact": "NO",
                 "var": "RUN_IN"
               },
               {
-                "id": "n81",
+                "id": "n73",
                 "contact": "NO",
                 "var": "DUMP_BIN"
               },
               {
-                "id": "n82",
+                "id": "n74",
                 "contact": "NO",
                 "var": "RUNOUT"
               }
@@ -1215,48 +1112,110 @@
       },
       "outputs": [
         {
-          "id": "o44",
+          "id": "o41",
           "coil": "normal",
           "var": "CONVEYOR_MOTOR"
         }
       ]
     },
     {
-      "id": "r33",
+      "id": "r30",
       "comment": "MONITOR_ACTION: CONVEYOR_LAMP := CONVEYOR_MOTOR & BLINK.Q",
       "logic": {
-        "id": "n83",
+        "id": "n75",
         "series": [
           {
-            "id": "n84",
+            "id": "n76",
             "contact": "NO",
             "var": "CONVEYOR_MOTOR"
           },
           {
-            "id": "n85",
+            "id": "n77",
             "contact": "NO",
-            "var": "BLINK_Q"
+            "var": "BLINK.Q"
           }
         ]
       },
       "outputs": [
         {
-          "id": "o45",
+          "id": "o42",
           "coil": "normal",
           "var": "CONVEYOR_LAMP"
         }
       ]
     },
     {
-      "id": "r34",
+      "id": "r31",
       "comment": "MONITOR_ACTION: CONTROL_LAMP := CONTROL.X OR LAMP_TEST",
       "logic": {
-        "id": "n86",
+        "id": "n78",
         "parallel": [
           {
-            "id": "n87",
+            "id": "n79",
             "contact": "NO",
             "var": "CONTROL"
+          },
+          {
+            "id": "n80",
+            "contact": "NO",
+            "var": "LAMP_TEST"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o43",
+          "coil": "normal",
+          "var": "CONTROL_LAMP"
+        }
+      ]
+    },
+    {
+      "id": "r32",
+      "comment": "MONITOR_ACTION: TRUCK_LAMP := TRUCK_ON_RAMP OR LAMP_TEST",
+      "logic": {
+        "id": "n81",
+        "parallel": [
+          {
+            "id": "n82",
+            "contact": "NO",
+            "var": "TRUCK_ON_RAMP"
+          },
+          {
+            "id": "n83",
+            "contact": "NO",
+            "var": "LAMP_TEST"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o44",
+          "coil": "normal",
+          "var": "TRUCK_LAMP"
+        }
+      ]
+    },
+    {
+      "id": "r33",
+      "comment": "MONITOR_ACTION: SILO_EMPTY_LAMP := BLINK.Q & SILO_EMPTY_LS OR LAMP_TEST",
+      "logic": {
+        "id": "n84",
+        "parallel": [
+          {
+            "id": "n85",
+            "series": [
+              {
+                "id": "n86",
+                "contact": "NO",
+                "var": "BLINK.Q"
+              },
+              {
+                "id": "n87",
+                "contact": "NO",
+                "var": "SILO_EMPTY_LS"
+              }
+            ]
           },
           {
             "id": "n88",
@@ -1267,87 +1226,25 @@
       },
       "outputs": [
         {
-          "id": "o46",
-          "coil": "normal",
-          "var": "CONTROL_LAMP"
-        }
-      ]
-    },
-    {
-      "id": "r35",
-      "comment": "MONITOR_ACTION: TRUCK_LAMP := TRUCK_ON_RAMP OR LAMP_TEST",
-      "logic": {
-        "id": "n89",
-        "parallel": [
-          {
-            "id": "n90",
-            "contact": "NO",
-            "var": "TRUCK_ON_RAMP"
-          },
-          {
-            "id": "n91",
-            "contact": "NO",
-            "var": "LAMP_TEST"
-          }
-        ]
-      },
-      "outputs": [
-        {
-          "id": "o47",
-          "coil": "normal",
-          "var": "TRUCK_LAMP"
-        }
-      ]
-    },
-    {
-      "id": "r36",
-      "comment": "MONITOR_ACTION: SILO_EMPTY_LAMP := BLINK.Q & SILO_EMPTY_LS OR LAMP_TEST",
-      "logic": {
-        "id": "n92",
-        "parallel": [
-          {
-            "id": "n93",
-            "series": [
-              {
-                "id": "n94",
-                "contact": "NO",
-                "var": "BLINK_Q"
-              },
-              {
-                "id": "n95",
-                "contact": "NO",
-                "var": "SILO_EMPTY_LS"
-              }
-            ]
-          },
-          {
-            "id": "n96",
-            "contact": "NO",
-            "var": "LAMP_TEST"
-          }
-        ]
-      },
-      "outputs": [
-        {
-          "id": "o48",
+          "id": "o45",
           "coil": "normal",
           "var": "SILO_EMPTY_LAMP"
         }
       ]
     },
     {
-      "id": "r37",
+      "id": "r34",
       "comment": "MONITOR_ACTION: SIREN_ACK -> SILENCE_TMR (TP) -> SIREN_FF.R1; SIREN_FF.S := SILO_EMPTY_LS",
       "logic": {
-        "id": "n97",
+        "id": "n89",
         "series": [
           {
-            "id": "n98",
+            "id": "n90",
             "contact": "NO",
             "var": "SIREN_ACK"
           },
           {
-            "id": "n99",
+            "id": "n91",
             "block": "TP",
             "instance": "SILENCE_TMR",
             "pins": {
@@ -1355,7 +1252,7 @@
             }
           },
           {
-            "id": "n100",
+            "id": "n92",
             "block": "RS",
             "instance": "SIREN_FF",
             "powerIn": "R1",
@@ -1368,53 +1265,19 @@
       },
       "outputs": [
         {
-          "id": "o49",
+          "id": "o46",
           "coil": "normal",
           "var": "SIREN"
         }
       ]
     },
     {
-      "id": "r38",
-      "comment": "MONITOR_ACTION: PULSE runs while FILL_BIN.X & NOT PULSE.Q",
-      "logic": {
-        "id": "n101",
-        "series": [
-          {
-            "id": "n102",
-            "contact": "NO",
-            "var": "FILL_BIN"
-          },
-          {
-            "id": "n103",
-            "contact": "NC",
-            "var": "PULSE_Q"
-          },
-          {
-            "id": "n104",
-            "block": "TON",
-            "instance": "PULSE",
-            "pins": {
-              "PT": "PULSE_TIME"
-            }
-          }
-        ]
-      },
-      "outputs": [
-        {
-          "id": "o50",
-          "coil": "normal",
-          "var": "PULSE_Q"
-        }
-      ]
-    },
-    {
-      "id": "r39",
+      "id": "r35",
       "comment": "MONITOR_ACTION: PV := BCD_TO_INT(SETPOINT)",
       "logic": null,
       "outputs": [
         {
-          "id": "o51",
+          "id": "o47",
           "func": "BCD_TO_INT",
           "args": [
             "SETPOINT"
@@ -1424,48 +1287,58 @@
       ]
     },
     {
-      "id": "r40",
-      "comment": "MONITOR_ACTION: LEVEL_CTR counts PULSE.Q, reset by BIN_EMPTY_LS",
+      "id": "r36",
+      "comment": "MONITOR_ACTION: PULSE runs while FILL_BIN.X & NOT PULSE.Q; LEVEL_CTR counts PULSE.Q, reset by BIN_EMPTY_LS",
       "logic": {
-        "id": "n105",
+        "id": "n93",
         "series": [
           {
-            "id": "n106",
+            "id": "n94",
             "contact": "NO",
-            "var": "PULSE_Q"
+            "var": "FILL_BIN"
           },
           {
-            "id": "n107",
+            "id": "n95",
+            "contact": "NC",
+            "var": "PULSE.Q"
+          },
+          {
+            "id": "n96",
+            "block": "TON",
+            "instance": "PULSE",
+            "pins": {
+              "PT": "PULSE_TIME"
+            }
+          },
+          {
+            "id": "n97",
             "block": "CTU",
             "instance": "LEVEL_CTR",
             "pins": {
               "R": "BIN_EMPTY_LS",
               "PV": "SP_INT"
-            },
-            "outs": {
-              "CV": "LEVEL_CV"
             }
           }
         ]
       },
       "outputs": [
         {
-          "id": "o52",
+          "id": "o48",
           "coil": "normal",
-          "var": "LEVEL_Q"
+          "var": "BIN_FULL"
         }
       ]
     },
     {
-      "id": "r41",
+      "id": "r37",
       "comment": "MONITOR_ACTION: BIN_LEVEL := INT_TO_BCD(LEVEL_CTR.CV)",
       "logic": null,
       "outputs": [
         {
-          "id": "o53",
+          "id": "o49",
           "func": "INT_TO_BCD",
           "args": [
-            "LEVEL_CV"
+            "LEVEL_CTR.CV"
           ],
           "out": "BIN_LEVEL"
         }
