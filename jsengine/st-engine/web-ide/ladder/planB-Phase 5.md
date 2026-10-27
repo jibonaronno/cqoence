@@ -1,0 +1,152 @@
+# Plan B, Phase 5: connecting the ladder to ST and the runtime
+
+Status: **plan, waiting for answers and "proceed"** (2026-10-27).
+Builds on Phase 4 (files), plan C (EN/ENO), plan D (LD functions) and Phase 4d (TEST01 / Annex F).
+`planB.md` items 21–24 are the original outline; this plan replaces item 21 and the "each tab keeps
+its own source" rule of item 10 with the decisions below.
+
+## Today
+
+- **The Ladder tab checks its diagram.** After every edit it generates ST and test-compiles it in the
+  page (`ld-check` / `ld-codegen.compileCheck`). That is where *"No problems. The generated ST
+  compiles."* comes from. The generated ST is not shown and not sent anywhere.
+- **The toolbar runs the ST Editor.** Compile and Run always send the ST Editor's text
+  (`ide.js` `compile()` → `{ cmd: "load", src: editor.value }`), whichever tab is open.
+
+## Decisions (user, 2026-10-27)
+
+1. **The ST Editor stays editable.** It is one program, and the ladder writes its generated ST into it.
+   The user may edit that ST or write their own program.
+2. **A flag** records where the ST Editor's text comes from. When the user edits ST that was generated
+   from the ladder, warn that the way is **one-way**: ST edits are not carried back into the ladder
+   diagram.
+3. **ST edits are never lost silently.** When the ST Editor holds the user's own text, or edited
+   generated ST, and the user then edits the ladder diagram, warn and ask whether to **lose the ST
+   edits** (replace them with the ladder's ST) or keep them.
+
+## Design
+
+### 5.1 The ST origin flag (`ld-stsync.js`, no DOM, Node-tested)
+
+One state, stored next to the ST source in `localStorage` (`st-ide.source.origin`), so it survives a
+reload:
+
+| `origin` | Meaning | Set when |
+|---|---|---|
+| `"user"` | The ST Editor holds the user's own program | default for existing text; *Keep my ST* (5.3) |
+| `"ladder"` | The ST Editor holds exactly the ST generated from the current ladder project | the ladder writes its ST into the editor |
+| `"ladder-edited"` | It was generated, then the user edited it | the first edit after `"ladder"` |
+
+The state also keeps:
+- `ladderFile`: the name of the ladder file it came from;
+- `generatedText`: the text that was written, so "edited" is a real text difference, not a keystroke
+  that was undone;
+- `previousText`: the ST that a replacement overwrote, for one-step **Restore** (question 4).
+
+Pure functions: `classify(editorText, state)`, `onLadderChange(state)`, `onStEdit(state, text)`,
+`replace(state, generated)`, `keep(state)`. Node tests cover every transition.
+
+### 5.2 Editing generated ST: warn, one-way (decision 2)
+
+- **The first edit** of the ST Editor while `origin === "ladder"` shows a warning: *"This ST was generated
+  from the ladder diagram F03_FWD_REV_MON.ld.json. Edits here are not carried back to the ladder
+  diagram: the conversion is one-way, ladder → ST. If you edit the ladder later, you will be asked
+  whether to replace these ST edits."* The buttons are **Edit ST anyway** and **Cancel** (question 2).
+  - **Edit ST anyway:** `origin` becomes `"ladder-edited"`, and the edit goes through.
+  - **Cancel:** the editor keeps the generated text.
+- **While `"ladder-edited"`**, a small badge in the ST Editor header says *"Generated from ladder,
+  edited"*. Nothing else is asked until the ladder changes.
+
+### 5.3 Editing the ladder while the ST Editor holds ST edits (decision 3)
+
+When the ladder project changes (any undoable ladder edit, opening a ladder file, or New) and
+`origin` is `"user"` or `"ladder-edited"`, a dialog opens:
+
+> The ST Editor holds **your own ST program** / **edits to the generated ST**. The ladder diagram
+> cannot read them back. Do you want to replace the ST Editor's text with the ST generated from the
+> ladder? **Your ST edits will be lost.**
+>
+> [**Replace ST (lose my ST edits)**] [**Keep my ST**]
+
+- **Replace ST:** the ST Editor gets the generated ST, and `origin` becomes `"ladder"`. The old text is
+  kept for **Restore previous ST** (question 4).
+- **Keep my ST:**
+  - the ladder edit is applied, but the ST Editor is not touched, and `origin` becomes / stays `"user"`;
+  - the Ladder tab shows a badge, *"ST Editor not from this diagram"*, with a **Replace ST now** button;
+  - the dialog is not shown again for every later ladder edit (question 3), only when Compile / Run
+    is pressed on the Ladder tab (5.4).
+- **The ladder edit itself is never refused or undone by this dialog.** The ladder file stays the
+  source of the diagram, and ladder undo works as before.
+
+While `origin === "ladder"`, every ladder edit rewrites the ST Editor silently: the text is still
+exactly the generated ST, so nothing can be lost (question 1).
+
+### 5.4 Compile and Run
+
+- **From the Ladder tab:**
+  - with `origin === "ladder"`: regenerate if needed, then send the ST Editor's text (= the
+    generated ST) through the existing `load` command;
+  - otherwise: the 5.3 dialog first. *Replace* sends the generated ST. *Keep* sends the ST Editor's
+    text as it is, with a console note that the running program is not this diagram and has no live
+    view.
+- **From the ST Editor:** as today, its text. If `origin === "ladder"`, the ladder's line map still
+  applies (5.5, 5.6).
+- **Breakpoints:** breakpoints set in the ST Editor are kept only while the text is unchanged. A
+  replacement clears them, with a console note.
+
+### 5.5 Errors back to the rung (planB item 24)
+
+With `origin === "ladder"`, a compile error or runtime error line (array index, division by zero,
+watchdog, …) is mapped through `codegen.lookup(map, line)` to its rung, element, `expr` / `execute`
+text or POU source:
+- the Problems list shows it with its path;
+- clicking it selects the element, switching scope for LD FUNCTIONs as today;
+- the rung is marked red.
+
+`converterBug` errors are reported as such. With any other `origin`, errors stay in the ST Editor
+only.
+
+### 5.6 Live view (planB item 23, ENO deferred from plan C)
+
+With `origin === "ladder"` and the PLC running or paused, the existing `vars` poll reads:
+- the variables used on the rungs;
+- the hidden `LD_ENO_n` / `LD_P_n` / `LD_RT_n` values;
+- block outputs (`T1.Q`), array elements (`STK[PTR]`), and `PTR` itself.
+
+The canvas then colours:
+- contacts that conduct;
+- energised coils;
+- power flow along each rung, worked out in the page from those values and the rung tree, so no
+  extra ST is generated;
+- the ENO of function boxes and blocks, with failing boxes in their own colour;
+- the current values of box inputs and outputs, shown as small labels.
+
+The poll covers only the visible rungs. While running it is read-only, and forcing stays in Watch.
+
+### 5.7 Target
+
+The same `load` command works for the simulator and the ESP32 (`/ws`). No firmware change is
+expected; this is checked on the device if one is connected, otherwise on the simulator.
+
+## Steps
+
+| Step | Content | Checked by |
+|---|---|---|
+| **5a** | `ld-stsync.js` (5.1), writing the generated ST into the ST Editor, the warnings and dialogs (5.2, 5.3), the badges, Restore | Node (state machine), Chromium scripts for every dialog path |
+| **5b** | Compile / Run from the Ladder tab (5.4), errors back to the rung (5.5) | Node (line map lookups on TEST01 files), Chromium |
+| **5c** | Live view, including ENO (5.6) | Chromium with TEST01 F03, F04, F07 running in the simulator |
+| **5d** | The README and `FORMAT-v2.md` notes, and the TEST01 README "run it" section | n/a |
+
+## Questions
+
+1. **When does the ladder write its ST into the ST Editor?** (a) On every ladder edit, while
+   `origin === "ladder"`, so the ST Editor always shows the current diagram (proposed); or (b) only on
+   Compile / Run from the Ladder tab or a **Generate ST** button.
+2. **Editing generated ST:** a dialog at the first edit with **Edit ST anyway / Cancel** (proposed), or
+   only a non-blocking banner and a console warning?
+3. **After *Keep my ST*:** ask again only on Compile / Run from the Ladder tab and through the **Replace
+   ST now** badge (proposed), or on every later ladder edit?
+4. **Restore:** keep the text a replacement overwrote, so **Restore previous ST** can bring it back once
+   (proposed, stored in `localStorage`)? Or no restore, since the dialog already warned?
+5. **New program:** when the ST Editor holds the default example (never edited by the user), may the
+   first ladder edit replace it without asking (proposed)?
