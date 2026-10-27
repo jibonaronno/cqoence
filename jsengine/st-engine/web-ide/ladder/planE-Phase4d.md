@@ -1,6 +1,6 @@
 # Plan E2: Phase 4d, making the TEST01 (Annex F) files pass
 
-Status: **4d-1 … 4d-4 and 4d-5a done** (2026-10-27). Next: 4d-5b (array editing in the editor), waiting for "proceed".
+Status: **Phase 4d done** (4d-1 … 4d-5b, 2026-10-27): all TEST01 files open, compile and run. Next: Phase 5 (to be planned when you ask).
 Input: `tests/TEST01/README.md`, problems 1–8. Format v2 stays a draft; nothing here needs `version: 3`.
 
 ## Steps
@@ -330,6 +330,60 @@ is a plain name. `catalog.pouInterface` even reports an array parameter of an ST
   - the Variables panel cannot enter an array type yet;
   - array rows, field suggestions and the watch list are untested;
   - a Chromium check.
+
+## 4d-5b result: arrays in the editor
+
+- **Variables panel** (`ld-vars.js`, `ladder.css`):
+  - **Array row:** the type is a text field (`ARRAY[0..127] OF INT`). Enter or leaving the field
+    applies it, and Escape gives up. Typing `INT`, `BOOL`, … turns the row back into an elementary
+    variable.
+  - **New array:** the type list has **Array…**. It turns the cell into that field, prefilled
+    `ARRAY[0..9] OF <current elementary type>`, with the bounds `0..9` selected for typing.
+  - **Init and address:** an array row's init accepts an initialiser (placeholder `[1, 2, 3]`); the
+    address is disabled.
+  - **Type changes:** a change of kind (elementary / array / block) drops the init, and only an
+    elementary type keeps an address. Before, an array row was treated as a block: init disabled and
+    type "(unknown)".
+- **Property panel** (`ld-props.js`):
+  - Read fields and targets suggest array elements by their first index (`STK[0]`, `M2[0, 0]`) when
+    the element type fits.
+  - Block pins and function box inputs of an array type suggest only whole arrays of exactly that
+    type (DIFFEQ's `A` → `A_COEF`, `B` → `B_COEF`).
+  - There is no "Declare" button for an element.
+- **Watch:** no change needed. The engine lists `STK` with its elements `[0]` … `[127]`, each with a
+  value, and forcing `STK[2]` works. Checked with F04's generated ST run from the ST Editor, since the
+  Ladder tab runs it only from Phase 5.
+- **Chromium** (F04, F06_11; no console errors):
+  - edit STK's bounds and initialiser (saved, no problems);
+  - a too long initialiser is marked on the cell with the engine's message;
+  - **+ Variable** then **Array…** then `1..4` saves `ARRAY[1..4] OF BOOL`;
+  - typing `BOOL` turns it back, and Escape after Array… keeps the old type;
+  - the move source suggests `STK[0]`;
+  - DIFFEQ's array pins suggest only the matching arrays.
+- **Tests:** 140 Node tests and `test:portable` pass. The editor parts are DOM code and were checked
+  in Chromium (scripts in the session scratchpad).
+
+## Phase 4d summary
+
+| Step | Change | TEST01 files fixed |
+|---|---|---|
+| 4d-1 | `instance.output` reads (IEC Table 32) | F03 (F05, F07 redrawn) |
+| 4d-2 | BOOL literals `0` / `1` (Ed.2 2.2.1) | F06_06, F06_07, F06_09, F06_12, F06_13 |
+| 4d-3 | `MOD(a, b)`; a broken ST POU is a problem, not a crash | F06_02, F06_03 |
+| 4d-4 | a box's result may go into its own input | (F04) |
+| 4d-5 | ARRAY variables, elements, whole arrays; editor support | F04, F06_11 (Ed.2 text) |
+| extra | `F06_03_AVERAGE_CORRECTED` | n/a |
+
+Found in the standard itself (files keep the standard's code; see the TEST01 README):
+- AVERAGE never adds XIN to its sum;
+- DIFFEQ's `A[1]` multiplies `XOUT(k-2)`.
+
+Still open, by design, for later plans:
+- jumps and labels, TYPE / STRUCT, RETAIN, SFC (problem 8);
+- arrays of FB instances;
+- open arrays (Ed.3);
+- AND / OR / XOR / NOT in function-call form;
+- the ST engine still lets ST read an FB input (`T1.IN`).
 
 ## Questions (answered 2026-10-27, see Decisions)
 

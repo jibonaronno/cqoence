@@ -145,11 +145,17 @@
     // An input with suggestions of declared variables (filter(v) -> bool).
     // declare: type to offer when the typed name is not declared yet.
     // reads: also suggest block outputs `instance.output` (read only, FORMAT-v2 §4.1).
+    // Arrays are offered by their first element (`STK[0]`) when the element type fits.
     varInput(value, filter, declare, reads) {
       const listId = `ldpl${++this.uid}`;
       const list = el("datalist", { id: listId });
       for (const v of this.ctx.project.variables) {
         if (filter(v)) list.append(el("option", { value: v.name, label: `${v.type}${v.address ? ` · ${v.address}` : ""}` }));
+      }
+      for (const v of this.ctx.project.variables) {
+        const array = catalog.parseArrayType(v.type);
+        if (!array || array.error || !filter({ type: array.elem })) continue;
+        list.append(el("option", { value: `${v.name}[${array.dims.map(d => d[0]).join(", ")}]`, label: `${array.elem} · element of ${array.text}` }));
       }
       if (reads) {
         const pous = catalog.pouTable(this.ctx.project);
@@ -336,13 +342,12 @@
       po.addEventListener("change", () => this.update(node, "change power output",
         { powerOut: po.value === catalog.defaultPowerOut(def) ? undefined : po.value, outs: this.without(node.outs, po.value) }));
 
-      const isValue = v => catalog.isElementaryType(v.type);
       const inputs = Object.keys(def.inputs).filter(k => k !== powerIn);
       const outputs = Object.keys(def.outputs).filter(k => k !== powerOut);
       if (inputs.length) this.form.append(el("h4", { text: "Inputs" }));
-      for (const pin of inputs) this.pinField(node, "pins", pin, `${pin} : ${def.inputs[pin]}`, isValue, null);
+      for (const pin of inputs) this.pinField(node, "pins", pin, `${pin} : ${def.inputs[pin]}`, fitsType(def.inputs[pin]), null);
       if (outputs.length) this.form.append(el("h4", { text: "Outputs" }));
-      for (const pin of outputs) this.pinField(node, "outs", pin, `${pin} : ${def.outputs[pin]}`, isValue, def.outputs[pin]);
+      for (const pin of outputs) this.pinField(node, "outs", pin, `${pin} : ${def.outputs[pin]}`, fitsType(def.outputs[pin]), def.outputs[pin]);
     }
 
     // Function box (FORMAT-v2 §4.2): power into EN, rung continues from ENO.
@@ -386,13 +391,12 @@
         if (c.fn && (!c.fn.user || c.fn.result)) wires.push([`@${n.id}`, `result of ${n.call} (${n.id})`]);
       });
 
-      const isValue = v => catalog.isElementaryType(v.type);
       this.form.append(el("h4", { text: "Inputs" }));
       const shown = names.concat(keys.filter(k => !names.some(n => catalog.upper(n) === catalog.upper(k))));
       for (const name of shown) {
         const param = (fn.params || []).find(p => catalog.upper(p.name) === catalog.upper(name));
         const label = param && param.type ? `${name} : ${param.type}` : name;
-        this.argField(node, name, label, isValue, wires, !fn.user);
+        this.argField(node, name, label, fitsType(param && param.type), wires, !fn.user);
       }
       if (extensible) {
         const more = el("button", { type: "button", className: "small", text: "+ input" });
@@ -476,6 +480,14 @@
         this.update(node, `wire ${pin}`, { [group]: Object.keys(map).length ? map : undefined });
       });
     }
+  }
+
+  // Suggestion filter for a pin of `type`: an array pin takes whole arrays of exactly
+  // that type (FORMAT-v2 §4.1), any other pin elementary variables.
+  function fitsType(type) {
+    const array = catalog.parseArrayType(type);
+    if (array && !array.error) return v => { const a = catalog.parseArrayType(v.type); return Boolean(a && !a.error && a.text === array.text); };
+    return v => catalog.isElementaryType(v.type);
   }
 
   LD.PropertyPanel = PropertyPanel;

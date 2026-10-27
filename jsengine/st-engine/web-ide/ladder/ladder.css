@@ -235,6 +235,7 @@ textarea.bad, .ld-pou input.bad { border-color: var(--ld-bad) !important; }
 .ld-vartable input:disabled { opacity: 0.35; }
 .ld-vartable td.f-name { min-width: 92px; }
 .ld-vartable td.f-type { min-width: 84px; }
+.ld-vartable input.ld-arraytype { min-width: 150px; }
 .ld-vartable td.f-section { min-width: 78px; }
 .ld-vartable td.f-address { min-width: 76px; }
 .ld-vartable td.f-init { min-width: 60px; }

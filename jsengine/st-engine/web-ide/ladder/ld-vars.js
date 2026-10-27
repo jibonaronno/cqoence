@@ -1,7 +1,7 @@
 // Variables panel of the Ladder tab: one table for VAR_GLOBAL variables and one
 // for the program's VAR_INPUT / VAR_OUTPUT / VAR variables. In an LD FUNCTION
 // (ctx.scope) one table of its VAR_INPUT / VAR_OUTPUT / VAR, with no addresses
-// and elementary types only (FORMAT-v2 §2.1). Every edit goes
+// and elementary or ARRAY types only (FORMAT-v2 §2.1). Every edit goes
 // through LD.model; ld-tab.js then re-validates and calls render() again,
 // and the errors whose path starts with variables[i] are shown on row i.
 "use strict";
@@ -11,6 +11,13 @@
   const { catalog, model, ioprofile } = LD;
 
   const FIELDS = ["name", "type", "section", "address", "init", "comment"];
+  const ARRAY_CHOICE = "\u0000array";        // "Array…" in the type list
+
+  // "elem" | "array" | "block": what a type allows (address only for elem, init not for block).
+  function typeKind(type) {
+    if (catalog.isElementaryType(type)) return "elem";
+    return catalog.parseArrayType(type) ? "array" : "block";
+  }
   const PROGRAM_SECTIONS = ["VAR_INPUT", "VAR_OUTPUT", "VAR"];
 
   function el(tag, attrs, children) {
@@ -85,7 +92,8 @@
 
     row(v, index) {
       const problems = this.problemsFor(index);
-      const isBlock = !catalog.isElementaryType(v.type);
+      const kind = typeKind(v.type);
+      const isBlock = kind === "block";
       const tr = el("tr", { "data-index": index });
 
       const cell = (field, control) => {
@@ -104,15 +112,31 @@
       const name = cell("name", el("input", { value: v.name, spellcheck: "false" }));
       name.addEventListener("change", () => this.rename(v.name, name.value.trim()));
 
-      const type = cell("type", this.typeSelect(v.type));
-      type.addEventListener("change", () => this.update(v.name, { type: type.value }, isBlockType(type.value)));
+      // An ARRAY type is edited as text; "Array…" in the list turns the cell into that text.
+      const editArray = text => {
+        const input = this.arrayInput(text, () => this.update(v.name, { type: input.value.trim() }, kind));
+        return input;
+      };
+      const type = cell("type", kind === "array" ? editArray(v.type) : this.typeSelect(v.type));
+      if (kind !== "array") {
+        type.addEventListener("change", () => {
+          if (type.value !== ARRAY_CHOICE) return this.update(v.name, { type: type.value }, kind);
+          const elem = kind === "elem" ? catalog.canonicalType(v.type) : "INT";
+          const input = editArray(`ARRAY[0..9] OF ${elem}`);
+          input.dataset.key = type.dataset.key;
+          input.setAttribute("aria-label", type.getAttribute("aria-label"));
+          type.replaceWith(input);
+          input.focus();
+          input.setSelectionRange(6, 10);                  // the bounds "0..9"
+        });
+      }
 
       const section = cell("section", this.sectionSelect(v.section));
       section.addEventListener("change", () => this.update(v.name, { section: section.value }));
 
       if (!this.inFunction) {
         const address = cell("address", el("input", {
-          value: v.address || "", placeholder: isBlock ? "" : "%IX0.0", disabled: isBlock, spellcheck: "false",
+          value: v.address || "", placeholder: kind === "elem" ? "%IX0.0" : "", disabled: kind !== "elem", spellcheck: "false",
           list: this.addressList(tr, v, index)
         }));
         address.addEventListener("change", () => this.update(v.name, { address: address.value.trim() }));
@@ -120,7 +144,7 @@
       }
 
       const init = cell("init", el("input", { value: v.init || "", disabled: isBlock, spellcheck: "false",
-        placeholder: isBlock ? "" : "default" }));
+        placeholder: isBlock ? "" : kind === "array" ? "[1, 2, 3]" : "default" }));
       init.addEventListener("change", () => this.update(v.name, { init: init.value.trim() }));
 
       const comment = cell("comment", el("input", { value: v.comment || "" }));
@@ -136,10 +160,23 @@
         name.title = problems.row;
       }
       return tr;
+    }
 
-      function isBlockType(t) {
-        return !catalog.isElementaryType(t);
-      }
+    // Text field for an ARRAY type (FORMAT-v2 §3); Enter or leaving the field applies it,
+    // Escape gives up. Typing an elementary or block type name turns the row back.
+    arrayInput(text, apply) {
+      const input = el("input", { value: text, spellcheck: "false", className: "ld-arraytype",
+        title: "ARRAY[lo..hi {, lo..hi}] OF <elementary type>, e.g. ARRAY[0..127] OF INT. Or type INT, BOOL, … to change back." });
+      let done = false;
+      input.addEventListener("keydown", e => {
+        if (e.key === "Escape") { done = true; this.render(); }
+      });
+      input.addEventListener("change", () => {
+        if (done || input.value.trim() === "" || input.value.trim() === text) return;
+        done = true;
+        apply();
+      });
+      return input;
     }
 
     // { name, type, section, address, init, comment, row } -> first message for that field.
@@ -173,6 +210,7 @@
         }
         select.append(group);
       }
+      select.append(el("optgroup", { label: "Array" }, [el("option", { value: ARRAY_CHOICE, text: "Array…" })]));
       if (!found) select.prepend(el("option", { value: current, text: `${current} (unknown)`, selected: true }));
       return select;
     }
@@ -248,9 +286,14 @@
       });
     }
 
-    // Changing to a block type drops address and init, which blocks cannot have.
-    update(name, changes, toBlock) {
-      if (toBlock) Object.assign(changes, { address: undefined, init: undefined });
+    // A type change of another kind (elementary / array / block, from `fromKind`) drops
+    // the init, which no longer fits; only an elementary type keeps an address.
+    update(name, changes, fromKind) {
+      if (catalog.has(changes, "type")) {
+        const kind = typeKind(changes.type);
+        if (kind !== fromKind) changes.init = undefined;
+        if (kind !== "elem") changes.address = undefined;
+      }
       this.ctx.change(`edit ${name}`, (p, m) => m.updateVariable(p, name, changes));
     }
   }
