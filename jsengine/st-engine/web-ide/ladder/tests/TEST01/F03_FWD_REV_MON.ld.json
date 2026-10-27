@@ -1,0 +1,354 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "F03_FWD_REV_MON",
+  "comment": "IEC 61131-3 Annex F F.3: body of function block FWD_REV_MON in the LD language, drawn as a program. CMD_MONITOR (F.2) is a FUNCTION_BLOCK in ST. As in the IEC drawing, the rungs use contacts on the FB outputs FWD_MON.CMD and REV_MON.CMD.",
+  "pous": [
+    {
+      "id": "p1",
+      "name": "CMD_MONITOR",
+      "kind": "FUNCTION_BLOCK",
+      "comment": "IEC 61131-3 Annex F F.2",
+      "source": "FUNCTION_BLOCK CMD_MONITOR\nVAR_INPUT\n  AUTO_CMD : BOOL;     (* Automated command *)\n  AUTO_MODE : BOOL;    (* AUTO_CMD enable *)\n  MAN_CMD : BOOL;      (* Manual command *)\n  MAN_CMD_CHK : BOOL;  (* Negated MAN_CMD to debounce *)\n  T_CMD_MAX : TIME;    (* Max time from CMD to FDBK *)\n  FDBK : BOOL;         (* Confirmation of CMD completion by operative unit *)\n  ACK : BOOL;          (* Acknowledge/cancel ALRM *)\nEND_VAR\nVAR_OUTPUT\n  CMD : BOOL;          (* Command to operative unit *)\n  ALRM : BOOL;         (* T_CMD_MAX expired without FDBK *)\nEND_VAR\nVAR\n  CMD_TMR : TON;       (* CMD-to-FDBK timer *)\n  ALRM_FF : SR;        (* Over-riding S input: command must be cancelled before ACK can cancel alarm *)\nEND_VAR\nCMD := AUTO_CMD & AUTO_MODE\n       OR MAN_CMD & NOT MAN_CMD_CHK & NOT AUTO_MODE;\nCMD_TMR(IN := CMD, PT := T_CMD_MAX);\nALRM_FF(S1 := CMD_TMR.Q & NOT FDBK, R := ACK);\nALRM := ALRM_FF.Q1;\nEND_FUNCTION_BLOCK"
+    }
+  ],
+  "variables": [
+    {
+      "name": "AUTO",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "Enable automated commands"
+    },
+    {
+      "name": "ACK",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.1",
+      "comment": "Acknowledge/cancel all alarms"
+    },
+    {
+      "name": "AUTO_FWD",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.2",
+      "comment": "Automated forward command"
+    },
+    {
+      "name": "MAN_FWD",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.3",
+      "comment": "Manual forward command"
+    },
+    {
+      "name": "MAN_FWD_CHK",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.4",
+      "comment": "Negated MAN_FWD for debouncing"
+    },
+    {
+      "name": "FWD_FDBK",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.5",
+      "comment": "Confirmation of FWD_CMD completion"
+    },
+    {
+      "name": "AUTO_REV",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX1.2",
+      "comment": "Automated reverse command"
+    },
+    {
+      "name": "MAN_REV",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX1.3",
+      "comment": "Manual reverse command"
+    },
+    {
+      "name": "MAN_REV_CHK",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX1.4",
+      "comment": "Negated MAN_REV for debouncing"
+    },
+    {
+      "name": "REV_FDBK",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX1.5",
+      "comment": "Confirmation of REV_CMD completion"
+    },
+    {
+      "name": "T_FWD_MAX",
+      "type": "TIME",
+      "section": "VAR_INPUT",
+      "init": "T#5s",
+      "comment": "Maximum time from FWD_CMD to FWD_FDBK"
+    },
+    {
+      "name": "T_REV_MAX",
+      "type": "TIME",
+      "section": "VAR_INPUT",
+      "init": "T#5s",
+      "comment": "Maximum time from REV_CMD to REV_FDBK"
+    },
+    {
+      "name": "KLAXON",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "comment": "Any alarm active"
+    },
+    {
+      "name": "FWD_REV_ALRM",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.1",
+      "comment": "Forward/reverse command conflict"
+    },
+    {
+      "name": "FWD_CMD",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.2",
+      "comment": "Forward command to operative unit"
+    },
+    {
+      "name": "FWD_ALRM",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.3",
+      "comment": "T_FWD_MAX expired without FWD_FDBK"
+    },
+    {
+      "name": "REV_CMD",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.4",
+      "comment": "Reverse command to operative unit"
+    },
+    {
+      "name": "REV_ALRM",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.5",
+      "comment": "T_REV_MAX expired without REV_FDBK"
+    },
+    {
+      "name": "FWD_MON",
+      "type": "CMD_MONITOR",
+      "section": "VAR",
+      "comment": "Forward command monitor"
+    },
+    {
+      "name": "REV_MON",
+      "type": "CMD_MONITOR",
+      "section": "VAR",
+      "comment": "Reverse command monitor"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "FWD_MON: command monitor (inputs wired to the FB pins, ALRM to the alarm coil)",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "AUTO_FWD"
+          },
+          {
+            "id": "n3",
+            "block": "CMD_MONITOR",
+            "instance": "FWD_MON",
+            "powerIn": "AUTO_CMD",
+            "powerOut": "ALRM",
+            "pins": {
+              "AUTO_MODE": "AUTO",
+              "MAN_CMD": "MAN_FWD",
+              "MAN_CMD_CHK": "MAN_FWD_CHK",
+              "FDBK": "FWD_FDBK",
+              "ACK": "ACK",
+              "T_CMD_MAX": "T_FWD_MAX"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "FWD_ALRM"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "comment": "REV_MON: command monitor (inputs wired to the FB pins, ALRM to the alarm coil)",
+      "logic": {
+        "id": "n4",
+        "series": [
+          {
+            "id": "n5",
+            "contact": "NO",
+            "var": "AUTO_REV"
+          },
+          {
+            "id": "n6",
+            "block": "CMD_MONITOR",
+            "instance": "REV_MON",
+            "powerIn": "AUTO_CMD",
+            "powerOut": "ALRM",
+            "pins": {
+              "AUTO_MODE": "AUTO",
+              "MAN_CMD": "MAN_REV",
+              "MAN_CMD_CHK": "MAN_REV_CHK",
+              "FDBK": "REV_FDBK",
+              "ACK": "ACK",
+              "T_CMD_MAX": "T_REV_MAX"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o2",
+          "coil": "normal",
+          "var": "REV_ALRM"
+        }
+      ]
+    },
+    {
+      "id": "r3",
+      "comment": "ACK resets the contention alarm",
+      "logic": {
+        "id": "n7",
+        "contact": "NO",
+        "var": "ACK"
+      },
+      "outputs": [
+        {
+          "id": "o3",
+          "coil": "reset",
+          "var": "FWD_REV_ALRM"
+        }
+      ]
+    },
+    {
+      "id": "r4",
+      "comment": "Both commands at once: contention alarm",
+      "logic": {
+        "id": "n8",
+        "series": [
+          {
+            "id": "n9",
+            "contact": "NO",
+            "var": "FWD_MON.CMD"
+          },
+          {
+            "id": "n10",
+            "contact": "NO",
+            "var": "REV_MON.CMD"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o4",
+          "coil": "set",
+          "var": "FWD_REV_ALRM"
+        }
+      ]
+    },
+    {
+      "id": "r5",
+      "comment": "Forward command unless contention",
+      "logic": {
+        "id": "n11",
+        "series": [
+          {
+            "id": "n12",
+            "contact": "NO",
+            "var": "FWD_MON.CMD"
+          },
+          {
+            "id": "n13",
+            "contact": "NC",
+            "var": "FWD_REV_ALRM"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o5",
+          "coil": "normal",
+          "var": "FWD_CMD"
+        }
+      ]
+    },
+    {
+      "id": "r6",
+      "comment": "Reverse command unless contention",
+      "logic": {
+        "id": "n14",
+        "series": [
+          {
+            "id": "n15",
+            "contact": "NO",
+            "var": "REV_MON.CMD"
+          },
+          {
+            "id": "n16",
+            "contact": "NC",
+            "var": "FWD_REV_ALRM"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o6",
+          "coil": "normal",
+          "var": "REV_CMD"
+        }
+      ]
+    },
+    {
+      "id": "r7",
+      "comment": "KLAXON: any alarm",
+      "logic": {
+        "id": "n17",
+        "parallel": [
+          {
+            "id": "n18",
+            "contact": "NO",
+            "var": "FWD_REV_ALRM"
+          },
+          {
+            "id": "n19",
+            "contact": "NO",
+            "var": "FWD_ALRM"
+          },
+          {
+            "id": "n20",
+            "contact": "NO",
+            "var": "REV_ALRM"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o7",
+          "coil": "normal",
+          "var": "KLAXON"
+        }
+      ]
+    }
+  ]
+}

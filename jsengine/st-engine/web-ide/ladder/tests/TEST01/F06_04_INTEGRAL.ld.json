@@ -1,0 +1,109 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "F06_04_INTEGRAL",
+  "comment": "IEC 61131-3 Annex F F.6.4: integrator INTEGRAL (body in ST) on a rung: RUN contact -> INTEGRAL (power into RUN, out of Q = NOT R1) -> coil NOT_RESET.",
+  "pous": [
+    {
+      "id": "p1",
+      "name": "INTEGRAL",
+      "kind": "FUNCTION_BLOCK",
+      "comment": "IEC 61131-3 Annex F F.6.4",
+      "source": "FUNCTION_BLOCK INTEGRAL\nVAR_INPUT\n  RUN : BOOL;     (* 1 = integrate, 0 = hold *)\n  R1 : BOOL;      (* Overriding reset *)\n  XIN : REAL;     (* Input variable *)\n  X0 : REAL;      (* Initial value *)\n  CYCLE : TIME;   (* Sampling period *)\nEND_VAR\nVAR_OUTPUT\n  Q : BOOL;       (* NOT R1 *)\n  XOUT : REAL;    (* Integrated output *)\nEND_VAR\nQ := NOT R1;\nIF R1 THEN XOUT := X0;\nELSIF RUN THEN XOUT := XOUT + XIN * TIME_TO_REAL(CYCLE);\nEND_IF;\nEND_FUNCTION_BLOCK"
+    }
+  ],
+  "variables": [
+    {
+      "name": "RUN",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "1 = run, 0 = reset"
+    },
+    {
+      "name": "R1",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.1",
+      "comment": "Overriding reset"
+    },
+    {
+      "name": "XIN",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "0.01",
+      "comment": "Input variable"
+    },
+    {
+      "name": "X0",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "0.0",
+      "comment": "Initial value"
+    },
+    {
+      "name": "CYCLE",
+      "type": "TIME",
+      "section": "VAR_INPUT",
+      "init": "T#100ms",
+      "comment": "Sampling period"
+    },
+    {
+      "name": "XOUT",
+      "type": "REAL",
+      "section": "VAR_OUTPUT",
+      "comment": "Integrated output"
+    },
+    {
+      "name": "NOT_RESET",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "comment": "INTEGRAL.Q"
+    },
+    {
+      "name": "INTEG",
+      "type": "INTEGRAL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "Integrator",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "RUN"
+          },
+          {
+            "id": "n3",
+            "block": "INTEGRAL",
+            "instance": "INTEG",
+            "powerIn": "RUN",
+            "powerOut": "Q",
+            "pins": {
+              "R1": "R1",
+              "XIN": "XIN",
+              "X0": "X0",
+              "CYCLE": "CYCLE"
+            },
+            "outs": {
+              "XOUT": "XOUT"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "NOT_RESET"
+        }
+      ]
+    }
+  ]
+}

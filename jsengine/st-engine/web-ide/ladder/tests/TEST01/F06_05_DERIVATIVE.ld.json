@@ -1,0 +1,93 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "F06_05_DERIVATIVE",
+  "comment": "IEC 61131-3 Annex F F.6.5: differentiator DERIVATIVE (body in ST) on a rung.",
+  "pous": [
+    {
+      "id": "p1",
+      "name": "DERIVATIVE",
+      "kind": "FUNCTION_BLOCK",
+      "comment": "IEC 61131-3 Annex F F.6.5",
+      "source": "FUNCTION_BLOCK DERIVATIVE\nVAR_INPUT\n  RUN : BOOL;     (* 0 = reset *)\n  XIN : REAL;     (* Input to be differentiated *)\n  CYCLE : TIME;   (* Sampling period *)\nEND_VAR\nVAR_OUTPUT\n  XOUT : REAL;    (* Differentiated output *)\nEND_VAR\nVAR X1, X2, X3 : REAL; END_VAR\nIF RUN THEN\n  XOUT := (3.0 * (XIN - X3) + X1 - X2)\n          / (10.0 * TIME_TO_REAL(CYCLE));\n  X3 := X2; X2 := X1; X1 := XIN;\nELSE XOUT := 0.0; X1 := XIN; X2 := XIN; X3 := XIN;\nEND_IF;\nEND_FUNCTION_BLOCK"
+    }
+  ],
+  "variables": [
+    {
+      "name": "RUN",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "1 = run, 0 = reset"
+    },
+    {
+      "name": "XIN",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "0.0",
+      "comment": "Input to be differentiated"
+    },
+    {
+      "name": "CYCLE",
+      "type": "TIME",
+      "section": "VAR_INPUT",
+      "init": "T#100ms",
+      "comment": "Sampling period"
+    },
+    {
+      "name": "XOUT",
+      "type": "REAL",
+      "section": "VAR_OUTPUT",
+      "comment": "Differentiated output"
+    },
+    {
+      "name": "RUNNING",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "comment": "DERIVATIVE.ENO"
+    },
+    {
+      "name": "DERIV",
+      "type": "DERIVATIVE",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "Differentiator",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "RUN"
+          },
+          {
+            "id": "n3",
+            "block": "DERIVATIVE",
+            "instance": "DERIV",
+            "powerIn": "RUN",
+            "powerOut": "ENO",
+            "pins": {
+              "XIN": "XIN",
+              "CYCLE": "CYCLE"
+            },
+            "outs": {
+              "XOUT": "XOUT"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "RUNNING"
+        }
+      ]
+    }
+  ]
+}

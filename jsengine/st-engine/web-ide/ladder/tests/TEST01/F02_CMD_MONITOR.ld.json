@@ -1,0 +1,180 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "F02_CMD_MONITOR",
+  "comment": "IEC 61131-3 Annex F F.2: body of function block CMD_MONITOR in the LD language, drawn as a program (the FB interface becomes the program's inputs and outputs). The drawing's MAN_CMD_CHECK is the declared MAN_CMD_CHK.",
+  "variables": [
+    {
+      "name": "AUTO_CMD",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "Automated command"
+    },
+    {
+      "name": "AUTO_MODE",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.1",
+      "comment": "AUTO_CMD enable"
+    },
+    {
+      "name": "MAN_CMD",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.2",
+      "comment": "Manual command"
+    },
+    {
+      "name": "MAN_CMD_CHK",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.3",
+      "comment": "Negated MAN_CMD to debounce"
+    },
+    {
+      "name": "FDBK",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.4",
+      "comment": "Confirmation of CMD completion by operative unit"
+    },
+    {
+      "name": "ACK",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.5",
+      "comment": "Acknowledge/cancel ALRM"
+    },
+    {
+      "name": "T_CMD_MAX",
+      "type": "TIME",
+      "section": "VAR_INPUT",
+      "init": "T#5s",
+      "comment": "Max time from CMD to FDBK"
+    },
+    {
+      "name": "CMD",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "comment": "Command to operative unit"
+    },
+    {
+      "name": "ALRM",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.1",
+      "comment": "T_CMD_MAX expired without FDBK"
+    },
+    {
+      "name": "CMD_TMR",
+      "type": "TON",
+      "section": "VAR",
+      "comment": "CMD-to-FDBK timer"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "CMD: automatic command in AUTO mode, or checked manual command in manual mode",
+      "logic": {
+        "id": "n1",
+        "parallel": [
+          {
+            "id": "n2",
+            "series": [
+              {
+                "id": "n3",
+                "contact": "NO",
+                "var": "AUTO_MODE"
+              },
+              {
+                "id": "n4",
+                "contact": "NO",
+                "var": "AUTO_CMD"
+              }
+            ]
+          },
+          {
+            "id": "n5",
+            "series": [
+              {
+                "id": "n6",
+                "contact": "NC",
+                "var": "AUTO_MODE"
+              },
+              {
+                "id": "n7",
+                "contact": "NO",
+                "var": "MAN_CMD"
+              },
+              {
+                "id": "n8",
+                "contact": "NC",
+                "var": "MAN_CMD_CHK"
+              }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "CMD"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "comment": "ACK resets the alarm",
+      "logic": {
+        "id": "n9",
+        "contact": "NO",
+        "var": "ACK"
+      },
+      "outputs": [
+        {
+          "id": "o2",
+          "coil": "reset",
+          "var": "ALRM"
+        }
+      ]
+    },
+    {
+      "id": "r3",
+      "comment": "No FDBK within T_CMD_MAX sets the alarm (after the reset rung, so set wins like ALRM_FF : SR)",
+      "logic": {
+        "id": "n10",
+        "series": [
+          {
+            "id": "n11",
+            "contact": "NO",
+            "var": "CMD"
+          },
+          {
+            "id": "n12",
+            "block": "TON",
+            "instance": "CMD_TMR",
+            "pins": {
+              "PT": "T_CMD_MAX"
+            }
+          },
+          {
+            "id": "n13",
+            "contact": "NC",
+            "var": "FDBK"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o3",
+          "coil": "set",
+          "var": "ALRM"
+        }
+      ]
+    }
+  ]
+}

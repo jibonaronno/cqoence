@@ -1,0 +1,217 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "F06_07_LIMITS_ALARM",
+  "comment": "IEC 61131-3 Annex F F.6.7: high/low limit alarm LIMITS_ALARM, its FBD body drawn in ladder as a program: function boxes for EPS/2.0, H - EPS/2 and L + EPS/2, two HYSTERESIS blocks (F.6.6, ST) through EN, and the >=1 as a parallel.",
+  "pous": [
+    {
+      "id": "p1",
+      "name": "HYSTERESIS",
+      "kind": "FUNCTION_BLOCK",
+      "comment": "IEC 61131-3 Annex F F.6.6",
+      "source": "FUNCTION_BLOCK HYSTERESIS\n  (* Boolean hysteresis on difference *)\n  (* of REAL inputs, XIN1 - XIN2      *)\nVAR_INPUT XIN1, XIN2, EPS : REAL; END_VAR\nVAR_OUTPUT Q : BOOL := 0; END_VAR\nIF Q THEN IF XIN1 < (XIN2 - EPS) THEN Q := 0; END_IF;\nELSIF XIN1 > (XIN2 + EPS) THEN Q := 1;\nEND_IF;\nEND_FUNCTION_BLOCK"
+    }
+  ],
+  "variables": [
+    {
+      "name": "H",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "80.0",
+      "comment": "High limit"
+    },
+    {
+      "name": "X",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "50.0",
+      "comment": "Variable value"
+    },
+    {
+      "name": "L",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "20.0",
+      "comment": "Lower limit"
+    },
+    {
+      "name": "EPS",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "4.0",
+      "comment": "Hysteresis"
+    },
+    {
+      "name": "QH",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "comment": "High flag"
+    },
+    {
+      "name": "Q",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.1",
+      "comment": "Alarm output"
+    },
+    {
+      "name": "QL",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.2",
+      "comment": "Low flag"
+    },
+    {
+      "name": "HALF_EPS",
+      "type": "REAL",
+      "section": "VAR",
+      "comment": "EPS / 2.0"
+    },
+    {
+      "name": "H_LIM",
+      "type": "REAL",
+      "section": "VAR",
+      "comment": "H - EPS/2"
+    },
+    {
+      "name": "L_LIM",
+      "type": "REAL",
+      "section": "VAR",
+      "comment": "L + EPS/2"
+    },
+    {
+      "name": "LIMITS_OK",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "ENO of the limit boxes"
+    },
+    {
+      "name": "HIGH_ALARM",
+      "type": "HYSTERESIS",
+      "section": "VAR"
+    },
+    {
+      "name": "LOW_ALARM",
+      "type": "HYSTERESIS",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "EPS/2.0, H - EPS/2, L + EPS/2",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "w1",
+            "call": "DIV",
+            "args": {
+              "IN1": "EPS",
+              "IN2": "2.0"
+            },
+            "out": "HALF_EPS"
+          },
+          {
+            "id": "n2",
+            "call": "SUB",
+            "args": {
+              "IN1": "H",
+              "IN2": "@w1"
+            },
+            "out": "H_LIM"
+          },
+          {
+            "id": "n3",
+            "call": "ADD",
+            "args": {
+              "IN1": "L",
+              "IN2": "@w1"
+            },
+            "out": "L_LIM"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "LIMITS_OK"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "comment": "HIGH_ALARM: X above H",
+      "logic": {
+        "id": "n4",
+        "block": "HYSTERESIS",
+        "instance": "HIGH_ALARM",
+        "powerIn": "EN",
+        "powerOut": "Q",
+        "pins": {
+          "XIN1": "X",
+          "XIN2": "H_LIM",
+          "EPS": "HALF_EPS"
+        }
+      },
+      "outputs": [
+        {
+          "id": "o2",
+          "coil": "normal",
+          "var": "QH"
+        }
+      ]
+    },
+    {
+      "id": "r3",
+      "comment": "LOW_ALARM: X below L",
+      "logic": {
+        "id": "n5",
+        "block": "HYSTERESIS",
+        "instance": "LOW_ALARM",
+        "powerIn": "EN",
+        "powerOut": "Q",
+        "pins": {
+          "XIN1": "L_LIM",
+          "XIN2": "X",
+          "EPS": "HALF_EPS"
+        }
+      },
+      "outputs": [
+        {
+          "id": "o3",
+          "coil": "normal",
+          "var": "QL"
+        }
+      ]
+    },
+    {
+      "id": "r4",
+      "comment": "Q = QH >=1 QL",
+      "logic": {
+        "id": "n6",
+        "parallel": [
+          {
+            "id": "n7",
+            "contact": "NO",
+            "var": "QH"
+          },
+          {
+            "id": "n8",
+            "contact": "NO",
+            "var": "QL"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o4",
+          "coil": "normal",
+          "var": "Q"
+        }
+      ]
+    }
+  ]
+}

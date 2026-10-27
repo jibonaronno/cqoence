@@ -1,0 +1,143 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "F06_13_TRANSFER",
+  "comment": "IEC 61131-3 Annex F F.6.13: manual transfer station TRANSFER (body in ST, uses INTEGRAL F.6.4) on a rung: AUTO contact -> TRANSFER (power into AUTO) -> coil TRACKING (ENO).",
+  "pous": [
+    {
+      "id": "p1",
+      "name": "INTEGRAL",
+      "kind": "FUNCTION_BLOCK",
+      "comment": "IEC 61131-3 Annex F F.6.4",
+      "source": "FUNCTION_BLOCK INTEGRAL\nVAR_INPUT\n  RUN : BOOL;     (* 1 = integrate, 0 = hold *)\n  R1 : BOOL;      (* Overriding reset *)\n  XIN : REAL;     (* Input variable *)\n  X0 : REAL;      (* Initial value *)\n  CYCLE : TIME;   (* Sampling period *)\nEND_VAR\nVAR_OUTPUT\n  Q : BOOL;       (* NOT R1 *)\n  XOUT : REAL;    (* Integrated output *)\nEND_VAR\nQ := NOT R1;\nIF R1 THEN XOUT := X0;\nELSIF RUN THEN XOUT := XOUT + XIN * TIME_TO_REAL(CYCLE);\nEND_IF;\nEND_FUNCTION_BLOCK"
+    },
+    {
+      "id": "p2",
+      "name": "TRANSFER",
+      "kind": "FUNCTION_BLOCK",
+      "comment": "IEC 61131-3 Annex F F.6.13",
+      "source": "FUNCTION_BLOCK TRANSFER\nVAR_INPUT\n  AUTO : BOOL;                    (* 1 - track X0, 0 - ramp or hold *)\n  XIN : REAL;                     (* Typically from PID Function Block *)\n  FAST_RATE, SLOW_RATE : REAL;    (* Up/down ramp slopes *)\n  FAST_UP, SLOW_UP,               (* Typically pushbuttons *)\n  FAST_DOWN, SLOW_DOWN : BOOL;\n  CYCLE : TIME;                   (* Sampling period *)\nEND_VAR\nVAR_OUTPUT XOUT : REAL; END_VAR\nVAR XFER_RAMP : INTEGRAL;\n    RAMP_RATE : REAL;\nEND_VAR\nRAMP_RATE := 0.0;\nIF NOT AUTO THEN\n  IF FAST_UP THEN RAMP_RATE := FAST_RATE; END_IF;\n  IF SLOW_UP THEN RAMP_RATE := RAMP_RATE + SLOW_RATE; END_IF;\n  IF FAST_DOWN THEN RAMP_RATE := RAMP_RATE - FAST_RATE; END_IF;\n  IF SLOW_DOWN THEN RAMP_RATE := RAMP_RATE - SLOW_RATE; END_IF;\nEND_IF;\nXFER_RAMP(RUN := 1, CYCLE := CYCLE, R1 := AUTO,\n          XIN := RAMP_RATE, X0 := XIN);\nXOUT := XFER_RAMP.XOUT;\nEND_FUNCTION_BLOCK"
+    }
+  ],
+  "variables": [
+    {
+      "name": "AUTO",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "1 - track XIN, 0 - ramp or hold"
+    },
+    {
+      "name": "FAST_UP",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.1"
+    },
+    {
+      "name": "SLOW_UP",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.2"
+    },
+    {
+      "name": "FAST_DOWN",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.3"
+    },
+    {
+      "name": "SLOW_DOWN",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.4"
+    },
+    {
+      "name": "XIN",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "50.0",
+      "comment": "Typically from PID"
+    },
+    {
+      "name": "FAST_RATE",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "0.01",
+      "comment": "per ms of CYCLE"
+    },
+    {
+      "name": "SLOW_RATE",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "0.001",
+      "comment": "per ms of CYCLE"
+    },
+    {
+      "name": "CYCLE",
+      "type": "TIME",
+      "section": "VAR_INPUT",
+      "init": "T#100ms",
+      "comment": "Sampling period"
+    },
+    {
+      "name": "XOUT",
+      "type": "REAL",
+      "section": "VAR_OUTPUT"
+    },
+    {
+      "name": "TRACKING",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "comment": "TRANSFER.ENO"
+    },
+    {
+      "name": "STATION",
+      "type": "TRANSFER",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "Transfer station",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "AUTO"
+          },
+          {
+            "id": "n3",
+            "block": "TRANSFER",
+            "instance": "STATION",
+            "powerIn": "AUTO",
+            "powerOut": "ENO",
+            "pins": {
+              "XIN": "XIN",
+              "FAST_RATE": "FAST_RATE",
+              "SLOW_RATE": "SLOW_RATE",
+              "FAST_UP": "FAST_UP",
+              "SLOW_UP": "SLOW_UP",
+              "FAST_DOWN": "FAST_DOWN",
+              "SLOW_DOWN": "SLOW_DOWN",
+              "CYCLE": "CYCLE"
+            },
+            "outs": {
+              "XOUT": "XOUT"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "TRACKING"
+        }
+      ]
+    }
+  ]
+}
