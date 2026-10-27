@@ -52,14 +52,19 @@ them in the simulator. Any failure goes to **Phase 4d**.
 
 ## Status (Node: open → validate → generate → compile; `test/ld-test01.test.js`)
 
-After Phase 4d-2 (2026-10-27):
+After Phase 4d-3 (2026-10-27):
 
 | Result | Files |
 |---|---|
-| Opens, compiles, behaves as the standard says (VM scans in `test/ld-test01.test.js`) | F01, F02, F03, F05, F06_01, F06_04, F06_05, **F06_06, F06_07, F06_09**, F06_10, **F06_12, F06_13**, F07, F08 |
-| Opens, but the ST does not compile | F06_03 |
-| Refused on open (stage 4) | F04 |
-| The editor crashes on open (TypeError in `ld-catalog.powerPin`) | F06_02, F06_11 |
+| Opens, compiles, behaves as the standard's code says (VM scans in `test/ld-test01.test.js`) | F01, F02, F03, F05, F06_01, **F06_02, F06_03**, F06_04, F06_05, F06_06, F06_07, F06_09, F06_10, F06_12, F06_13, F07, F08 |
+| Opens, but the ST does not compile (open arrays, 4d-5) | F06_11 |
+| Refused on open (stage 4; 4d-4, 4d-5) | F04 |
+
+**Note on F06_03 AVERAGE.** The standard's own code is wrong, both in Annex F 1996 and in Ed.2. It runs
+`SUM := SUM - FIFO.XOUT; FIFO(...); SUM := SUM + FIFO.XOUT;`, which subtracts the old FIFO output and
+adds the new one, so SUM never takes in XIN. After a step from 10 to 20 with N = 4, XOUT settles at
+12.5 instead of 20. A running average would be `SUM := SUM + XIN - FIFO.XOUT` after the FIFO call.
+The file keeps the standard's code, and the test checks that the engine runs it exactly as written.
 
 `test/ld-test01.test.js` lists the files still waiting for a Phase 4d step; every other file must open,
 compile and keep its saved layout.
@@ -72,8 +77,8 @@ Problems found (candidates for Phase 4d), with the example files that show each 
 | 2 | **ARRAY variables and operands** (`STK : ARRAY[0..127] OF INT`, `STK[PTR]` in a move): unknown type and "not a variable name" | `F04_STACK_INT.ld.json` |
 | 3 | **A function box whose result is also its input** (`PTR := SUB(PTR, 1)`, drawn in STACK_INT) is refused with "Duplicate declaration of PTR" (reproduced with a minimal file) | `F04_STACK_INT.ld.json` |
 | 4 | ~~**BOOL literals `0` and `1`** (`Q : BOOL := 0`, `BUSY := 0`, `RUN := 1`) do not compile~~ **Done in 4d-2:** `0` / `1` are FALSE / TRUE where a BOOL is expected (initial values, assignments, call arguments). Ed.2 2.2.1: "Boolean data shall be represented by integer literals with the value zero (0) or one (1), or the keywords FALSE or TRUE" | `F06_06_HYSTERESIS.ld.json`, `F06_07_LIMITS_ALARM.ld.json`, `F06_09_ANALOG_MONITOR.ld.json` (HYSTERESIS: `Q := 0`), `F06_12_RAMP.ld.json` (RAMP: `BUSY := 0`), `F06_13_TRANSFER.ld.json` (TRANSFER: `RUN := 1`) |
-| 5 | **`MOD(a, b)` as a function call** (Table 24 #16a) does not parse; only the operator `a MOD b` works | `F06_02_DELAY.ld.json`, `F06_03_AVERAGE.ld.json` (both through DELAY) |
-| 6 | **Crash:** a block whose ST FUNCTION_BLOCK does not parse (problems 5 and 7) makes code generation throw a TypeError in `ld-catalog.powerPin`, instead of reporting the parse error | `F06_02_DELAY.ld.json` (DELAY: `MOD(...)`), `F06_11_DIFFEQ.ld.json` (DIFFEQ: open arrays) |
+| 5 | ~~**`MOD(a, b)` as a function call** (Table 24 #16a) does not parse; only the operator `a MOD b` works~~ **Done in 4d-3:** `MOD(a, b)` and `MOD(IN1 := a, IN2 := b)` call the standard function | `F06_02_DELAY.ld.json`, `F06_03_AVERAGE.ld.json` (both through DELAY) |
+| 6 | ~~**Crash:** a block whose ST FUNCTION_BLOCK does not parse makes code generation throw a TypeError in `ld-catalog.powerPin`~~ **Done in 4d-3:** a user POU whose ST does not parse (block, function box, wired box, `func`, `expr`) is reported at its own source line, never a crash | `F06_02_DELAY.ld.json`, `F06_11_DIFFEQ.ld.json` |
 | 7 | **Open arrays `ARRAY[1..] OF REAL`** as VAR_INPUT (F.6.11, a 1996 form; Ed.3 writes `ARRAY[*]`) are not supported | `F06_11_DIFFEQ.ld.json` |
 | 8a | **Jumps, labels and `<RETURN>`** are not in format v2; the file uses dispatch flags instead | `F04_STACK_INT.ld.json` |
 | 8b | **TYPE / STRUCT** are not in format v2; the structure is ten REAL inputs instead | `F06_09_ANALOG_MONITOR.ld.json` (`L : ANALOG_LIMITS`, F.6.8) |

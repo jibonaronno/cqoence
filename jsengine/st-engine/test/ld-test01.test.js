@@ -16,9 +16,7 @@ const read = file => fs.readFileSync(path.join(DIR, file), "utf8");
 // Files that do not open or compile yet, with the Phase 4d step that fixes them.
 const KNOWN = {
   "F04_STACK_INT.ld.json": "4d-4, 4d-5",
-  "F06_02_DELAY.ld.json": "4d-3",
-  "F06_03_AVERAGE.ld.json": "4d-3",
-  "F06_11_DIFFEQ.ld.json": "4d-3, 4d-5"
+  "F06_11_DIFFEQ.ld.json": "4d-5"
 };
 
 test("TEST01: every file not waiting for a Phase 4d step opens, compiles and round-trips", () => {
@@ -218,4 +216,34 @@ test("F06_13 TRANSFER: AUTO tracks XIN, manual ramps up and holds", () => {
   assert.ok(Math.abs(p.get("XOUT") - 60) < 1e-9, `FAST_UP for 1 s: ${p.get("XOUT")}`);
   p.run(500, { FAST_UP: false });
   assert.ok(Math.abs(p.get("XOUT") - 60) < 1e-9, "hold");
+});
+
+// F.6.2 and F.6.3 use MOD(a, b) as a function (Table 24 #16a; Phase 4d-3).
+
+test("F06_02 DELAY: XOUT is XIN delayed by N samples", () => {
+  const p = plc("F06_02_DELAY.ld.json");                   // N 5
+  p.run(100, { XIN: 1.0 });
+  const out = [];
+  for (let i = 0; i < 7; i++) out.push(p.run(100, { RUN: true, XIN: 2.0 }).get("XOUT"));
+  assert.deepEqual(out, [1, 1, 1, 1, 1, 2, 2]);
+});
+
+// As printed in Annex F (1996 and Ed.2 alike), AVERAGE subtracts the old FIFO
+// output and adds the new one, so SUM never takes in XIN: after a step from 10 to
+// 20 with N = 4 it settles at (4 * 10 - 10 + 20) / 4 = 12.5, not 20. The engine runs
+// the standard's code as written; see tests/TEST01/README.md.
+test("F06_03 AVERAGE: runs the Annex F code as written", () => {
+  const p = plc("F06_03_AVERAGE.ld.json");                 // N 4
+  assert.equal(p.run(100, { XIN: 10.0 }).get("XOUT"), 10, "reset: XOUT = XIN");
+  const out = [];
+  for (let i = 0; i < 8; i++) out.push(p.run(100, { RUN: true, XIN: 20.0 }).get("XOUT"));
+  assert.deepEqual(out, [10, 10, 10, 10, 12.5, 12.5, 12.5, 12.5]);
+});
+
+test("F06_11 DIFFEQ opens and reports the open array in its ST as a problem (no crash)", () => {
+  const r = io.openText(read("F06_11_DIFFEQ.ld.json"), "F06_11_DIFFEQ.ld.json");
+  assert.equal(r.ok, true);
+  assert.equal(r.compileErrors.length, 1);
+  assert.equal(r.compileErrors[0].path, "pous[0].source");
+  assert.equal(r.compileErrors[0].converterBug, false);
 });

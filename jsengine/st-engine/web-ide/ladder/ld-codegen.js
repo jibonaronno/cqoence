@@ -85,12 +85,16 @@
       // An operand as ST: `@id` is the hidden result of that function box (§4.1).
       function operand(text) {
         const t = String(text).trim();
-        return t.startsWith("@") ? results.get(t.slice(1)).name : text;
+        if (!t.startsWith("@")) return text;
+        // A box calling a FUNCTION that does not parse has no result: a placeholder
+        // that still lexes, so the compile reports that POU's own error first.
+        const r = results.get(t.slice(1));
+        return r ? r.name : "0";
       }
 
       function operandType(text) {
         const op = validate.classifyOperand(text);
-        if (op.kind === "wire") return results.get(op.id).type;
+        if (op.kind === "wire") return results.has(op.id) ? results.get(op.id).type : null;
         if (op.kind === "var") return varTypes.get(catalog.upper(op.name)) || null;
         if (op.kind === "member") {
           const out = catalog.blockOutput(varTypes.get(catalog.upper(op.instance)), op.pin, pous);
@@ -178,10 +182,12 @@
         }
 
         if (has(node, "block")) {
+          // def is null for a user FUNCTION_BLOCK whose ST does not parse: the pins are
+          // written as given, and the compile (stage 5) reports the POU's own error.
           const def = catalog.blockDef(node.block, pous);
           const pinName = (group, name) => (def ? catalog.findPin(def[group], name) || name : name);
-          const powerIn = catalog.powerPin(def, node, "in");
-          const powerOut = catalog.powerPin(def, node, "out");
+          const powerIn = def ? catalog.powerPin(def, node, "in") : node.powerIn || catalog.EN;
+          const powerOut = def ? catalog.powerPin(def, node, "out") : node.powerOut || catalog.ENO;
           const args = [`${powerIn} := ${pre ? pre.t : "TRUE"}`];
           for (const key of Object.keys(node.pins || {})) args.push(`${pinName("inputs", key)} := ${operand(node.pins[key])}`);
           emit(`${node.instance}(${args.join(", ")});`);
@@ -196,8 +202,10 @@
         if (has(node, "call")) {
           const keys = Object.keys(node.args);
           const fn = catalog.functionDef(node.call, keys.length, callable);
-          const ordered = fn.params.map(p => operandType(node.args[keys.find(k => catalog.upper(k) === catalog.upper(p.name))]));
-          const type = catalog.callResultType(fn.name, ordered, callable);
+          // fn.error: a user FUNCTION whose ST does not parse; the call is written as
+          // given, without a result, and the compile reports the POU's own error.
+          const ordered = fn.error ? [] : fn.params.map(p => operandType(node.args[keys.find(k => catalog.upper(k) === catalog.upper(p.name))]));
+          const type = fn.error ? null : catalog.callResultType(fn.name, ordered, callable);
           const eno = hiddenVar("ENO", "BOOL", `ENO of ${node.call} in rung ${rung.id}`);
           const args = [`EN := ${pre ? pre.t : "TRUE"}`];
           for (const key of keys) args.push(`${key} := ${operand(node.args[key])}`);

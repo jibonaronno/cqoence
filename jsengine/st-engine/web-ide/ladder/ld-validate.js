@@ -87,6 +87,10 @@
     };
   }
 
+  // checkCall's answer for a box whose FUNCTION does not parse: wires from it
+  // report nothing more (the compile reports the POU).
+  const BROKEN = { broken: true };
+
   function compareClass(type) {
     return type === "ANY_INT" || type === "ANY_REAL" || E.types.isNumeric(type) ? "number" : type;
   }
@@ -491,7 +495,7 @@
       } else if (has(node, "call")) {
         const before = errors.length;
         const type = checkCall(path, node);
-        wires.set(node.id, errors.length > before ? { broken: true } : { type: type || null });
+        wires.set(node.id, errors.length > before || type === BROKEN ? { broken: true } : { type: type || null });
       }
     }
 
@@ -522,7 +526,8 @@
           wiredEnable = true;
         }
       }
-      if (fn.error || wiredEnable) return null;     // a FUNCTION that does not parse is reported by the compile
+      if (fn.error) return BROKEN;                  // a FUNCTION that does not parse is reported by the compile
+      if (wiredEnable) return null;
       if (fn.user) return checkUserCall(path, node, fn, keys);
 
       if (has(node, "outs")) add(`${path}.outs`, `${fn.name} has no outputs besides its result`);

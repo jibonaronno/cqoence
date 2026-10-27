@@ -166,7 +166,7 @@ Bare declarations and statements outside any POU become an implicit `PROGRAM MAI
 | `atCaseLabel` | detects the start of the next CASE label |
 | `parseArguments` | call arguments: `x := v`, `y => target`, positional |
 | `parsePostfix` | variable chains `a.b[i, j]` and calls |
-| `parsePrimary`, `parseTypedLiteral`, `parseUnary`, `parseExpression` | expressions with IEC precedence (`OR < XOR < AND < = <> < relational < + - < * / MOD < **`, unary tightest) |
+| `parsePrimary`, `parseTypedLiteral`, `parseUnary`, `parseExpression` | expressions with IEC precedence (`OR < XOR < AND < = <> < relational < + - < * / MOD < **`, unary tightest); `MOD(...)` is a call of the standard function MOD |
 
 **compiler.js** — `compile(sourceOrUnit)` returns the program object (4.1).
 Errors carry `line`.

@@ -1,6 +1,6 @@
 # Plan E2: Phase 4d, making the TEST01 (Annex F) files pass
 
-Status: **4d-1, 4d-2 done** (2026-10-27). Next: 4d-3, waiting for "proceed".
+Status: **4d-1, 4d-2, 4d-3 done** (2026-10-27). Next: 4d-4, waiting for "proceed".
 Input: `tests/TEST01/README.md`, problems 1–8. Format v2 stays a draft; nothing here needs `version: 3`.
 
 ## Steps
@@ -137,6 +137,41 @@ All Node tests and `npm run test:portable` pass.
 - **Docs:** `14.Compliance Statement…` (Literals row), `README.md` (compiler table).
 - **TEST01:** F06_06, F06_07, F06_09, F06_12 and F06_13 now open, compile and behave as the standard
   says, so 15 of 19 files pass. Left: F04 (4d-4, 4d-5), F06_02 / F06_03 / F06_11 (4d-3, 4d-5).
+
+## 4d-3 result: `MOD(a, b)`; a broken ST POU is a problem, not a crash
+
+- **MOD (Table 24 #16a):**
+  - `engine-js/parser.js`: the keyword `MOD` followed by `(` is a call of the standard function MOD.
+  - Formal and positional calls and `EN` / `ENO` work; results equal the operator `a MOD b`, and
+    `MOD 3` alone is still an error.
+  - AND / OR / XOR / NOT in function-call form (Table 26) remain unsupported, as the compliance
+    statement already says.
+- **No crash on a POU whose ST does not parse.** The validator already left such a POU to the compile
+  (stage 5), but the code generator crashed:
+  - a block (`powerPin` with no definition);
+  - a function box (`fn.params` missing);
+  - a box wired on with `@id` (no result, and a misleading *"returns no value"* from the validator).
+
+  Now:
+  - the block uses the power pins as written (or EN / ENO);
+  - the box is written without a result;
+  - a wire from it is a placeholder `0` that lexes;
+  - the validator marks such a box as broken, so wires from it report nothing more.
+
+  The file opens and the only problem is the POU's own error at its source line (Problems list:
+  `DIFFEQ › pous[0].source: line 5: …`).
+- **Tests:**
+  - `common-elements.js`: MOD as a function.
+  - `ld-codegen`: a broken FUNCTION_BLOCK / FUNCTION used as a block (two ways), a function box, a
+    wired box and an `expr`. Each reports only the POU's error.
+  - `ld-test01`: DELAY delays by N samples. AVERAGE runs the standard's code as written. DIFFEQ opens
+    and reports its open array.
+  - **132 Node tests pass**; `test:portable` (bundles regenerated) and `test:conformance` pass.
+- **Chromium:** F06_02 and F06_03 open with no problems; F06_11 shows its DIFFEQ source problem; no
+  console errors.
+- **Found:** Annex F's AVERAGE (1996 and Ed.2) does not compute a running average as printed; see the
+  TEST01 README. The file stays as the standard wrote it.
+- **TEST01:** 17 of 19 files pass. Left: F04 (4d-4, 4d-5) and F06_11 (4d-5).
 
 ## Questions (answered 2026-10-27, see Decisions)
 

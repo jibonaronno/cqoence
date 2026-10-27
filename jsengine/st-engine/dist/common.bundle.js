@@ -854,6 +854,18 @@ check("BOOL literals 0 and 1: initial values, assignments, inputs, SEL", () => {
   throws(() => compile("VAR i : INT; END_VAR i := SEL(G := 2, IN0 := 3, IN1 := 4);"), /SEL argument G expects BOOL/);
 });
 
+// Table 24 #16a: MOD is a standard function as well as the ST operator.
+check("MOD as a function: MOD(a, b) and MOD(IN1 := a, IN2 := b) equal a MOD b", () => {
+  const vm = run(`
+    VAR a, b, c, d, e : INT := -1; off : BOOL; END_VAR
+    a := MOD(17, 5); b := MOD(IN1 := -7, IN2 := 3); c := 17 MOD 5; d := MOD(10 + 3, 4) * 2;
+    e := MOD(EN := off, IN1 := 9, IN2 := 4);
+  `);
+  equalList([vm.get("a"), vm.get("b"), vm.get("c"), vm.get("d"), vm.get("e")], [2, -1, 2, 2, 0]);
+  throws(() => compile("VAR x : INT; END_VAR x := MOD(1);"), /Wrong number of arguments for MOD/);
+  throws(() => compile("VAR x : INT; END_VAR x := MOD 3;"), /Expected expression, got MOD/);
+});
+
 finish();
 
   }, {"./harness":1,"../engine-js/compiler":2,"../engine-js/vm":11,"../engine-js/runtime":13}] /* test/common-elements.js */,
@@ -3107,6 +3119,11 @@ function parse(source) {
       return { type: "Literal", value: token.value, litType: LITERAL_TOKENS[token.type], line: token.line };
     }
     if (token.type === "IDENT" && peek(1).type === "#") return parseTypedLiteral();
+    // MOD is also the standard function MOD(IN1, IN2) (Table 24 #16a), not only an operator.
+    if (token.type === "MOD" && peek(1).type === "(") {
+      position += 2;
+      return { type: "Call", callee: { type: "Identifier", name: "MOD", line: token.line }, args: parseArguments(), line: token.line };
+    }
     if (token.type === "IDENT" || token.type === "ADDRESS") return parsePostfix();
     if (optional("(")) {
       const expression = parseExpression();

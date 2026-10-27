@@ -250,3 +250,23 @@ test("instance.output operands are copied into the ST as written (FORMAT-v2 §4.
   assert.ok(st.includes("LD_R_1 := ADD(EN := NOT C1.Q, IN1 := C1.CV, IN2 := 1, ENO => LD_ENO_1);"), st.join("\n"));
   assert.ok(r.compile.generated.hidden.some(h => h.name === "LD_R_1" && h.type === "INT"), "result typed from CTU.CV");
 });
+
+test("a user POU whose ST does not parse is reported at its source, wherever it is used", () => {
+  const fb = { id: "p1", name: "FB1", kind: "FUNCTION_BLOCK",
+    source: "FUNCTION_BLOCK FB1\nVAR_INPUT RUN : BOOL; END_VAR\nVAR_OUTPUT Q : BOOL; END_VAR\nQ := RUN +;\nEND_FUNCTION_BLOCK" };
+  const fn = { id: "p2", name: "FN1", kind: "FUNCTION", source: "FUNCTION FN1 : INT\nVAR_INPUT X : INT; END_VAR\nFN1 := X +;\nEND_FUNCTION" };
+  const vars = [v("A", "BOOL"), v("N", "INT"), v("I", "FB1")];
+  const uses = {
+    "block with default power pins": { id: "n1", block: "FB1", instance: "I" },
+    "block with pins and outs": { id: "n1", block: "FB1", instance: "I", powerIn: "RUN", powerOut: "Q", pins: { X: "N" }, outs: { Y: "N" } },
+    "function box": { id: "n1", call: "FN1", args: { X: "N" }, out: "N" },
+    "function box wired on": { id: "n1", series: [{ id: "n2", call: "FN1", args: { X: "N" } }, { id: "n3", call: "ADD", args: { IN1: "@n2", IN2: "1" }, out: "N" }] },
+    "expr": { id: "n1", expr: "FN1(N) > 0" }
+  };
+  for (const name of Object.keys(uses)) {
+    const r = check.checkText(JSON.stringify(project(vars, [{ id: "r1", logic: uses[name], outputs: [coil("o1", "A")] }], { pous: [fb, fn] })));
+    assert.equal(r.ok, true, `${name}: ${check.formatErrors(r.errors || [])}`);
+    assert.equal(r.runnable, false, name);
+    assert.deepEqual(r.compile.errors.map(e => [e.path, e.userLine, e.converterBug]), [["pous[0].source", 4, false]], name);
+  }
+});

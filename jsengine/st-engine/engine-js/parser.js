@@ -474,6 +474,11 @@ function parse(source) {
       return { type: "Literal", value: token.value, litType: LITERAL_TOKENS[token.type], line: token.line };
     }
     if (token.type === "IDENT" && peek(1).type === "#") return parseTypedLiteral();
+    // MOD is also the standard function MOD(IN1, IN2) (Table 24 #16a), not only an operator.
+    if (token.type === "MOD" && peek(1).type === "(") {
+      position += 2;
+      return { type: "Call", callee: { type: "Identifier", name: "MOD", line: token.line }, args: parseArguments(), line: token.line };
+    }
     if (token.type === "IDENT" || token.type === "ADDRESS") return parsePostfix();
     if (optional("(")) {
       const expression = parseExpression();
