@@ -92,6 +92,10 @@
         const op = validate.classifyOperand(text);
         if (op.kind === "wire") return results.get(op.id).type;
         if (op.kind === "var") return varTypes.get(catalog.upper(op.name)) || null;
+        if (op.kind === "member") {
+          const out = catalog.blockOutput(varTypes.get(catalog.upper(op.instance)), op.pin, pous);
+          return out ? out.type : null;
+        }
         return op.kind === "literal" ? op.type : null;
       }
 

@@ -20,10 +20,10 @@ them in the simulator. Any failure goes to **Phase 4d**.
   2. firing rungs: R the source steps, S the target steps;
   3. action rungs: N actions are normal coils, S and R actions are set and reset coils.
 
-  Initial steps have `init: TRUE`. A step time `X.T >= t` is a TON on the step.
+  Initial steps have `init: TRUE`. A step time `X.T >= t` is a TON on the step, placed in the
+  transition rung. Block outputs are read directly, as in the standard (`BLINK.Q`, `LEVEL_CTR.Q`).
 - Text kept exactly as the standard wrote it, even where it fails today, so the test shows the gap.
-  Examples: contacts on `FWD_MON.CMD`, `ARRAY` variables, `Q := 0` for a BOOL, `MOD(a, b)`, and the
-  open arrays in DIFFEQ. The only corrections are obvious typos in the standard; each one is named in
+  Examples: `ARRAY` variables, `Q := 0` for a BOOL, `MOD(a, b)`, and the open arrays in DIFFEQ. The only corrections are obvious typos in the standard; each one is named in
   that file's `comment`.
 
 ## Files
@@ -47,23 +47,28 @@ them in the simulator. Any failure goes to **Phase 4d**.
 | F06_11_DIFFEQ | F.6.11 | ST FB with open arrays `ARRAY[1..] OF REAL`, on a rung |
 | F06_12_RAMP | F.6.12 | ST FB on a rung; power out of `BUSY` |
 | F06_13_TRANSFER | F.6.13 | ST FB (uses INTEGRAL) on a rung |
-| F07_GRAVEL | F.7 program GRAVEL | Three SFCs and the FBD action of figure F.6. Addresses from figure F.8. Timer presets are example values |
+| F07_GRAVEL | F.7 program GRAVEL | Three SFCs and the FBD action of figure F.6: the blinker `/BLANK.Q → BLINK → BLANK` and `PULSE → LEVEL_CTR` as chained blocks, `BLINK.Q`, `LEVEL_CTR.Q` and `LEVEL_CTR.CV` read directly. Addresses from figure F.8. Timer presets are example values |
 | F08_AGV | F.8 program AGV | Two SFCs of figure F.12. Addresses from figure F.11 |
 
-## Status when the files were made (Node: open → validate → generate → compile)
+## Status (Node: open → validate → generate → compile; `test/ld-test01.test.js`)
+
+After Phase 4d-1 (2026-10-27):
 
 | Result | Files |
 |---|---|
-| Opens, compiles, behaves as the standard says (checked in the VM) | F01, F02, F05, F06_01, F06_04, F06_05, F06_10, F07, F08 |
+| Opens, compiles, behaves as the standard says (VM scans in `test/ld-test01.test.js`) | F01, F02, **F03**, F05, F06_01, F06_04, F06_05, F06_10, F07, F08 |
 | Opens, but the ST does not compile | F06_03, F06_06, F06_07, F06_09, F06_12, F06_13 |
-| Refused on open (stage 4) | F03, F04 |
+| Refused on open (stage 4) | F04 |
 | The editor crashes on open (TypeError in `ld-catalog.powerPin`) | F06_02, F06_11 |
+
+`test/ld-test01.test.js` lists the files still waiting for a Phase 4d step; every other file must open,
+compile and keep its saved layout.
 
 Problems found (candidates for Phase 4d), with the example files that show each one:
 
 | # | Problem | Example files |
 |---|---|---|
-| 1 | **Contacts on FB outputs** (`FWD_MON.CMD`), as the IEC drawing shows them, are refused: "undeclared variable" | `F03_FWD_REV_MON.ld.json` |
+| 1 | ~~**Contacts on FB outputs** (`FWD_MON.CMD`), as the IEC drawing shows them, are refused: "undeclared variable"~~ **Done in 4d-1:** `instance.output` reads (FORMAT-v2 §4.1) | `F03_FWD_REV_MON.ld.json` (also used now by F05, F07) |
 | 2 | **ARRAY variables and operands** (`STK : ARRAY[0..127] OF INT`, `STK[PTR]` in a move): unknown type and "not a variable name" | `F04_STACK_INT.ld.json` |
 | 3 | **A function box whose result is also its input** (`PTR := SUB(PTR, 1)`, drawn in STACK_INT) is refused with "Duplicate declaration of PTR" (reproduced with a minimal file) | `F04_STACK_INT.ld.json` |
 | 4 | **BOOL literals `0` and `1`** (`Q : BOOL := 0`, `BUSY := 0`, `RUN := 1`) do not compile. Ed.2 2.2.1: "Boolean data shall be represented by integer literals with the value zero (0) or one (1), or the keywords FALSE or TRUE" | `F06_06_HYSTERESIS.ld.json`, `F06_07_LIMITS_ALARM.ld.json`, `F06_09_ANALOG_MONITOR.ld.json` (HYSTERESIS: `Q := 0`), `F06_12_RAMP.ld.json` (RAMP: `BUSY := 0`), `F06_13_TRANSFER.ld.json` (TRANSFER: `RUN := 1`) |
@@ -79,6 +84,8 @@ Problems found (candidates for Phase 4d), with the example files that show each 
 
 The scan period should match `CYCLE` (100 ms) for the F.6 examples.
 
+- **F03:** AUTO + AUTO_FWD → FWD_CMD. Add AUTO_REV → both commands off, FWD_REV_ALRM and KLAXON
+  latched. Both off + ACK → clear. AUTO_FWD with no FWD_FDBK for 5 s → FWD_ALRM and KLAXON.
 - **F02:** AUTO_MODE + AUTO_CMD → CMD. Without FDBK, ALRM comes on after 5 s. ACK does not clear ALRM
   while CMD is on, but does once CMD is off.
 - **F05:**

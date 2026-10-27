@@ -28,7 +28,9 @@ test("operands are variables or literals", () => {
   assert.equal(classifyOperand("INT#5").type, "INT");
   assert.equal(classifyOperand("'txt'").type, "STRING");
   assert.equal(classifyOperand("A + B").kind, "bad");
-  assert.equal(classifyOperand("T1.Q").kind, "bad");
+  assert.deepEqual(classifyOperand(" T1 . Q "), { kind: "member", name: "T1.Q", instance: "T1", pin: "Q" });
+  assert.equal(classifyOperand("A.B.C").kind, "bad");
+  assert.equal(classifyOperand("A[1]").kind, "bad");
   assert.equal(classifyOperand("1; X := 2").kind, "bad");
   assert.equal(classifyOperand("").kind, "bad");
 });
@@ -211,4 +213,43 @@ test("the complete example of FORMAT-v2.md §9 is valid", () => {
   const md = fs.readFileSync(path.join(__dirname, "..", "web-ide", "ladder", "FORMAT-v2.md"), "utf8");
   const json = /## 9\.[\s\S]*?```json\n([\s\S]*?)```/.exec(md)[1];
   assert.deepEqual(messages(JSON.parse(json)), []);
+});
+
+// FORMAT-v2 §4.1 `instance.output`: IEC 61131-3 Table 32 lets a block's outputs
+// be read outside the block, never written; its inputs are not accessible.
+test("instance.output: outputs are read anywhere a rung reads, never written", () => {
+  const pous = [{ id: "p1", name: "FB_Pump", kind: "FUNCTION_BLOCK",
+    source: "FUNCTION_BLOCK FB_Pump\nVAR_INPUT Run : BOOL; END_VAR\nVAR_OUTPUT Ok : BOOL; Speed : INT; END_VAR\nOk := Run; Speed := 5;\nEND_FUNCTION_BLOCK" }];
+  const vars = [v("T1", "TON"), v("C1", "CTU"), v("P1", "FB_Pump"), v("A", "BOOL"), v("N", "INT"), v("E", "TIME")];
+  const no = (id, name, kind) => ({ id, contact: kind || "NO", var: name });
+  const good = project(vars, [
+    rung("r1", { id: "n1", series: [no("n2", "t1.q"), no("n3", "C1.Q", "P"), no("n4", "P1.Ok", "NC"), no("n5", "T1.ENO")] }, [coil("o1", "A")]),
+    rung("r2", { id: "n6", compare: "GE", left: "T1.ET", right: "T#2s" }, [{ id: "o2", move: "P1.Speed", to: "N" }]),
+    rung("r3", { id: "n7", call: "ADD", args: { IN1: "C1.CV", IN2: "P1.Speed" }, out: "N" }, [{ id: "o3", move: "T1.ET", to: "E" }])
+  ], { pous });
+  assert.deepEqual(messages(good), []);
+
+  const bad = project(vars, [
+    rung("r1", { id: "n1", series: [no("n2", "X.Q"), no("n3", "A.Q"), no("n4", "T1.QQ"), no("n5", "T1.ET"), no("n6", "T1.IN")] }, [coil("o1", "T1.Q")]),
+    rung("r2", null, [{ id: "o2", move: "1", to: "C1.CV" }, coil("o3", "P1.Run")]),
+    rung("r3", { id: "n7", call: "ADD", args: { IN1: "N", IN2: "1" }, out: "P1.Speed" }, [coil("o4", "A")])
+  ], { pous });
+  assert.deepEqual(messages(bad), [
+    'rungs[0].logic.series[0].var: undeclared variable "X"',
+    'rungs[0].logic.series[1].var: "A" is not a function block instance, so "A.Q" has no meaning',
+    'rungs[0].logic.series[2].var: TON has no output "QQ"',
+    'rungs[0].logic.series[3].var: contact needs BOOL, "T1.ET" is TIME',
+    'rungs[0].logic.series[4].var: "T1.IN" is an input of TON; only outputs can be read outside the block (IEC 61131-3 Table 32)',
+    'rungs[0].outputs[0].var: "T1.Q" is an output of T1 and can only be read (IEC 61131-3 Table 32)',
+    'rungs[1].outputs[0].to: "C1.CV" is an output of C1 and can only be read (IEC 61131-3 Table 32)',
+    'rungs[1].outputs[1].var: "P1.Run" is an input of FB_Pump; inputs are set only by the block call (IEC 61131-3 Table 32)',
+    'rungs[2].logic.out: "P1.Speed" is an output of P1 and can only be read (IEC 61131-3 Table 32)'
+  ]);
+});
+
+test("instance.output inside an LD FUNCTION: a FUNCTION has no instances", () => {
+  const doc = project([v("A", "BOOL")], [], { pous: [{ id: "f1", name: "Fn", kind: "FUNCTION", language: "LD", returnType: "BOOL",
+    variables: [v("X", "BOOL", "VAR_INPUT")],
+    rungs: [rung("f1r1", { id: "f1n1", contact: "NO", var: "X.Q" }, [coil("f1o1", "Fn")])] }] });
+  assert.deepEqual(messages(doc), ['pous[0].rungs[0].logic.var: "X" is not a function block instance, so "X.Q" has no meaning']);
 });

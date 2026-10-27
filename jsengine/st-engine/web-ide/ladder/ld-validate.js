@@ -69,6 +69,10 @@
       return { kind: "bad", message: `"${text}" is not a variable name or a literal` };
     }
     if (value.type === "Identifier") return { kind: "var", name: value.name };
+    // `instance.output`: an output of a block instance, read only (§4.1).
+    if (value.type === "Member" && value.object.type === "Identifier") {
+      return { kind: "member", name: `${value.object.name}.${value.property}`, instance: value.object.name, pin: value.property };
+    }
     let lit = value;
     if (value.type === "Unary" && (value.operator === "-" || value.operator === "+") &&
         value.argument.type === "Literal" && typeof value.argument.value === "number") {
@@ -214,14 +218,44 @@
     // ----------------------------------------------------------- operands
 
     // Declared variable entry, or null after reporting the problem.
-    function lookup(path, name) {
+    // access "read" / "write" also accepts `instance.output` (§4.1), which
+    // may only be read; without access only plain names are looked up.
+    function lookup(path, name, access) {
+      if (access && catalog.splitMember(name)) return memberRef(path, name, access === "write");
       const entry = vars.get(upper(name));
       if (!entry) add(path, `undeclared variable "${name}"`);
       return entry || null;
     }
 
-    function valueVar(path, name) {
-      const entry = lookup(path, name);
+    // `instance.pin`: { v: { name }, type, kind: "member" } for an output of a
+    // block instance (IEC 61131-3 Table 32: outside the block, outputs may be
+    // read, never written, and inputs are not accessible).
+    function memberRef(path, text, write) {
+      const fail = message => { add(path, message); return null; };
+      const m = catalog.splitMember(text);
+      const entry = vars.get(upper(m.instance));
+      if (!entry) return fail(`undeclared variable "${m.instance}"`);
+      if (entry.kind === "bad") return null;
+      if (entry.kind !== "fb") return fail(`"${m.instance}" is not a function block instance, so "${text}" has no meaning`);
+      const def = catalog.blockDef(entry.v.type, pous);
+      if (!def) return null;                         // a FUNCTION_BLOCK that does not parse: reported by the compile
+      const out = catalog.blockOutput(entry.v.type, m.pin, pous);
+      if (!out) {
+        if (catalog.findPin(def.inputs, m.pin) || upper(m.pin) === catalog.EN) {
+          return fail(write
+            ? `"${text}" is an input of ${def.name}; inputs are set only by the block call (IEC 61131-3 Table 32)`
+            : `"${text}" is an input of ${def.name}; only outputs can be read outside the block (IEC 61131-3 Table 32)`);
+        }
+        return fail(`${def.name} has no output "${m.pin}"`);
+      }
+      const name = `${entry.v.name}.${out.pin}`;
+      if (write) return fail(`"${name}" is an output of ${entry.v.name} and can only be read (IEC 61131-3 Table 32)`);
+      if (!catalog.isElementaryType(out.type)) return fail(`${name} is ${out.type} and cannot be used here`);
+      return { v: { name }, type: out.type, kind: "member" };
+    }
+
+    function valueVar(path, name, access) {
+      const entry = lookup(path, name, access);
       if (!entry || entry.kind === "bad") return null;
       if (entry.kind === "fb") {
         add(path, `"${name}" is a ${entry.type} instance, not a value`);
@@ -255,8 +289,8 @@
       else if (op.kind === "wire") {
         const w = wireType(path, op.id);
         if (w && type && !E.types.canAssignImplicit(type, w)) add(path, `needs ${type}, box "${op.id}" gives ${w}`);
-      } else if (op.kind === "var") {
-        const entry = valueVar(path, op.name);
+      } else if (op.kind === "var" || op.kind === "member") {
+        const entry = valueVar(path, op.name, "read");
         if (entry && type && !E.types.canAssignImplicit(type, entry.type)) {
           add(path, `needs ${type}, "${op.name}" is ${entry.type}`);
         }
@@ -284,10 +318,18 @@
           return;
         }
         if (op.kind === "var") {
-          const entry = valueVar(p, op.name);
+          const entry = valueVar(p, op.name, "read");
           if (!entry) { ok = false; return; }
           decls.set(upper(op.name), [entry.v.name, entry.type]);
           out.push(entry.v.name);
+          types.push(entry.type);
+        } else if (op.kind === "member") {
+          // Stands in as a plain variable of the output's type in the test compile.
+          const entry = valueVar(p, op.name, "read");
+          if (!entry) { ok = false; return; }
+          const key = upper(op.name);
+          if (!decls.has(key)) decls.set(key, [`LD_W${decls.size}`, entry.type]);
+          out.push(decls.get(key)[0]);
           types.push(entry.type);
         } else {
           out.push(op.text);
@@ -298,15 +340,15 @@
     }
 
     function checkTarget(path, name, type) {
-      const entry = valueVar(path, name);
+      const entry = valueVar(path, name, "write");
       if (entry && type && !E.types.canAssignImplicit(entry.type, type)) {
         add(path, `cannot store ${type} in "${name}" (${entry.type})`);
       }
       return entry;
     }
 
-    function checkBool(path, name, what) {
-      const entry = lookup(path, name);
+    function checkBool(path, name, what, access) {
+      const entry = lookup(path, name, access);
       if (entry && entry.kind !== "bad" && entry.type !== "BOOL") add(path, `${what} needs BOOL, "${name}" is ${entry.type}`);
     }
 
@@ -432,7 +474,7 @@
         if (inFunction && (node.contact === "P" || node.contact === "N")) {
           add(`${path}.contact`, `edge contacts need memory and cannot be used in FUNCTION ${inFunction}`);
         }
-        checkBool(`${path}.var`, node.var, "contact");
+        checkBool(`${path}.var`, node.var, "contact", "read");
       } else if (has(node, "compare")) {
         const ops = testOperands([`${path}.left`, `${path}.right`], [node.left, node.right]);
         // The engine compiles any comparison, so the type rule is ours:
@@ -499,7 +541,7 @@
       let statement = `LD_X := ${fn.name}(${parts.join(", ")});`;
       const decls = [...ops.decls.values()].concat([["LD_X", result || "DINT"]]);
       if (has(node, "out")) {
-        const target = valueVar(`${path}.out`, node.out);
+        const target = valueVar(`${path}.out`, node.out, "write");
         if (!target) return null;
         decls.push([target.v.name, target.type]);
         statement += ` ${target.v.name} := LD_X;`;
@@ -554,7 +596,7 @@
       if (userPou) return add(`${path}.func`, `"${out.func}" is a FUNCTION_BLOCK; place it as a block`);
       if (!catalog.isStandardFunction(out.func)) return add(`${path}.func`, `unknown function "${out.func}"`);
 
-      const target = valueVar(`${path}.out`, out.out);
+      const target = valueVar(`${path}.out`, out.out, "write");
       const ops = testOperands(out.args.map((_, i) => `${path}.args[${i}]`), out.args);
       if (!target || !ops) return;
       ops.decls.set(upper(out.out), [target.v.name, target.type]);
@@ -565,9 +607,9 @@
     function checkOutput(path, out) {
       claimId(out.id, path);
       if (has(out, "coil")) {
-        checkBool(`${path}.var`, out.var, "coil");
+        checkBool(`${path}.var`, out.var, "coil", "write");
       } else if (has(out, "move")) {
-        const target = valueVar(`${path}.to`, out.to);
+        const target = valueVar(`${path}.to`, out.to, "write");
         if (target) checkOperand(`${path}.move`, out.move, target.type);
         else checkOperand(`${path}.move`, out.move, null);
       } else if (has(out, "func")) {

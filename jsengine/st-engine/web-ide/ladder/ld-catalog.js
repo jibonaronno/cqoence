@@ -254,6 +254,22 @@
     return null;
   }
 
+  // `instance.pin` text (FORMAT-v2 §4.1): { instance, pin } or null.
+  function splitMember(text) {
+    const m = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*([A-Za-z_][A-Za-z0-9_]*)\s*$/.exec(typeof text === "string" ? text : "");
+    return m ? { instance: m[1], pin: m[2] } : null;
+  }
+
+  // An output of a block type that may be read outside the block (IEC 61131-3
+  // Table 32: outputs only; ENO is an output too): { pin, type } or null.
+  function blockOutput(blockType, name, pous) {
+    const def = blockDef(blockType, pous);
+    if (!def) return null;
+    const pin = findPin(def.outputs, name);
+    if (pin) return { pin, type: canonicalType(def.outputs[pin]) };
+    return upper(name) === ENO ? { pin: ENO, type: "BOOL" } : null;
+  }
+
   function firstBool(group) {
     for (const key of Object.keys(group)) if (group[key] === "BOOL") return key;
     return null;
@@ -315,6 +331,6 @@
     LOGIC_KINDS, OUTPUT_KINDS, PALETTE_HIDDEN, KEYWORDS,
     has, upper, checkName, canonicalType, isElementaryType, elementaryTypes, standardBlock, isStandardFunction,
     standardFunctionGroups, callableFunctions,
-    isLadderPou, pouInterface, pouTable, pousBefore, callParams, callResultType, blockDef, findPin, defaultPowerIn, defaultPowerOut, powerPin, functionDef, paletteBlocks
+    isLadderPou, pouInterface, pouTable, pousBefore, callParams, callResultType, blockDef, findPin, splitMember, blockOutput, defaultPowerIn, defaultPowerOut, powerPin, functionDef, paletteBlocks
   };
 });

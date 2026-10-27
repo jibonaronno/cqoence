@@ -1,6 +1,6 @@
 # Plan E2: Phase 4d, making the TEST01 (Annex F) files pass
 
-Status: **plan, waiting for answers and "proceed"** (2026-10-27).
+Status: **4d-1 done** (2026-10-27). Next: 4d-2, waiting for "proceed".
 Input: `tests/TEST01/README.md`, problems 1–8. Format v2 stays a draft; nothing here needs `version: 3`.
 
 ## Steps
@@ -66,7 +66,52 @@ with *"FWD_MON.CMD is an output of FWD_MON and can only be read"*.
 **Done when:** F03 opens in the Ladder tab, draws like the ASCII sketch, and runs in the simulator.
 All Node tests and `npm run test:portable` pass.
 
-## Questions
+## Decisions (2026-10-27)
+
+1. `instance.output` works everywhere a rung reads: contacts, compare, move source, box inputs, block
+   pins, `func` arguments.
+2. As IEC 61131-3 Table 32: outside the block only outputs (and ENO) are read; inputs are refused;
+   nothing is written.
+3. Steps in the listed order: 4d-1, then 4d-2 … 4d-5.
+4. F05 MIX_2_BRIX and F07 GRAVEL are redrawn with direct block output reads.
+
+## 4d-1 result
+
+- **Format** (`FORMAT-v2.md` §4.1, §4.2, §7, §11): `<instance>.<output>` reads. They are read only, and
+  inputs are not accessible (Table 32). A version 1 file that uses them is refused at stage 3.
+- **Code:**
+  - `ld-catalog.js`: `splitMember`, `blockOutput`.
+  - `ld-validate.js`: `memberRef`, read/write access in `lookup`, and the operand kind `member`. In
+    the test compile a member stands in as a plain variable.
+  - `ld-codegen.js`: the result type of a box fed by a member.
+  - `ld-model.js`: renaming an instance renames its `inst.pin` references.
+  - `ld-props.js`: the contact, compare, move source, box input and block pin fields suggest
+    `inst.output`; coils and targets do not.
+  - `ld-schema.js`: the v1 guard.
+- **Changed from the design:** the code generator needed one change (the result type of a box fed by
+  `C1.CV`); the text itself is copied unchanged, as planned.
+- **TEST01:**
+  - F03 opens, compiles and runs.
+  - F05: TR8 is `MIX --[TON MIX_TMR]-- (TR8)`.
+  - F07: the step timers sit in their transition rungs; the blinker is `/BLANK.Q → BLINK → BLANK`;
+    `PULSE → LEVEL_CTR` is one chain; `LEVEL_CTR.Q` and `LEVEL_CTR.CV` are read directly. Seven
+    helper BOOLs are gone.
+- **Tests:**
+  - new `test/ld-test01.test.js`: every TEST01 file not waiting for a later step opens, compiles and
+    keeps its layout, plus VM scans for F02, F03, F05, F07 and F08;
+  - `ld-validate`: accepted uses, plus refused unknown, non-BOOL, input and write uses, and uses in an
+    LD FUNCTION;
+  - `ld-codegen`: P contact on `T1.Q`, `C1.CV` into ADD;
+  - `ld-model`: rename;
+  - `ld-schema`: v1 guard.
+  - **123 Node tests pass**; `test:portable` and `test:conformance` pass.
+- **Chromium:** F03, F05 and F07 open from the autosave with no problems, no console errors and no
+  overlapping elements. Selecting the `FWD_MON.CMD` contact shows it in the property form, which
+  suggests `FWD_MON.CMD`, `FWD_MON.ALRM`, `REV_MON.CMD` and `REV_MON.ALRM`.
+- **Noticed, not changed:** the ST engine itself still accepts reading an FB input (`T1.IN`), which
+  Table 32 does not allow. The ladder refuses it; ST is unchanged.
+
+## Questions (answered 2026-10-27, see Decisions)
 
 1. **Read access beyond contacts:** should `instance.output` also work as an operand in compare, move
    source, box inputs and block pins (e.g. `CMD_TMR.ET >= T#2s`)? Proposed: **yes**, read-only. It costs

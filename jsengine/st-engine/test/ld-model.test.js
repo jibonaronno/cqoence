@@ -127,6 +127,25 @@ test("renaming a variable updates structured references and reports text boxes",
   assert.equal("init" in M.findVariable(p, "Sum"), false);
 });
 
+test("renaming a block instance renames its instance.output references (FORMAT-v2 §4.1)", () => {
+  const p = M.createProject("Main");
+  M.addVariable(p, { name: "T1", type: "TON" });
+  M.addVariable(p, { name: "T", type: "TIME" });
+  M.addVariable(p, { name: "Y", type: "BOOL" });
+  const rung = M.addRung(p, { outputs: [M.coil(p, "normal", "Y"), M.move(p, "T1.ET", "T")] });
+  M.appendLogic(p, rung.id, M.block(p, "TON", "T1", { pins: { PT: "T#1s" } }));
+  M.appendLogic(p, rung.id, M.contact(p, "NO", "t1.Q"));
+  M.appendLogic(p, rung.id, M.compare(p, "GT", "T1.ET", "T"));
+  M.renameVariable(p, "T1", "Delay");
+  const json = M.toJSON(p);
+  assert.equal(/T1/i.test(json), false, json);
+  assert.match(json, /"Delay\.Q"/);
+  assert.equal((json.match(/"Delay\.ET"/g) || []).length, 2);
+  M.renameVariable(p, "T", "Elapsed");
+  assert.match(M.toJSON(p), /"Delay\.ET"/, "renaming T leaves Delay.ET alone");
+  loadOk(M.toJSON(p));
+});
+
 test("new ids never repeat, even before insertion", () => {
   const p = M.createProject();
   const a = M.contact(p, "NO", "A");

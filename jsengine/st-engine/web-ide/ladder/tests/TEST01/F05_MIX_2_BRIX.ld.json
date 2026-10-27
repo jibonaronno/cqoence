@@ -2,7 +2,7 @@
   "format": "st-ide-ladder",
   "version": 2,
   "program": "F05_MIX_2_BRIX",
-  "comment": "IEC 61131-3 Annex F F.5: function block MIX_2_BRIX (an SFC with ST transitions) as a ladder program with one BOOL per step. Rungs: transitions (from the step states at the start of the scan), then firing (reset source steps, set target steps), then actions. The MIX step time MIX.T >= t1 is a TON on the MIX step. The textual SFC's second \"STEP DROP_1: MT(R)\" is DROP_2, as in the graphical SFC. WC is BCD (e.g. 16#0120 = 120).",
+  "comment": "IEC 61131-3 Annex F F.5: function block MIX_2_BRIX (an SFC with ST transitions) as a ladder program with one BOOL per step. Rungs: transitions (from the step states at the start of the scan), then firing (reset source steps, set target steps), then actions. The MIX step time MIX.T >= t1 is a TON on the MIX step, in the transition rung. The textual SFC's second \"STEP DROP_1: MT(R)\" is DROP_2, as in the graphical SFC. WC is BCD (e.g. 16#0120 = 120).",
   "variables": [
     {
       "name": "ST",
@@ -273,12 +273,6 @@
       "type": "TON",
       "section": "VAR",
       "comment": "Step time of MIX (MIX.T >= t1)"
-    },
-    {
-      "name": "MIX_TIME_UP",
-      "type": "BOOL",
-      "section": "VAR",
-      "comment": "MIX_TMR.Q: MIX.T >= t1"
     }
   ],
   "rungs": [
@@ -524,7 +518,7 @@
     },
     {
       "id": "r9",
-      "comment": "TR8: MIX.T >= t1",
+      "comment": "TR8: MIX.T >= t1 (TON on the MIX step)",
       "logic": {
         "id": "n26",
         "series": [
@@ -535,8 +529,11 @@
           },
           {
             "id": "n28",
-            "contact": "NO",
-            "var": "MIX_TIME_UP"
+            "block": "TON",
+            "instance": "MIX_TMR",
+            "pins": {
+              "PT": "t1"
+            }
           }
         ]
       },
@@ -934,65 +931,36 @@
     },
     {
       "id": "r29",
-      "comment": "Step time of MIX: MIX.T >= t1",
-      "logic": {
-        "id": "n52",
-        "series": [
-          {
-            "id": "n53",
-            "contact": "NO",
-            "var": "MIX"
-          },
-          {
-            "id": "n54",
-            "block": "TON",
-            "instance": "MIX_TMR",
-            "pins": {
-              "PT": "t1"
-            }
-          }
-        ]
-      },
-      "outputs": [
-        {
-          "id": "o43",
-          "coil": "normal",
-          "var": "MIX_TIME_UP"
-        }
-      ]
-    },
-    {
-      "id": "r30",
       "comment": "TIP: MP1 (N)",
       "logic": {
-        "id": "n55",
+        "id": "n52",
         "contact": "NO",
         "var": "TIP"
       },
       "outputs": [
         {
-          "id": "o44",
+          "id": "o43",
           "coil": "normal",
           "var": "MP1"
         }
       ]
     },
     {
-      "id": "r31",
+      "id": "r30",
       "comment": "RAISE: MR (R), MP0 (N)",
       "logic": {
-        "id": "n56",
+        "id": "n53",
         "contact": "NO",
         "var": "RAISE"
       },
       "outputs": [
         {
-          "id": "o45",
+          "id": "o44",
           "coil": "reset",
           "var": "MR"
         },
         {
-          "id": "o46",
+          "id": "o45",
           "coil": "normal",
           "var": "MP0"
         }

@@ -144,11 +144,22 @@
 
     // An input with suggestions of declared variables (filter(v) -> bool).
     // declare: type to offer when the typed name is not declared yet.
-    varInput(value, filter, declare) {
+    // reads: also suggest block outputs `instance.output` (read only, FORMAT-v2 §4.1).
+    varInput(value, filter, declare, reads) {
       const listId = `ldpl${++this.uid}`;
       const list = el("datalist", { id: listId });
       for (const v of this.ctx.project.variables) {
         if (filter(v)) list.append(el("option", { value: v.name, label: `${v.type}${v.address ? ` · ${v.address}` : ""}` }));
+      }
+      if (reads) {
+        const pous = catalog.pouTable(this.ctx.project);
+        for (const v of this.ctx.project.variables) {
+          const def = catalog.blockDef(v.type, pous);
+          if (!def) continue;
+          for (const pin of Object.keys(def.outputs)) {
+            if (filter({ type: def.outputs[pin] })) list.append(el("option", { value: `${v.name}.${pin}`, label: `${def.outputs[pin]} · output of ${def.name}` }));
+          }
+        }
       }
       const input = el("input", { value: value || "", list: listId, spellcheck: "false", placeholder: "variable" });
       const wrap = el("span", { className: "ld-varinput" }, [input, list]);
@@ -215,16 +226,16 @@
           break;
         case "contact":
           this.bind(node, "contact", this.field("Type", this.select(CONTACTS, node.contact), "contact"), "change contact type");
-          this.varField(node, "var", "Variable", isBool, "BOOL");
+          this.varField(node, "var", "Variable", isBool, "BOOL", null, true);
           break;
         case "coil":
           this.bind(node, "coil", this.field("Type", this.select(COILS, node.coil), "coil"), "change coil type");
           this.varField(node, "var", "Variable", isBool, "BOOL");
           break;
         case "compare":
-          this.varField(node, "left", "Left", isValue, null, "variable or literal");
+          this.varField(node, "left", "Left", isValue, null, "variable or literal", true);
           this.bind(node, "compare", this.field("Operator", this.select(COMPARES, node.compare), "compare"), "change operator");
-          this.varField(node, "right", "Right", isValue, null, "variable or literal");
+          this.varField(node, "right", "Right", isValue, null, "variable or literal", true);
           break;
         case "expr": {
           const t = this.field("ST condition", this.textarea(node.expr, 2), "expr", "One BOOL expression, no ';'. Ctrl+Enter applies.");
@@ -237,7 +248,7 @@
           break;
         }
         case "move":
-          this.varField(node, "move", "Source", isValue, null, "variable or literal");
+          this.varField(node, "move", "Source", isValue, null, "variable or literal", true);
           this.varField(node, "to", "To", isValue, "INT");
           break;
         case "func": {
@@ -269,8 +280,8 @@
       }
     }
 
-    varField(node, key, label, filter, declare, hint) {
-      const input = this.varInput(node[key], filter, declare);
+    varField(node, key, label, filter, declare, hint, reads) {
+      const input = this.varInput(node[key], filter, declare, reads);
       input.dataset.key = key;
       const id = `ldp${++this.uid}`;
       input.id = id;
@@ -422,7 +433,7 @@
     // Standard function inputs stay listed when empty (all are required).
     argField(node, name, label, filter, wires, keepEmpty) {
       const key = Object.keys(node.args).find(k => catalog.upper(k) === catalog.upper(name));
-      const input = this.varInput(key !== undefined ? node.args[key] : "", filter, null);
+      const input = this.varInput(key !== undefined ? node.args[key] : "", filter, null, true);
       input.placeholder = keepEmpty ? "required" : "default";
       const list = input.wrapper.querySelector("datalist");
       for (const [value, text] of wires) list.append(el("option", { value, label: text }));
@@ -453,7 +464,7 @@
 
     pinField(node, group, pin, label, filter, declare) {
       const current = node[group] ? node[group][Object.keys(node[group]).find(k => catalog.upper(k) === catalog.upper(pin))] : "";
-      const input = this.varInput(current || "", filter, current ? declare : null);
+      const input = this.varInput(current || "", filter, current ? declare : null, group === "pins");
       input.placeholder = "not wired";
       input.dataset.key = `${group}.${pin}`;
       const id = `ldp${++this.uid}`;

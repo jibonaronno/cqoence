@@ -235,3 +235,18 @@ test("FORMAT-v2.md §9: motor latch, timer and counter behave like the ladder", 
   scan(false, true, 100);
   assert.equal(motor(), false, "stop breaks the latch");
 });
+
+test("instance.output operands are copied into the ST as written (FORMAT-v2 §4.1)", () => {
+  const doc = project([v("A", "BOOL"), v("Y", "BOOL"), v("N", "INT"), v("T1", "TON"), v("C1", "CTU")], [
+    { id: "r1", logic: { id: "n1", series: [no("n2", "A"), { id: "n3", block: "TON", instance: "T1", pins: { PT: "T#1s" } }] }, outputs: [coil("o1", "Y")] },
+    { id: "r2", logic: { id: "n4", series: [{ id: "n5", contact: "P", var: "T1.Q" }, { id: "n6", block: "CTU", instance: "C1", pins: { PV: "3" } }] }, outputs: [coil("o2", "Y")] },
+    { id: "r3", logic: { id: "n7", series: [{ id: "n8", contact: "NC", var: "C1.Q" }, { id: "n9", call: "ADD", args: { IN1: "C1.CV", IN2: "1" } }] },
+      outputs: [{ id: "o3", move: "@n9", to: "N" }] }
+  ]);
+  const r = load(doc);
+  assert.equal(r.runnable, true, JSON.stringify(r.compile.errors));
+  const st = body(r.compile.generated.st);
+  assert.ok(st.includes("LD_RT_1(CLK := T1.Q);"), st.join("\n"));
+  assert.ok(st.includes("LD_R_1 := ADD(EN := NOT C1.Q, IN1 := C1.CV, IN2 := 1, ENO => LD_ENO_1);"), st.join("\n"));
+  assert.ok(r.compile.generated.hidden.some(h => h.name === "LD_R_1" && h.type === "INT"), "result typed from CTU.CV");
+});

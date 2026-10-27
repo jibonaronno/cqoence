@@ -156,7 +156,16 @@ them through `VAR_EXTERNAL`. The other sections go inside the PROGRAM.
   earlier in the **same rung** (drawing order: left to right, branches top to bottom) and return
   a value. It is the data wire from one box's result to the next box's input in an IEC drawing,
   for example `{ "IN1": "@f1n3" }`. Generated as the box's hidden result `LD_R_n`.
-- Targets (`to`, `out`, `outs` values) must be declared variables, never literals.
+- **Block outputs (v2):** where a rung *reads* a value (a contact's `var`, and every operand above)
+  it may also name `<instance>.<output>`, for example `FWD_MON.CMD`, `T1.Q` or `C1.CV`. `<instance>`
+  is a variable of a standard block or a `pous` FUNCTION_BLOCK; `<output>` is one of that block's
+  outputs or `ENO`, in any letter case. The type is the output's type, so a contact needs a BOOL
+  output. It is copied into the ST unchanged. As with `outs` (§4.2), a rung placed above the
+  block's rung reads the value from the previous scan. IEC 61131-3 Table 32: outside the block,
+  outputs may be read but never written, and inputs are not accessible. So `T1.IN` is refused, and
+  a coil, `to`, `out` or `outs` that names `T1.Q` is refused. An LD FUNCTION has no instances.
+- Targets (`to`, `out`, `outs` values) must be declared variables, never literals and never
+  `<instance>.<output>`.
 
 ### 4.2 Logic nodes (left side)
 
@@ -164,7 +173,7 @@ them through `VAR_EXTERNAL`. The other sections go inside the PROGRAM.
 |---|---|---|
 | `series` | `{ "id", "series": [node, node, …] }` (≥ 2 items) | `a AND b AND …` |
 | `parallel` | `{ "id", "parallel": [node, node, …] }` (≥ 2 items) | `(a OR b OR …)` |
-| `contact` | `{ "id", "contact": "NO"\|"NC"\|"P"\|"N", "var": "X" }` (BOOL `var`) | `X` / `NOT X` / hidden `R_TRIG` / hidden `F_TRIG` |
+| `contact` | `{ "id", "contact": "NO"\|"NC"\|"P"\|"N", "var": "X" }` (BOOL `var`, or a BOOL block output such as `T1.Q`, §4.1) | `X` / `NOT X` / hidden `R_TRIG` / hidden `F_TRIG` |
 | `compare` | `{ "id", "compare": "GT"\|"GE"\|"EQ"\|"NE"\|"LT"\|"LE", "left": op, "right": op }` | `(left > right)` |
 | `expr` | `{ "id", "expr": "Count >= Limit AND Mode = 2" }` | `(<text>)` |
 | `block` | see below | FB call; power continues from `powerOut` |
@@ -306,9 +315,9 @@ Paths use the JSON tree, for example `rungs[2].logic.series[1].var`.
 |---|---|
 | 1. JSON parse | reject the file: `Invalid JSON at position 214` |
 | 2. `format` / `version` | reject: `Not a ladder file` / `Unsupported version 3`. Versions 1 and 2 are accepted. |
-| 3. Shape (`ld-schema.js`): types, required keys, one kind key per node, unknown keys, enum values, list lengths; in a `version: 1` file, any v2 feature (`call`, `EN`/`ENO` power pins, `@` wires, `language`) | reject the file |
+| 3. Shape (`ld-schema.js`): types, required keys, one kind key per node, unknown keys, enum values, list lengths; in a `version: 1` file, any v2 feature (`call`, `EN`/`ENO` power pins, `@` wires, `instance.output` reads, `language`) | reject the file |
 | — Upgrade (`ld-schema.upgrade`) | a version 1 file becomes version 2 (only the number changes) |
-| 4. Meaning (`ld-validate.js`): names, keywords, `LD_` prefix, duplicate names and ids, declared variables, BOOL for contacts and coils, pin names and types, `EN`/`ENO` power pins, `call` functions, arguments and result types, `@` wires, addresses, instance used once, pou name matches source; LD FUNCTION scopes and rules (§2.1) and call order | reject the file |
+| 4. Meaning (`ld-validate.js`): names, keywords, `LD_` prefix, duplicate names and ids, declared variables, block outputs read only (`instance.output`, §4.1), BOOL for contacts and coils, pin names and types, `EN`/`ENO` power pins, `call` functions, arguments and result types, `@` wires, addresses, instance used once, pou name matches source; LD FUNCTION scopes and rules (§2.1) and call order | reject the file |
 | 5. Compile of generated ST (`STEngine.compile`) | **load anyway**, mark the failing `execute` / `expr` / POU in red with the message, and block Run until it is fixed |
 
 Stage 5 does not reject the file because user-typed ST is valid file content even
@@ -683,6 +692,7 @@ Layout is always computed from the tree. Nothing about position is saved.
 | `pous[].language`: FUNCTION bodies drawn in ladder (§2, §2.1) | none: ST POUs are unchanged (`language` defaults to `"ST"`) |
 | `@id` box wires as operands (§4.1); `out` of a `call` box is optional | none |
 | Hidden `LD_` names numbered per scope (§5) | none: programs without LD FUNCTIONs generate the same ST |
+| Block outputs read as `<instance>.<output>` in contacts and operands (§4.1, Phase 4d-1) | none: such names were refused in v1 |
 
 A file that says `"version": 1` but uses a v2 feature is rejected at stage 3 with a message
 asking for `"version": 2`.

@@ -193,16 +193,18 @@
       doc.pous.forEach((p, i) => { if (isObject(p) && has(p, "language")) add(`pous[${i}].language`, '"language" needs "version": 2'); });
     }
 
-    // `@box` operands (FORMAT-v2 §4.1) in a version 1 file.
+    // `@box` operands and `instance.output` reads (FORMAT-v2 §4.1) in a version 1 file.
     function checkV1Wires(path, node) {
       const values = [];
       for (const key of ["left", "right", "move"]) if (typeof node[key] === "string") values.push(node[key]);
+      if (has(node, "contact") && typeof node.var === "string") values.push(node.var);
       for (const key of ["pins", "args"]) {
         const v = node[key];
         if (Array.isArray(v)) values.push(...v.filter(x => typeof x === "string"));
         else if (isObject(v)) values.push(...Object.keys(v).map(k => v[k]).filter(x => typeof x === "string"));
       }
       if (values.some(x => x.trim().startsWith("@"))) add(path, '"@" box wires need "version": 2');
+      if (values.some(x => catalog.splitMember(x))) add(path, '"instance.output" reads need "version": 2');
     }
 
     // Features added in version 2 are an error in a file that says version 1.
