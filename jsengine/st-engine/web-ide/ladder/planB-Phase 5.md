@@ -1,6 +1,6 @@
 # Plan B, Phase 5: connecting the ladder to ST and the runtime
 
-Status: **plan, waiting for answers and "proceed"** (2026-10-27).
+Status: **answered, "proceed" (2026-10-27): 1a, 2a, 3a, 4a, 5 yes.** Step 5a done; 5b–5d to come.
 Builds on Phase 4 (files), plan C (EN/ENO), plan D (LD functions) and Phase 4d (TEST01 / Annex F).
 `planB.md` items 21–24 are the original outline; this plan replaces item 21 and the "each tab keeps
 its own source" rule of item 10 with the decisions below.
@@ -150,3 +150,32 @@ expected; this is checked on the device if one is connected, otherwise on the si
    (proposed, stored in `localStorage`)? Or no restore, since the dialog already warned?
 5. **New program:** when the ST Editor holds the default example (never edited by the user), may the
    first ladder edit replace it without asking (proposed)?
+
+## Answers (user, 2026-10-27)
+
+1. **(a)** The ST Editor follows every ladder edit while it holds unedited generated ST.
+2. **(a)** A dialog at the first edit of generated ST: **Edit ST anyway** / **Cancel** (Escape = Cancel).
+3. **(a)** After **Keep my ST**, ask again only on Compile / Run from the Ladder tab and through
+   **Replace ST now**.
+4. **(a)** **Restore previous ST** brings back, once, the text a replacement overwrote (`localStorage`).
+5. **Yes.** The untouched default example is replaced at the first ladder edit without asking.
+
+## Step 5a: done
+
+- **`ld-stsync.js`** (no DOM): the state machine. A fourth origin, **`"default"`**, marks the
+  untouched example (answer 5); its first edit makes it `"user"`. `kept` records *Keep my ST*
+  (answer 3). Tests: `test/ld-stsync.test.js`.
+- **`ld-stlink.js`**: the dialogs, the **origin bar** above the ST Editor (*Generated from ladder* /
+  *Generated from ladder, edited* / *Your own ST*, **Replace ST now**, **Restore previous ST**) and the
+  Ladder tab badge *ST Editor not from this diagram* with **Replace ST now**.
+- **`ld-tab.js`**: every real project change (edit, undo / redo, open, New) calls the link.
+- **`ide.js`**: `app.setSource(text, options)` replaces the text from another tab (and clears
+  breakpoints, with a console note); a typed edit is announced as `{ evt: "ide-source-edit" }`.
+- **Rules chosen while building it:**
+  - The ladder writes only ST that **compiles**. While the diagram has problems, the ST Editor keeps
+    the last good version, and nothing is asked.
+  - The first edit of generated ST is already in the text when the dialog opens; **Cancel** puts the
+    generated text back (breakpoints kept).
+  - **Restore** counts as *Keep my ST*. On edited generated ST it asks first (those edits would go).
+  - Saved ST from before Phase 5 (no origin stored) is the user's (`"user"`), unless it is exactly the
+    default example.

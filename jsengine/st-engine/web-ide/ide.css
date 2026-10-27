@@ -50,7 +50,8 @@ label { display: flex; align-items: center; gap: 4px; color: var(--muted); }
 .scroll { flex: 1; overflow: auto; }
 
 /* ----------------------------------------------------------------- editor */
-.editor { flex: 1; display: flex; min-width: 0; overflow: hidden; position: relative; }
+.editor { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.editor-body { flex: 1; display: flex; min-height: 0; overflow: hidden; position: relative; }
 .gutter {
   width: 56px; padding: 8px 0 60px; background: var(--panel); color: var(--muted);
   font: var(--font); text-align: right; user-select: none; overflow: hidden;

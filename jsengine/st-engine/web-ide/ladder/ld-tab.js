@@ -3,8 +3,8 @@
 // problems) to the IDE. It talks to the runtime only through ide.js hooks:
 // app.on() for events, app.readImage() / app.writeImage() for the I/O image.
 //
-// The toolbar still runs the ST Editor program; Run with the generated ST comes
-// in Phase 5. Files (Phase 4): ld-io.js (open / save / autosave logic) and
+// The ST Editor gets the generated ST through ld-stlink.js (Phase 5, step 5a);
+// the toolbar runs the ST Editor's text. Files (Phase 4): ld-io.js (open / save / autosave logic) and
 // ld-files.js (file bar, dialogs, this computer / PLC). Rung editing (Phase 3) is ld-editor.js, the
 // property panel ld-props.js, FUNCTION_BLOCK sources ld-pous.js, the PROGRAM /
 // FUNCTIONS sub-tabs ld-functions.js, undo ld-history.js.
@@ -68,6 +68,11 @@
 
       this.setupPanes();
       this.revalidate();
+      this.projectText = model.toJSON(this.project);
+      this.stlink = new LD.StLink(app, {
+        generated: () => this.generatedSt(),
+        fileName: () => this.file.name
+      });
       this.renderAll();
 
       app.on(message => this.onDevice(message));
@@ -125,7 +130,22 @@
       this.autosave.saveProject(project);
       this.revalidate();
       this.setFile(file);
+      this.projectChanged(model.toJSON(project));
       this.renderAll();
+    }
+
+    // The ST of the diagram for the ST Editor: only when it compiles, so the ST
+    // Editor keeps the last good version while the diagram has problems.
+    generatedSt() {
+      const r = this.result;
+      return r && r.ok && r.runnable ? r.compile.generated.st : null;
+    }
+
+    // Tells the ST link about a real change of the project (5.3).
+    projectChanged(text) {
+      if (text === this.projectText) return;
+      this.projectText = text;
+      this.stlink.ladderChanged();
     }
 
     // Runs fn(project, model) as one undoable step, then saves, re-validates and
@@ -151,6 +171,7 @@
       if (this.selection && !LD.edit.where(this.scopeProject(), this.selection.id)) this.selection = null;
       this.autosave.saveProject(this.project, text);
       this.revalidate();
+      this.projectChanged(text);
       // Redraw after the browser has moved focus (Tab from a cell fires "change"
       // first); the panels then put focus back on the same cell.
       clearTimeout(this.renderTimer);

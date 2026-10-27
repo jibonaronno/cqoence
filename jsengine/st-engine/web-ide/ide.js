@@ -487,6 +487,7 @@
       this.listeners = [];          // see on()
       this.imageRequests = 0;       // imgRead replies still owed to readImage() callers
 
+      this.defaultSource = DEFAULT_SOURCE;
       this.editor.value = localStorage.getItem(STORAGE_KEY) || DEFAULT_SOURCE;
       this.editor.setMarkers({ breakpoints: this.breakpoints });
 
@@ -615,12 +616,37 @@
       localStorage.setItem(BP_KEY, JSON.stringify(Array.from(this.breakpoints)));
     }
 
+    // An edit typed in the ST Editor; listeners get { evt: "ide-source-edit", text }.
     sourceChanged() {
+      this.textChanged();
+      this.notify({ evt: "ide-source-edit", text: this.editor.value });
+    }
+
+    textChanged() {
       this.dirty = true;
       localStorage.setItem(STORAGE_KEY, this.editor.value);
       if (this.errors.size) {
         this.errors.clear();
         this.editor.setMarkers({ errors: this.errors });
+      }
+    }
+
+    // Replaces the ST Editor's text from another tab (planB-Phase 5.md). The
+    // breakpoints belong to the old text, so they are cleared unless keepBreakpoints.
+    setSource(text, options) {
+      const opts = options || {};
+      if (text === this.editor.value) return;
+      const caret = this.editor.textarea.selectionStart;
+      this.editor.value = text;
+      if (opts.caret !== undefined) this.editor.textarea.selectionStart = this.editor.textarea.selectionEnd = Math.min(opts.caret, text.length);
+      else this.editor.textarea.selectionStart = this.editor.textarea.selectionEnd = Math.min(caret, text.length);
+      this.textChanged();
+      if (!opts.keepBreakpoints && this.breakpoints.size) {
+        this.breakpoints.clear();
+        this.storeBreakpoints();
+        this.editor.setMarkers({ breakpoints: this.breakpoints });
+        if (this.connected) this.send({ cmd: "bp", lines: [] });
+        this.console.log("Breakpoints cleared: the ST Editor's text was replaced.", "warn");
       }
     }
 

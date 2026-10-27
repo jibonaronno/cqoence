@@ -36,13 +36,16 @@
 
   <main class="layout">
     <section class="editor" id="editor" role="tabpanel" aria-labelledby="tabSt">
-      <div class="gutter" id="gutter"></div>
-      <div class="code-area">
-        <div class="layers" id="layers">
-          <div class="bands" id="bands"></div>
-          <pre class="highlight" id="highlight" aria-hidden="true"></pre>
+      <div class="st-origin" id="stOrigin" role="status" hidden></div>
+      <div class="editor-body">
+        <div class="gutter" id="gutter"></div>
+        <div class="code-area">
+          <div class="layers" id="layers">
+            <div class="bands" id="bands"></div>
+            <pre class="highlight" id="highlight" aria-hidden="true"></pre>
+          </div>
+          <textarea id="source" spellcheck="false" wrap="off" autocapitalize="off" autocomplete="off"></textarea>
         </div>
-        <textarea id="source" spellcheck="false" wrap="off" autocapitalize="off" autocomplete="off"></textarea>
       </div>
     </section>
 
@@ -51,6 +54,7 @@
       <div class="ld-center">
         <div class="ld-topbar">
           <div class="ld-scopebar" id="ldScopeBar"></div>
+          <div class="ld-stbadge" id="ldStBadge" role="status" hidden></div>
           <div class="ld-filebar" id="ldFileBar" role="toolbar" aria-label="Ladder file"></div>
         </div>
         <div class="ld-canvas" id="ldCanvas"></div>
@@ -112,6 +116,7 @@
   <script src="ladder/ld-validate.js"></script>
   <script src="ladder/ld-codegen.js"></script>
   <script src="ladder/ld-check.js"></script>
+  <script src="ladder/ld-stsync.js"></script>
   <script src="ladder/ld-io.js"></script>
   <script src="ladder/ld-ioprofile.js"></script>
   <script src="ladder/io-profiles/esp32s3-devkitc-1.js"></script>
@@ -127,6 +132,7 @@
   <script src="ladder/examples/index.js"></script>
   <script src="ladder/ld-vars.js"></script>
   <script src="ladder/ld-ioview.js"></script>
+  <script src="ladder/ld-stlink.js"></script>
   <script src="ladder/ld-tab.js"></script>
   <script src="ide.js"></script>
   <script src="tabs.js"></script>

@@ -310,3 +310,11 @@ svg.plc { width: 100%; height: auto; display: block; font-family: system-ui, san
   .ld-center { flex: 1 1 100%; min-height: 360px; }
   .ld-side { width: 100%; border-left: 0; border-top: 1px solid var(--border); min-height: 420px; }
 }
+
+/* ST Editor origin bar and Ladder tab badge (planB-Phase 5.md, 5a) */
+.st-origin { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 10px; font-size: 12px;
+  color: var(--muted); background: var(--panel); border-bottom: 1px solid var(--border); }
+.st-origin .st-badge { padding: 1px 6px; border-radius: 4px; background: #3fa7ff33; color: var(--accent); }
+.st-origin.edited .st-badge { background: #d7ba7d33; color: #d7ba7d; }
+.ld-stbadge { display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: 12px; color: #d7ba7d; }
+.ld-stdialog p { max-width: 520px; }

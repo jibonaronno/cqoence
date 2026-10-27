@@ -118,7 +118,7 @@
         group.append(b);
       }
       bar.append(group);
-      bar.append(el("span", { className: "ld-help", text: "Run uses the ST Editor program until Phase 5." }));
+      bar.append(el("span", { className: "ld-help", text: "Run uses the ST Editor's text: this diagram's ST while it is generated." }));
     }
 
     // ----------------------------------------------------------- selection
