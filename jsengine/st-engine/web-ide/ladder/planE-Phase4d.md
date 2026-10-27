@@ -1,6 +1,6 @@
 # Plan E2: Phase 4d, making the TEST01 (Annex F) files pass
 
-Status: **4d-1, 4d-2, 4d-3 done** (2026-10-27). Next: 4d-4, waiting for "proceed".
+Status: **4d-1 … 4d-4 done** (2026-10-27). Next: 4d-5 (arrays), waiting for "proceed".
 Input: `tests/TEST01/README.md`, problems 1–8. Format v2 stays a draft; nothing here needs `version: 3`.
 
 ## Steps
@@ -172,6 +172,29 @@ All Node tests and `npm run test:portable` pass.
 - **Found:** Annex F's AVERAGE (1996 and Ed.2) does not compute a running average as printed; see the
   TEST01 README. The file stays as the standard wrote it.
 - **TEST01:** 17 of 19 files pass. Left: F04 (4d-4, 4d-5) and F06_11 (4d-5).
+
+## Corrected AVERAGE (on request, 2026-10-27)
+
+`tests/TEST01/F06_03_AVERAGE_CORRECTED.ld.json`: the same rung and DELAY, with AVERAGE keeping the sum of
+the last N samples (`FIFO(...); SUM := SUM + XIN - FIFO.XOUT;`). A step from 10 to 20 (N = 4) gives
+12.5, 15, 17.5, 20, 20. A VM test also checks a mixed sequence. F06_03_AVERAGE stays as the standard
+wrote it.
+
+## 4d-4 result: a box's result may go into one of its own inputs
+
+- **Cause:** for a `call` box with `out`, the validator's test compile declared the target a second
+  time when it was also an input. That gave "Duplicate declaration of PTR".
+- **Fix:** `ld-validate.js` declares it once. Generation was already right:
+  `IF LD_ENO_1 THEN PTR := LD_R_1; END_IF;` comes before the next box, so `LT(PTR, 0)` reads the new
+  PTR, as the wire in the IEC drawing shows. Type errors are still reported
+  (`X := LT(X, 0)` with X : INT).
+- **Format:** `FORMAT-v2.md` §4.2, the `out` row.
+- **Tests:**
+  - `ld-codegen`: STACK_INT's POP chain over three scans, a user FUNCTION box `N := Twice(N)`, and a
+    `func` output `M := ADD(M, 1)`.
+  - `ld-validate`: allowed, and the type error.
+  - **135 Node tests pass**; `test:portable` and `test:conformance` pass.
+- **TEST01:** F04 STACK_INT now reports only its ARRAY variable and the `STK[PTR]` operands (4d-5).
 
 ## Questions (answered 2026-10-27, see Decisions)
 

@@ -15,7 +15,7 @@ const read = file => fs.readFileSync(path.join(DIR, file), "utf8");
 
 // Files that do not open or compile yet, with the Phase 4d step that fixes them.
 const KNOWN = {
-  "F04_STACK_INT.ld.json": "4d-4, 4d-5",
+  "F04_STACK_INT.ld.json": "4d-5",
   "F06_11_DIFFEQ.ld.json": "4d-5"
 };
 

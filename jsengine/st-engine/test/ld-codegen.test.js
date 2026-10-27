@@ -270,3 +270,20 @@ test("a user POU whose ST does not parse is reported at its source, wherever it 
     assert.deepEqual(r.compile.errors.map(e => [e.path, e.userLine, e.converterBug]), [["pous[0].source", 4, false]], name);
   }
 });
+
+// IEC 61131-3 Annex F.4 (STACK_INT, POP_STK): PTR := SUB(PTR, 1), then EMPTY := LT(PTR, 0)
+// reads the new PTR. A box's result may go back into one of its own inputs.
+test("a function box may store its result in one of its inputs; the next box reads the new value", () => {
+  const twice = { id: "p1", name: "Twice", kind: "FUNCTION", source: "FUNCTION Twice : INT\nVAR_INPUT X : INT; END_VAR\nTwice := X * 2;\nEND_FUNCTION" };
+  const doc = project([v("A", "BOOL", { init: "TRUE" }), v("PTR", "INT", { init: "2" }), v("EMPTY", "BOOL"), v("N", "INT", { init: "1" }), v("M", "INT", { init: "3" }), v("Y", "BOOL")], [
+    { id: "r1", logic: { id: "n1", series: [no("n2", "A"),
+      { id: "n3", call: "SUB", args: { IN1: "PTR", IN2: "1" }, out: "PTR" },
+      { id: "n4", call: "LT", args: { IN1: "PTR", IN2: "0" }, out: "EMPTY" }] }, outputs: [coil("o1", "Y")] },
+    { id: "r2", logic: { id: "n5", call: "Twice", args: { X: "N" }, out: "N" }, outputs: [{ id: "o2", func: "ADD", args: ["M", "1"], out: "M" }] }
+  ], { pous: [twice] });
+  const r = load(doc);
+  assert.equal(r.runnable, true, JSON.stringify(r.compile.errors));
+  const vm = new VirtualMachine(r.compile.generated.st);
+  const scan = () => { vm.scan({}, { now: 0 }); return [vm.get("PTR"), vm.get("EMPTY"), vm.get("N"), vm.get("M")]; };
+  assert.deepEqual([scan(), scan(), scan()], [[1, false, 2, 4], [0, false, 4, 5], [-1, true, 8, 6]]);
+});

@@ -548,7 +548,8 @@
       if (has(node, "out")) {
         const target = valueVar(`${path}.out`, node.out, "write");
         if (!target) return null;
-        decls.push([target.v.name, target.type]);
+        // The target may also be an input (PTR := SUB(PTR, 1) in IEC 61131-3 Annex F.4).
+        if (!ops.decls.has(upper(node.out))) decls.push([target.v.name, target.type]);
         statement += ` ${target.v.name} := LD_X;`;
       }
       const message = testCompile(decls, statement);

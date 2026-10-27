@@ -253,3 +253,10 @@ test("instance.output inside an LD FUNCTION: a FUNCTION has no instances", () =>
     rungs: [rung("f1r1", { id: "f1n1", contact: "NO", var: "X.Q" }, [coil("f1o1", "Fn")])] }] });
   assert.deepEqual(messages(doc), ['pous[0].rungs[0].logic.var: "X" is not a function block instance, so "X.Q" has no meaning']);
 });
+
+test("call box: out may be one of its inputs; types are still checked", () => {
+  const vars = [v("X", "INT"), v("Y", "BOOL")];
+  const box = (call, args, out) => [rung("r1", { id: "n1", call, args, out }, [coil("o1", "Y")])];
+  assert.deepEqual(messages(project(vars, box("SUB", { IN1: "X", IN2: "1" }, "X"))), []);
+  assert.deepEqual(messages(project(vars, box("LT", { IN1: "X", IN2: "0" }, "X"))), ["rungs[0].logic: assignment to X: cannot assign BOOL to INT"]);
+});

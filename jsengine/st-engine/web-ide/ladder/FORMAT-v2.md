@@ -233,7 +233,7 @@ in the rung logic, as in IEC LD: the rung power goes into `EN` and the rung cont
 |---|---|---|
 | `call` | yes | a standard function (`STEngine.functions.isStandardFunction`) or a `pous` FUNCTION |
 | `args` | yes | formal input name → operand. A standard function needs every parameter (`IN`, or `IN1`..`INn` for extensible ones such as `ADD`); a user FUNCTION's inputs that are left out keep their declared default. Never `EN`/`ENO`. |
-| `out` | no | target variable for the result; the type must fit. Leave it out when the result is only wired on with `@id` |
+| `out` | no | target variable for the result; the type must fit. It may be one of the box's own inputs (`PTR := SUB(PTR, 1)`, Annex F.4); boxes further on read the new value. Leave it out when the result is only wired on with `@id` |
 | `outs` | no | user FUNCTION `VAR_OUTPUT` name → target variable; never `ENO` |
 
 Generated, with a hidden BOOL `LD_ENO_n` and, when the function returns a value, a hidden
