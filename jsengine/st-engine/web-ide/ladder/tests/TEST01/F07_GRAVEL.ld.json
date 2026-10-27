@@ -1,0 +1,1475 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "F07_GRAVEL",
+  "comment": "IEC 61131-3 Annex F F.7: program GRAVEL. The SFCs (figures F.4, F.5, F.7) become one BOOL per step: transition rungs, then firing rungs, then the actions CONTROL_ACTION and MONITOR_ACTION (figure F.6 FBD) as ladder. Step times RUN_IN.T and RUNOUT.T are TONs on those steps. Addresses from figure F.8 (%I0.0 -> %IX0.0, %IB2, %Q4.0 -> %QX4.0, %B6 -> %QB6). Timer presets are not given in the standard; the values here are examples. LEVEL_CTR is VAR RETAIN in the standard; the format has no RETAIN yet.",
+  "variables": [
+    {
+      "name": "OFF_PB",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0"
+    },
+    {
+      "name": "ON_PB",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.1"
+    },
+    {
+      "name": "FILL_PB",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.2"
+    },
+    {
+      "name": "SIREN_ACK",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.3"
+    },
+    {
+      "name": "LOAD_PB",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.4",
+      "comment": "Load truck from bin"
+    },
+    {
+      "name": "JOG_PB",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.5"
+    },
+    {
+      "name": "LAMP_TEST",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.7"
+    },
+    {
+      "name": "TRUCK_ON_RAMP",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX1.4",
+      "comment": "Optical sensor"
+    },
+    {
+      "name": "SILO_EMPTY_LS",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX1.5"
+    },
+    {
+      "name": "BIN_EMPTY_LS",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX1.6"
+    },
+    {
+      "name": "SETPOINT",
+      "type": "BYTE",
+      "section": "VAR_INPUT",
+      "address": "%IB2",
+      "comment": "2-digit BCD"
+    },
+    {
+      "name": "CONTROL_LAMP",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX4.0"
+    },
+    {
+      "name": "TRUCK_LAMP",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX4.2"
+    },
+    {
+      "name": "SILO_EMPTY_LAMP",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX4.3"
+    },
+    {
+      "name": "CONVEYOR_LAMP",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX5.3"
+    },
+    {
+      "name": "CONVEYOR_MOTOR",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX5.4"
+    },
+    {
+      "name": "SILO_VALVE",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX5.5"
+    },
+    {
+      "name": "BIN_VALVE",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX5.6"
+    },
+    {
+      "name": "SIREN",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX5.7"
+    },
+    {
+      "name": "BIN_LEVEL",
+      "type": "BYTE",
+      "section": "VAR_OUTPUT",
+      "address": "%QB6",
+      "comment": "2-digit BCD"
+    },
+    {
+      "name": "BLINK_TIME",
+      "type": "TIME",
+      "section": "VAR",
+      "init": "T#500ms",
+      "comment": "BLINK ON/OFF time"
+    },
+    {
+      "name": "PULSE_TIME",
+      "type": "TIME",
+      "section": "VAR",
+      "init": "T#1s",
+      "comment": "LEVEL_CTR increment interval"
+    },
+    {
+      "name": "RUNOUT_TIME",
+      "type": "TIME",
+      "section": "VAR",
+      "init": "T#5s",
+      "comment": "Conveyor running time after loading"
+    },
+    {
+      "name": "RUN_IN_TIME",
+      "type": "TIME",
+      "section": "VAR",
+      "init": "T#3s",
+      "comment": "Conveyor running time before loading"
+    },
+    {
+      "name": "SILENT_TIME",
+      "type": "TIME",
+      "section": "VAR",
+      "init": "T#10s",
+      "comment": "Siren silent time after SIREN_ACK"
+    },
+    {
+      "name": "OK_TO_RUN",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "1 = Conveyor is allowed to run"
+    },
+    {
+      "name": "BLINK",
+      "type": "TON",
+      "section": "VAR",
+      "comment": "Blinker OFF period timer / ON output"
+    },
+    {
+      "name": "BLANK",
+      "type": "TON",
+      "section": "VAR",
+      "comment": "Blinker ON period timer / blanking pulse"
+    },
+    {
+      "name": "PULSE",
+      "type": "TON",
+      "section": "VAR",
+      "comment": "LEVEL_CTR pulse interval timer"
+    },
+    {
+      "name": "SIREN_FF",
+      "type": "RS",
+      "section": "VAR"
+    },
+    {
+      "name": "SILENCE_TMR",
+      "type": "TP",
+      "section": "VAR",
+      "comment": "Siren silent period timer"
+    },
+    {
+      "name": "LEVEL_CTR",
+      "type": "CTU",
+      "section": "VAR"
+    },
+    {
+      "name": "SP_INT",
+      "type": "INT",
+      "section": "VAR",
+      "comment": "BCD_TO_INT(SETPOINT)"
+    },
+    {
+      "name": "LEVEL_CV",
+      "type": "INT",
+      "section": "VAR",
+      "comment": "LEVEL_CTR.CV"
+    },
+    {
+      "name": "LEVEL_Q",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "LEVEL_CTR.Q"
+    },
+    {
+      "name": "BLINK_Q",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "BLINK.Q"
+    },
+    {
+      "name": "BLANK_Q",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "BLANK.Q"
+    },
+    {
+      "name": "PULSE_Q",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "PULSE.Q"
+    },
+    {
+      "name": "RUN_IN_ELAPSED",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "RUN_IN.T >= RUN_IN_TIME"
+    },
+    {
+      "name": "RUNOUT_ELAPSED",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "RUNOUT.T >= RUNOUT_TIME"
+    },
+    {
+      "name": "START",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step START: initial, major operating states",
+      "init": "TRUE"
+    },
+    {
+      "name": "FILL_BIN",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step FILL_BIN"
+    },
+    {
+      "name": "LOAD_WAIT",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step LOAD_WAIT"
+    },
+    {
+      "name": "RUN_IN",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step RUN_IN"
+    },
+    {
+      "name": "DUMP_BIN",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step DUMP_BIN"
+    },
+    {
+      "name": "RUNOUT",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step RUNOUT"
+    },
+    {
+      "name": "CONTROL_OFF",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step CONTROL_OFF: initial, control state sequencing",
+      "init": "TRUE"
+    },
+    {
+      "name": "CONTROL",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step CONTROL"
+    },
+    {
+      "name": "RUN_IN_T",
+      "type": "TON",
+      "section": "VAR",
+      "comment": "Step time RUN_IN.T"
+    },
+    {
+      "name": "RUNOUT_T",
+      "type": "TON",
+      "section": "VAR",
+      "comment": "Step time RUNOUT.T"
+    },
+    {
+      "name": "G1",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition START -> FILL_BIN"
+    },
+    {
+      "name": "G2",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition FILL_BIN -> START"
+    },
+    {
+      "name": "G3",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition FILL_BIN -> LOAD_WAIT"
+    },
+    {
+      "name": "G4",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition LOAD_WAIT -> RUN_IN"
+    },
+    {
+      "name": "G5",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition RUN_IN -> LOAD_WAIT"
+    },
+    {
+      "name": "G6",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition RUN_IN -> DUMP_BIN"
+    },
+    {
+      "name": "G7",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition DUMP_BIN -> LOAD_WAIT"
+    },
+    {
+      "name": "G8",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition DUMP_BIN -> RUNOUT"
+    },
+    {
+      "name": "G9",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition RUNOUT -> LOAD_WAIT"
+    },
+    {
+      "name": "G10",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition RUNOUT -> START"
+    },
+    {
+      "name": "C1",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition CONTROL_OFF -> CONTROL"
+    },
+    {
+      "name": "C2",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition CONTROL -> CONTROL_OFF"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "G1: FILL_PB & CONTROL.X",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "START"
+          },
+          {
+            "id": "n3",
+            "contact": "NO",
+            "var": "FILL_PB"
+          },
+          {
+            "id": "n4",
+            "contact": "NO",
+            "var": "CONTROL"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "G1"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "comment": "G2: NOT FILL_PB OR NOT CONTROL.X (left branch, has priority)",
+      "logic": {
+        "id": "n5",
+        "series": [
+          {
+            "id": "n6",
+            "contact": "NO",
+            "var": "FILL_BIN"
+          },
+          {
+            "id": "n7",
+            "parallel": [
+              {
+                "id": "n8",
+                "contact": "NC",
+                "var": "FILL_PB"
+              },
+              {
+                "id": "n9",
+                "contact": "NC",
+                "var": "CONTROL"
+              }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o2",
+          "coil": "normal",
+          "var": "G2"
+        }
+      ]
+    },
+    {
+      "id": "r3",
+      "comment": "G3: LEVEL_CTR.Q",
+      "logic": {
+        "id": "n10",
+        "series": [
+          {
+            "id": "n11",
+            "contact": "NO",
+            "var": "FILL_BIN"
+          },
+          {
+            "id": "n12",
+            "contact": "NC",
+            "var": "G2"
+          },
+          {
+            "id": "n13",
+            "contact": "NO",
+            "var": "LEVEL_Q"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o3",
+          "coil": "normal",
+          "var": "G3"
+        }
+      ]
+    },
+    {
+      "id": "r4",
+      "comment": "G4: LOAD_PB & OK_TO_RUN",
+      "logic": {
+        "id": "n14",
+        "series": [
+          {
+            "id": "n15",
+            "contact": "NO",
+            "var": "LOAD_WAIT"
+          },
+          {
+            "id": "n16",
+            "contact": "NO",
+            "var": "LOAD_PB"
+          },
+          {
+            "id": "n17",
+            "contact": "NO",
+            "var": "OK_TO_RUN"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o4",
+          "coil": "normal",
+          "var": "G4"
+        }
+      ]
+    },
+    {
+      "id": "r5",
+      "comment": "G5: NOT OK_TO_RUN",
+      "logic": {
+        "id": "n18",
+        "series": [
+          {
+            "id": "n19",
+            "contact": "NO",
+            "var": "RUN_IN"
+          },
+          {
+            "id": "n20",
+            "contact": "NC",
+            "var": "OK_TO_RUN"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o5",
+          "coil": "normal",
+          "var": "G5"
+        }
+      ]
+    },
+    {
+      "id": "r6",
+      "comment": "G6: RUN_IN.T > RUN_IN_TIME",
+      "logic": {
+        "id": "n21",
+        "series": [
+          {
+            "id": "n22",
+            "contact": "NO",
+            "var": "RUN_IN"
+          },
+          {
+            "id": "n23",
+            "contact": "NC",
+            "var": "G5"
+          },
+          {
+            "id": "n24",
+            "contact": "NO",
+            "var": "RUN_IN_ELAPSED"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o6",
+          "coil": "normal",
+          "var": "G6"
+        }
+      ]
+    },
+    {
+      "id": "r7",
+      "comment": "G7: NOT OK_TO_RUN",
+      "logic": {
+        "id": "n25",
+        "series": [
+          {
+            "id": "n26",
+            "contact": "NO",
+            "var": "DUMP_BIN"
+          },
+          {
+            "id": "n27",
+            "contact": "NC",
+            "var": "OK_TO_RUN"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o7",
+          "coil": "normal",
+          "var": "G7"
+        }
+      ]
+    },
+    {
+      "id": "r8",
+      "comment": "G8: BIN_EMPTY_LS",
+      "logic": {
+        "id": "n28",
+        "series": [
+          {
+            "id": "n29",
+            "contact": "NO",
+            "var": "DUMP_BIN"
+          },
+          {
+            "id": "n30",
+            "contact": "NC",
+            "var": "G7"
+          },
+          {
+            "id": "n31",
+            "contact": "NO",
+            "var": "BIN_EMPTY_LS"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o8",
+          "coil": "normal",
+          "var": "G8"
+        }
+      ]
+    },
+    {
+      "id": "r9",
+      "comment": "G9: NOT OK_TO_RUN",
+      "logic": {
+        "id": "n32",
+        "series": [
+          {
+            "id": "n33",
+            "contact": "NO",
+            "var": "RUNOUT"
+          },
+          {
+            "id": "n34",
+            "contact": "NC",
+            "var": "OK_TO_RUN"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o9",
+          "coil": "normal",
+          "var": "G9"
+        }
+      ]
+    },
+    {
+      "id": "r10",
+      "comment": "G10: RUNOUT.T >= RUNOUT_TIME",
+      "logic": {
+        "id": "n35",
+        "series": [
+          {
+            "id": "n36",
+            "contact": "NO",
+            "var": "RUNOUT"
+          },
+          {
+            "id": "n37",
+            "contact": "NC",
+            "var": "G9"
+          },
+          {
+            "id": "n38",
+            "contact": "NO",
+            "var": "RUNOUT_ELAPSED"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o10",
+          "coil": "normal",
+          "var": "G10"
+        }
+      ]
+    },
+    {
+      "id": "r11",
+      "comment": "C1: ON_PB & NOT OFF_PB",
+      "logic": {
+        "id": "n39",
+        "series": [
+          {
+            "id": "n40",
+            "contact": "NO",
+            "var": "CONTROL_OFF"
+          },
+          {
+            "id": "n41",
+            "contact": "NO",
+            "var": "ON_PB"
+          },
+          {
+            "id": "n42",
+            "contact": "NC",
+            "var": "OFF_PB"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o11",
+          "coil": "normal",
+          "var": "C1"
+        }
+      ]
+    },
+    {
+      "id": "r12",
+      "comment": "C2: OFF_PB",
+      "logic": {
+        "id": "n43",
+        "series": [
+          {
+            "id": "n44",
+            "contact": "NO",
+            "var": "CONTROL"
+          },
+          {
+            "id": "n45",
+            "contact": "NO",
+            "var": "OFF_PB"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o12",
+          "coil": "normal",
+          "var": "C2"
+        }
+      ]
+    },
+    {
+      "id": "r13",
+      "comment": "Fire G1: START -> FILL_BIN",
+      "logic": {
+        "id": "n46",
+        "contact": "NO",
+        "var": "G1"
+      },
+      "outputs": [
+        {
+          "id": "o13",
+          "coil": "reset",
+          "var": "START"
+        },
+        {
+          "id": "o14",
+          "coil": "set",
+          "var": "FILL_BIN"
+        }
+      ]
+    },
+    {
+      "id": "r14",
+      "comment": "Fire G2: FILL_BIN -> START",
+      "logic": {
+        "id": "n47",
+        "contact": "NO",
+        "var": "G2"
+      },
+      "outputs": [
+        {
+          "id": "o15",
+          "coil": "reset",
+          "var": "FILL_BIN"
+        },
+        {
+          "id": "o16",
+          "coil": "set",
+          "var": "START"
+        }
+      ]
+    },
+    {
+      "id": "r15",
+      "comment": "Fire G3: FILL_BIN -> LOAD_WAIT",
+      "logic": {
+        "id": "n48",
+        "contact": "NO",
+        "var": "G3"
+      },
+      "outputs": [
+        {
+          "id": "o17",
+          "coil": "reset",
+          "var": "FILL_BIN"
+        },
+        {
+          "id": "o18",
+          "coil": "set",
+          "var": "LOAD_WAIT"
+        }
+      ]
+    },
+    {
+      "id": "r16",
+      "comment": "Fire G4: LOAD_WAIT -> RUN_IN",
+      "logic": {
+        "id": "n49",
+        "contact": "NO",
+        "var": "G4"
+      },
+      "outputs": [
+        {
+          "id": "o19",
+          "coil": "reset",
+          "var": "LOAD_WAIT"
+        },
+        {
+          "id": "o20",
+          "coil": "set",
+          "var": "RUN_IN"
+        }
+      ]
+    },
+    {
+      "id": "r17",
+      "comment": "Fire G5: RUN_IN -> LOAD_WAIT",
+      "logic": {
+        "id": "n50",
+        "contact": "NO",
+        "var": "G5"
+      },
+      "outputs": [
+        {
+          "id": "o21",
+          "coil": "reset",
+          "var": "RUN_IN"
+        },
+        {
+          "id": "o22",
+          "coil": "set",
+          "var": "LOAD_WAIT"
+        }
+      ]
+    },
+    {
+      "id": "r18",
+      "comment": "Fire G6: RUN_IN -> DUMP_BIN",
+      "logic": {
+        "id": "n51",
+        "contact": "NO",
+        "var": "G6"
+      },
+      "outputs": [
+        {
+          "id": "o23",
+          "coil": "reset",
+          "var": "RUN_IN"
+        },
+        {
+          "id": "o24",
+          "coil": "set",
+          "var": "DUMP_BIN"
+        }
+      ]
+    },
+    {
+      "id": "r19",
+      "comment": "Fire G7: DUMP_BIN -> LOAD_WAIT",
+      "logic": {
+        "id": "n52",
+        "contact": "NO",
+        "var": "G7"
+      },
+      "outputs": [
+        {
+          "id": "o25",
+          "coil": "reset",
+          "var": "DUMP_BIN"
+        },
+        {
+          "id": "o26",
+          "coil": "set",
+          "var": "LOAD_WAIT"
+        }
+      ]
+    },
+    {
+      "id": "r20",
+      "comment": "Fire G8: DUMP_BIN -> RUNOUT",
+      "logic": {
+        "id": "n53",
+        "contact": "NO",
+        "var": "G8"
+      },
+      "outputs": [
+        {
+          "id": "o27",
+          "coil": "reset",
+          "var": "DUMP_BIN"
+        },
+        {
+          "id": "o28",
+          "coil": "set",
+          "var": "RUNOUT"
+        }
+      ]
+    },
+    {
+      "id": "r21",
+      "comment": "Fire G9: RUNOUT -> LOAD_WAIT",
+      "logic": {
+        "id": "n54",
+        "contact": "NO",
+        "var": "G9"
+      },
+      "outputs": [
+        {
+          "id": "o29",
+          "coil": "reset",
+          "var": "RUNOUT"
+        },
+        {
+          "id": "o30",
+          "coil": "set",
+          "var": "LOAD_WAIT"
+        }
+      ]
+    },
+    {
+      "id": "r22",
+      "comment": "Fire G10: RUNOUT -> START",
+      "logic": {
+        "id": "n55",
+        "contact": "NO",
+        "var": "G10"
+      },
+      "outputs": [
+        {
+          "id": "o31",
+          "coil": "reset",
+          "var": "RUNOUT"
+        },
+        {
+          "id": "o32",
+          "coil": "set",
+          "var": "START"
+        }
+      ]
+    },
+    {
+      "id": "r23",
+      "comment": "Fire C1: CONTROL_OFF -> CONTROL",
+      "logic": {
+        "id": "n56",
+        "contact": "NO",
+        "var": "C1"
+      },
+      "outputs": [
+        {
+          "id": "o33",
+          "coil": "reset",
+          "var": "CONTROL_OFF"
+        },
+        {
+          "id": "o34",
+          "coil": "set",
+          "var": "CONTROL"
+        }
+      ]
+    },
+    {
+      "id": "r24",
+      "comment": "Fire C2: CONTROL -> CONTROL_OFF",
+      "logic": {
+        "id": "n57",
+        "contact": "NO",
+        "var": "C2"
+      },
+      "outputs": [
+        {
+          "id": "o35",
+          "coil": "reset",
+          "var": "CONTROL"
+        },
+        {
+          "id": "o36",
+          "coil": "set",
+          "var": "CONTROL_OFF"
+        }
+      ]
+    },
+    {
+      "id": "r25",
+      "comment": "FILL_BIN: SILO_VALVE (N)",
+      "logic": {
+        "id": "n58",
+        "contact": "NO",
+        "var": "FILL_BIN"
+      },
+      "outputs": [
+        {
+          "id": "o37",
+          "coil": "normal",
+          "var": "SILO_VALVE"
+        }
+      ]
+    },
+    {
+      "id": "r26",
+      "comment": "DUMP_BIN: BIN_VALVE (N)",
+      "logic": {
+        "id": "n59",
+        "contact": "NO",
+        "var": "DUMP_BIN"
+      },
+      "outputs": [
+        {
+          "id": "o38",
+          "coil": "normal",
+          "var": "BIN_VALVE"
+        }
+      ]
+    },
+    {
+      "id": "r27",
+      "comment": "Step time RUN_IN.T",
+      "logic": {
+        "id": "n60",
+        "series": [
+          {
+            "id": "n61",
+            "contact": "NO",
+            "var": "RUN_IN"
+          },
+          {
+            "id": "n62",
+            "block": "TON",
+            "instance": "RUN_IN_T",
+            "pins": {
+              "PT": "RUN_IN_TIME"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o39",
+          "coil": "normal",
+          "var": "RUN_IN_ELAPSED"
+        }
+      ]
+    },
+    {
+      "id": "r28",
+      "comment": "Step time RUNOUT.T",
+      "logic": {
+        "id": "n63",
+        "series": [
+          {
+            "id": "n64",
+            "contact": "NO",
+            "var": "RUNOUT"
+          },
+          {
+            "id": "n65",
+            "block": "TON",
+            "instance": "RUNOUT_T",
+            "pins": {
+              "PT": "RUNOUT_TIME"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o40",
+          "coil": "normal",
+          "var": "RUNOUT_ELAPSED"
+        }
+      ]
+    },
+    {
+      "id": "r29",
+      "comment": "CONTROL_ACTION: BLINK (OFF period) runs while CONTROL.X & NOT BLANK.Q",
+      "logic": {
+        "id": "n66",
+        "series": [
+          {
+            "id": "n67",
+            "contact": "NO",
+            "var": "CONTROL"
+          },
+          {
+            "id": "n68",
+            "contact": "NC",
+            "var": "BLANK_Q"
+          },
+          {
+            "id": "n69",
+            "block": "TON",
+            "instance": "BLINK",
+            "pins": {
+              "PT": "BLINK_TIME"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o41",
+          "coil": "normal",
+          "var": "BLINK_Q"
+        }
+      ]
+    },
+    {
+      "id": "r30",
+      "comment": "CONTROL_ACTION: BLANK (ON period) runs while BLINK.Q",
+      "logic": {
+        "id": "n70",
+        "series": [
+          {
+            "id": "n71",
+            "contact": "NO",
+            "var": "BLINK_Q"
+          },
+          {
+            "id": "n72",
+            "block": "TON",
+            "instance": "BLANK",
+            "pins": {
+              "PT": "BLINK_TIME"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o42",
+          "coil": "normal",
+          "var": "BLANK_Q"
+        }
+      ]
+    },
+    {
+      "id": "r31",
+      "comment": "CONTROL_ACTION: OK_TO_RUN := CONTROL.X & TRUCK_ON_RAMP",
+      "logic": {
+        "id": "n73",
+        "series": [
+          {
+            "id": "n74",
+            "contact": "NO",
+            "var": "CONTROL"
+          },
+          {
+            "id": "n75",
+            "contact": "NO",
+            "var": "TRUCK_ON_RAMP"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o43",
+          "coil": "normal",
+          "var": "OK_TO_RUN"
+        }
+      ]
+    },
+    {
+      "id": "r32",
+      "comment": "CONTROL_ACTION: CONVEYOR_MOTOR := OK_TO_RUN & OR(JOG_PB, RUN_IN.X, DUMP_BIN.X, RUNOUT.X)",
+      "logic": {
+        "id": "n76",
+        "series": [
+          {
+            "id": "n77",
+            "contact": "NO",
+            "var": "OK_TO_RUN"
+          },
+          {
+            "id": "n78",
+            "parallel": [
+              {
+                "id": "n79",
+                "contact": "NO",
+                "var": "JOG_PB"
+              },
+              {
+                "id": "n80",
+                "contact": "NO",
+                "var": "RUN_IN"
+              },
+              {
+                "id": "n81",
+                "contact": "NO",
+                "var": "DUMP_BIN"
+              },
+              {
+                "id": "n82",
+                "contact": "NO",
+                "var": "RUNOUT"
+              }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o44",
+          "coil": "normal",
+          "var": "CONVEYOR_MOTOR"
+        }
+      ]
+    },
+    {
+      "id": "r33",
+      "comment": "MONITOR_ACTION: CONVEYOR_LAMP := CONVEYOR_MOTOR & BLINK.Q",
+      "logic": {
+        "id": "n83",
+        "series": [
+          {
+            "id": "n84",
+            "contact": "NO",
+            "var": "CONVEYOR_MOTOR"
+          },
+          {
+            "id": "n85",
+            "contact": "NO",
+            "var": "BLINK_Q"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o45",
+          "coil": "normal",
+          "var": "CONVEYOR_LAMP"
+        }
+      ]
+    },
+    {
+      "id": "r34",
+      "comment": "MONITOR_ACTION: CONTROL_LAMP := CONTROL.X OR LAMP_TEST",
+      "logic": {
+        "id": "n86",
+        "parallel": [
+          {
+            "id": "n87",
+            "contact": "NO",
+            "var": "CONTROL"
+          },
+          {
+            "id": "n88",
+            "contact": "NO",
+            "var": "LAMP_TEST"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o46",
+          "coil": "normal",
+          "var": "CONTROL_LAMP"
+        }
+      ]
+    },
+    {
+      "id": "r35",
+      "comment": "MONITOR_ACTION: TRUCK_LAMP := TRUCK_ON_RAMP OR LAMP_TEST",
+      "logic": {
+        "id": "n89",
+        "parallel": [
+          {
+            "id": "n90",
+            "contact": "NO",
+            "var": "TRUCK_ON_RAMP"
+          },
+          {
+            "id": "n91",
+            "contact": "NO",
+            "var": "LAMP_TEST"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o47",
+          "coil": "normal",
+          "var": "TRUCK_LAMP"
+        }
+      ]
+    },
+    {
+      "id": "r36",
+      "comment": "MONITOR_ACTION: SILO_EMPTY_LAMP := BLINK.Q & SILO_EMPTY_LS OR LAMP_TEST",
+      "logic": {
+        "id": "n92",
+        "parallel": [
+          {
+            "id": "n93",
+            "series": [
+              {
+                "id": "n94",
+                "contact": "NO",
+                "var": "BLINK_Q"
+              },
+              {
+                "id": "n95",
+                "contact": "NO",
+                "var": "SILO_EMPTY_LS"
+              }
+            ]
+          },
+          {
+            "id": "n96",
+            "contact": "NO",
+            "var": "LAMP_TEST"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o48",
+          "coil": "normal",
+          "var": "SILO_EMPTY_LAMP"
+        }
+      ]
+    },
+    {
+      "id": "r37",
+      "comment": "MONITOR_ACTION: SIREN_ACK -> SILENCE_TMR (TP) -> SIREN_FF.R1; SIREN_FF.S := SILO_EMPTY_LS",
+      "logic": {
+        "id": "n97",
+        "series": [
+          {
+            "id": "n98",
+            "contact": "NO",
+            "var": "SIREN_ACK"
+          },
+          {
+            "id": "n99",
+            "block": "TP",
+            "instance": "SILENCE_TMR",
+            "pins": {
+              "PT": "SILENT_TIME"
+            }
+          },
+          {
+            "id": "n100",
+            "block": "RS",
+            "instance": "SIREN_FF",
+            "powerIn": "R1",
+            "powerOut": "Q1",
+            "pins": {
+              "S": "SILO_EMPTY_LS"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o49",
+          "coil": "normal",
+          "var": "SIREN"
+        }
+      ]
+    },
+    {
+      "id": "r38",
+      "comment": "MONITOR_ACTION: PULSE runs while FILL_BIN.X & NOT PULSE.Q",
+      "logic": {
+        "id": "n101",
+        "series": [
+          {
+            "id": "n102",
+            "contact": "NO",
+            "var": "FILL_BIN"
+          },
+          {
+            "id": "n103",
+            "contact": "NC",
+            "var": "PULSE_Q"
+          },
+          {
+            "id": "n104",
+            "block": "TON",
+            "instance": "PULSE",
+            "pins": {
+              "PT": "PULSE_TIME"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o50",
+          "coil": "normal",
+          "var": "PULSE_Q"
+        }
+      ]
+    },
+    {
+      "id": "r39",
+      "comment": "MONITOR_ACTION: PV := BCD_TO_INT(SETPOINT)",
+      "logic": null,
+      "outputs": [
+        {
+          "id": "o51",
+          "func": "BCD_TO_INT",
+          "args": [
+            "SETPOINT"
+          ],
+          "out": "SP_INT"
+        }
+      ]
+    },
+    {
+      "id": "r40",
+      "comment": "MONITOR_ACTION: LEVEL_CTR counts PULSE.Q, reset by BIN_EMPTY_LS",
+      "logic": {
+        "id": "n105",
+        "series": [
+          {
+            "id": "n106",
+            "contact": "NO",
+            "var": "PULSE_Q"
+          },
+          {
+            "id": "n107",
+            "block": "CTU",
+            "instance": "LEVEL_CTR",
+            "pins": {
+              "R": "BIN_EMPTY_LS",
+              "PV": "SP_INT"
+            },
+            "outs": {
+              "CV": "LEVEL_CV"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o52",
+          "coil": "normal",
+          "var": "LEVEL_Q"
+        }
+      ]
+    },
+    {
+      "id": "r41",
+      "comment": "MONITOR_ACTION: BIN_LEVEL := INT_TO_BCD(LEVEL_CTR.CV)",
+      "logic": null,
+      "outputs": [
+        {
+          "id": "o53",
+          "func": "INT_TO_BCD",
+          "args": [
+            "LEVEL_CV"
+          ],
+          "out": "BIN_LEVEL"
+        }
+      ]
+    }
+  ]
+}

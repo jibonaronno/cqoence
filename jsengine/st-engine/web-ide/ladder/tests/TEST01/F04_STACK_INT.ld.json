@@ -1,0 +1,427 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "F04_STACK_INT",
+  "comment": "IEC 61131-3 Annex F F.4: body of function block STACK_INT in the LD language, drawn as a program. The IEC drawing dispatches with jumps (>>RESET, >>POP_STK, >>PUSH_STK, <RETURN>); the format has no jumps, so rungs 1-3 compute one dispatch flag per label (first match wins, as with the jumps) and each label's rungs start with its flag. PUSH and POP are R_EDGE inputs, so they are P contacts. The SEL box of POP_STK (IN0 = STK[PTR]) is two moves, so STK[-1] is never read. STK is an ARRAY variable, as in the declaration.",
+  "variables": [
+    {
+      "name": "PUSH",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "Push IN (rising edge)"
+    },
+    {
+      "name": "POP",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.1",
+      "comment": "Pop (rising edge)"
+    },
+    {
+      "name": "R1",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.2",
+      "comment": "Over-riding reset"
+    },
+    {
+      "name": "IN",
+      "type": "INT",
+      "section": "VAR_INPUT",
+      "init": "7",
+      "comment": "Input to be pushed"
+    },
+    {
+      "name": "N",
+      "type": "INT",
+      "section": "VAR_INPUT",
+      "init": "4",
+      "comment": "Maximum depth after reset"
+    },
+    {
+      "name": "EMPTY",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "init": "TRUE",
+      "comment": "Stack empty"
+    },
+    {
+      "name": "OFLO",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.1",
+      "comment": "Stack overflow"
+    },
+    {
+      "name": "OUT",
+      "type": "INT",
+      "section": "VAR_OUTPUT",
+      "init": "0",
+      "comment": "Top of stack data"
+    },
+    {
+      "name": "STK",
+      "type": "ARRAY[0..127] OF INT",
+      "section": "VAR",
+      "comment": "Internal stack"
+    },
+    {
+      "name": "NI",
+      "type": "INT",
+      "section": "VAR",
+      "init": "128",
+      "comment": "Storage for N upon reset"
+    },
+    {
+      "name": "PTR",
+      "type": "INT",
+      "section": "VAR",
+      "init": "-1",
+      "comment": "Stack pointer"
+    },
+    {
+      "name": "DO_RESET",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Jump to RESET"
+    },
+    {
+      "name": "DO_POP",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Jump to POP_STK"
+    },
+    {
+      "name": "DO_PUSH",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Jump to PUSH_STK"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": ">>RESET",
+      "logic": {
+        "id": "n1",
+        "contact": "NO",
+        "var": "R1"
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "DO_RESET"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "comment": ">>POP_STK",
+      "logic": {
+        "id": "n2",
+        "series": [
+          {
+            "id": "n3",
+            "contact": "NC",
+            "var": "R1"
+          },
+          {
+            "id": "n4",
+            "contact": "P",
+            "var": "POP"
+          },
+          {
+            "id": "n5",
+            "contact": "NC",
+            "var": "EMPTY"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o2",
+          "coil": "normal",
+          "var": "DO_POP"
+        }
+      ]
+    },
+    {
+      "id": "r3",
+      "comment": ">>PUSH_STK (only when no earlier jump was taken)",
+      "logic": {
+        "id": "n6",
+        "series": [
+          {
+            "id": "n7",
+            "contact": "NC",
+            "var": "R1"
+          },
+          {
+            "id": "n8",
+            "contact": "NC",
+            "var": "DO_POP"
+          },
+          {
+            "id": "n9",
+            "contact": "P",
+            "var": "PUSH"
+          },
+          {
+            "id": "n10",
+            "contact": "NC",
+            "var": "OFLO"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o3",
+          "coil": "normal",
+          "var": "DO_PUSH"
+        }
+      ]
+    },
+    {
+      "id": "r4",
+      "comment": "RESET: OUT := 0, PTR := -1, NI := LIMIT(1, N, 128), OFLO := 0, EMPTY := 1",
+      "logic": {
+        "id": "n11",
+        "series": [
+          {
+            "id": "n12",
+            "contact": "NO",
+            "var": "DO_RESET"
+          },
+          {
+            "id": "n13",
+            "call": "MOVE",
+            "args": {
+              "IN": "0"
+            },
+            "out": "OUT"
+          },
+          {
+            "id": "n14",
+            "call": "MOVE",
+            "args": {
+              "IN": "-1"
+            },
+            "out": "PTR"
+          },
+          {
+            "id": "n15",
+            "call": "LIMIT",
+            "args": {
+              "MN": "1",
+              "IN": "N",
+              "MX": "128"
+            },
+            "out": "NI"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o4",
+          "coil": "reset",
+          "var": "OFLO"
+        },
+        {
+          "id": "o5",
+          "coil": "set",
+          "var": "EMPTY"
+        }
+      ]
+    },
+    {
+      "id": "r5",
+      "comment": "POP_STK: PTR := PTR - 1; EMPTY := PTR < 0",
+      "logic": {
+        "id": "n16",
+        "series": [
+          {
+            "id": "n17",
+            "contact": "NO",
+            "var": "DO_POP"
+          },
+          {
+            "id": "n18",
+            "call": "SUB",
+            "args": {
+              "IN1": "PTR",
+              "IN2": "1"
+            },
+            "out": "PTR"
+          },
+          {
+            "id": "n19",
+            "call": "LT",
+            "args": {
+              "IN1": "PTR",
+              "IN2": "0"
+            },
+            "out": "EMPTY"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o6",
+          "coil": "reset",
+          "var": "OFLO"
+        }
+      ]
+    },
+    {
+      "id": "r6",
+      "comment": "POP_STK: OUT := 0 when empty",
+      "logic": {
+        "id": "n20",
+        "series": [
+          {
+            "id": "n21",
+            "contact": "NO",
+            "var": "DO_POP"
+          },
+          {
+            "id": "n22",
+            "contact": "NO",
+            "var": "EMPTY"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o7",
+          "move": "0",
+          "to": "OUT"
+        }
+      ]
+    },
+    {
+      "id": "r7",
+      "comment": "POP_STK: OUT := STK[PTR] otherwise",
+      "logic": {
+        "id": "n23",
+        "series": [
+          {
+            "id": "n24",
+            "contact": "NO",
+            "var": "DO_POP"
+          },
+          {
+            "id": "n25",
+            "contact": "NC",
+            "var": "EMPTY"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o8",
+          "move": "STK[PTR]",
+          "to": "OUT"
+        }
+      ]
+    },
+    {
+      "id": "r8",
+      "comment": "PUSH_STK: PTR := PTR + 1; OFLO := PTR = NI",
+      "logic": {
+        "id": "n26",
+        "series": [
+          {
+            "id": "n27",
+            "contact": "NO",
+            "var": "DO_PUSH"
+          },
+          {
+            "id": "n28",
+            "call": "ADD",
+            "args": {
+              "IN1": "PTR",
+              "IN2": "1"
+            },
+            "out": "PTR"
+          },
+          {
+            "id": "n29",
+            "call": "EQ",
+            "args": {
+              "IN1": "PTR",
+              "IN2": "NI"
+            },
+            "out": "OFLO"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o9",
+          "coil": "reset",
+          "var": "EMPTY"
+        }
+      ]
+    },
+    {
+      "id": "r9",
+      "comment": "PUSH_STK: STK[PTR] := IN; OUT := IN",
+      "logic": {
+        "id": "n30",
+        "series": [
+          {
+            "id": "n31",
+            "contact": "NO",
+            "var": "DO_PUSH"
+          },
+          {
+            "id": "n32",
+            "contact": "NC",
+            "var": "OFLO"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o10",
+          "move": "IN",
+          "to": "STK[PTR]"
+        },
+        {
+          "id": "o11",
+          "move": "IN",
+          "to": "OUT"
+        }
+      ]
+    },
+    {
+      "id": "r10",
+      "comment": "PUSH_STK: OUT := 0 on overflow",
+      "logic": {
+        "id": "n33",
+        "series": [
+          {
+            "id": "n34",
+            "contact": "NO",
+            "var": "DO_PUSH"
+          },
+          {
+            "id": "n35",
+            "contact": "NO",
+            "var": "OFLO"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o12",
+          "move": "0",
+          "to": "OUT"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "F06_12_RAMP",
+  "comment": "IEC 61131-3 Annex F F.6.12: time-based ramp RAMP (body in ST) on a rung: RUN contact -> RAMP (power into RUN, out of BUSY) -> coil BUSY.",
+  "pous": [
+    {
+      "id": "p1",
+      "name": "RAMP",
+      "kind": "FUNCTION_BLOCK",
+      "comment": "IEC 61131-3 Annex F F.6.12",
+      "source": "FUNCTION_BLOCK RAMP\nVAR_INPUT\n  RUN : BOOL;     (* 0 - track X0, 1 - ramp to/track X1 *)\n  X0, X1 : REAL;\n  TR : TIME;      (* Ramp duration *)\n  CYCLE : TIME;   (* Sampling period *)\nEND_VAR\nVAR_OUTPUT\n  BUSY : BOOL;    (* BUSY = 1 during ramping period *)\n  XOUT : REAL := 0.0;\nEND_VAR\nVAR XI : REAL;          (* Initial value *)\n    T : TIME := T#0s;   (* Elapsed time of ramp *)\nEND_VAR\nBUSY := RUN;\nIF RUN THEN\n  IF T >= TR THEN BUSY := 0; XOUT := X1;\n  ELSE XOUT := XI + (X1 - XI) * TIME_TO_REAL(T)\n                               / TIME_TO_REAL(TR);\n       T := T + CYCLE;\n  END_IF;\nELSE XOUT := X0; XI := X0; T := t#0s;\nEND_IF;\nEND_FUNCTION_BLOCK"
+    }
+  ],
+  "variables": [
+    {
+      "name": "RUN",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "0 - track X0, 1 - ramp to/track X1"
+    },
+    {
+      "name": "X0",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "0.0"
+    },
+    {
+      "name": "X1",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "100.0"
+    },
+    {
+      "name": "TR",
+      "type": "TIME",
+      "section": "VAR_INPUT",
+      "init": "T#10s",
+      "comment": "Ramp duration"
+    },
+    {
+      "name": "CYCLE",
+      "type": "TIME",
+      "section": "VAR_INPUT",
+      "init": "T#100ms",
+      "comment": "Sampling period"
+    },
+    {
+      "name": "BUSY",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "comment": "1 during ramping period"
+    },
+    {
+      "name": "XOUT",
+      "type": "REAL",
+      "section": "VAR_OUTPUT"
+    },
+    {
+      "name": "RMP",
+      "type": "RAMP",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "Ramp",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "RUN"
+          },
+          {
+            "id": "n3",
+            "block": "RAMP",
+            "instance": "RMP",
+            "powerIn": "RUN",
+            "powerOut": "BUSY",
+            "pins": {
+              "X0": "X0",
+              "X1": "X1",
+              "TR": "TR",
+              "CYCLE": "CYCLE"
+            },
+            "outs": {
+              "XOUT": "XOUT"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "BUSY"
+        }
+      ]
+    }
+  ]
+}

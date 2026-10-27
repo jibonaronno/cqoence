@@ -1,0 +1,326 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "F06_09_ANALOG_MONITOR",
+  "comment": "IEC 61131-3 Annex F F.6.8 and F.6.9: analog signal monitor ANALOG_MONITOR, its FBD body drawn in ladder: four LIMITS_ALARM blocks (F.6.7 in ST, using HYSTERESIS F.6.6) through EN, and the >=1 of their QH outputs as a parallel. The format has no TYPE/STRUCT yet, so the structure L : ANALOG_LIMITS (F.6.8) is ten REAL inputs L_HS .. L_LS.",
+  "pous": [
+    {
+      "id": "p1",
+      "name": "HYSTERESIS",
+      "kind": "FUNCTION_BLOCK",
+      "comment": "IEC 61131-3 Annex F F.6.6",
+      "source": "FUNCTION_BLOCK HYSTERESIS\n  (* Boolean hysteresis on difference *)\n  (* of REAL inputs, XIN1 - XIN2      *)\nVAR_INPUT XIN1, XIN2, EPS : REAL; END_VAR\nVAR_OUTPUT Q : BOOL := 0; END_VAR\nIF Q THEN IF XIN1 < (XIN2 - EPS) THEN Q := 0; END_IF;\nELSIF XIN1 > (XIN2 + EPS) THEN Q := 1;\nEND_IF;\nEND_FUNCTION_BLOCK"
+    },
+    {
+      "id": "p2",
+      "name": "LIMITS_ALARM",
+      "kind": "FUNCTION_BLOCK",
+      "comment": "IEC 61131-3 Annex F F.6.7 (FBD in the standard, ST here)",
+      "source": "FUNCTION_BLOCK LIMITS_ALARM\nVAR_INPUT\n  H : REAL;       (* High limit *)\n  X : REAL;       (* Variable value *)\n  L : REAL;       (* Lower limit *)\n  EPS : REAL;     (* Hysteresis *)\nEND_VAR\nVAR_OUTPUT\n  QH : BOOL;      (* High flag *)\n  Q : BOOL;       (* Alarm output *)\n  QL : BOOL;      (* Low flag *)\nEND_VAR\nVAR\n  HIGH_ALARM : HYSTERESIS;\n  LOW_ALARM : HYSTERESIS;\nEND_VAR\nHIGH_ALARM(XIN1 := X, XIN2 := H - EPS / 2.0, EPS := EPS / 2.0);\nLOW_ALARM(XIN1 := L + EPS / 2.0, XIN2 := X, EPS := EPS / 2.0);\nQH := HIGH_ALARM.Q;\nQL := LOW_ALARM.Q;\nQ := QH OR QL;\nEND_FUNCTION_BLOCK"
+    }
+  ],
+  "variables": [
+    {
+      "name": "X",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "50.0",
+      "comment": "Signal"
+    },
+    {
+      "name": "L_HS",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "100.0",
+      "comment": "L.HS: High end of signal range"
+    },
+    {
+      "name": "L_HM",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "95.0",
+      "comment": "L.HM: High end of measurement range"
+    },
+    {
+      "name": "L_HA",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "90.0",
+      "comment": "L.HA: High alarm threshold"
+    },
+    {
+      "name": "L_HW",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "80.0",
+      "comment": "L.HW: High warning threshold"
+    },
+    {
+      "name": "L_NV",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "50.0",
+      "comment": "L.NV: Nominal value"
+    },
+    {
+      "name": "L_EPS",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "2.0",
+      "comment": "L.EPS: Hysteresis"
+    },
+    {
+      "name": "L_LW",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "20.0",
+      "comment": "L.LW: Low warning threshold"
+    },
+    {
+      "name": "L_LA",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "10.0",
+      "comment": "L.LA: Low alarm threshold"
+    },
+    {
+      "name": "L_LM",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "5.0",
+      "comment": "L.LM: Low end of measurement range"
+    },
+    {
+      "name": "L_LS",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "0.0",
+      "comment": "L.LS: Low end of signal range"
+    },
+    {
+      "name": "SE",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "comment": "Signal error"
+    },
+    {
+      "name": "ME",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.1",
+      "comment": "Measurement error"
+    },
+    {
+      "name": "ALRM",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.2",
+      "comment": "Alarm"
+    },
+    {
+      "name": "WARN",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.3",
+      "comment": "Warning"
+    },
+    {
+      "name": "QH",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.4",
+      "comment": "1 = signal high"
+    },
+    {
+      "name": "SIGNAL_QH",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "SIGNAL_ALARM.QH"
+    },
+    {
+      "name": "MEAS_QH",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "MEAS_ALARM.QH"
+    },
+    {
+      "name": "ALARM_QH",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "ALARM.QH"
+    },
+    {
+      "name": "WARNING_QH",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "WARNING.QH"
+    },
+    {
+      "name": "SIGNAL_ALARM",
+      "type": "LIMITS_ALARM",
+      "section": "VAR"
+    },
+    {
+      "name": "MEAS_ALARM",
+      "type": "LIMITS_ALARM",
+      "section": "VAR"
+    },
+    {
+      "name": "ALARM",
+      "type": "LIMITS_ALARM",
+      "section": "VAR"
+    },
+    {
+      "name": "WARNING",
+      "type": "LIMITS_ALARM",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "SIGNAL_ALARM: SE",
+      "logic": {
+        "id": "n1",
+        "block": "LIMITS_ALARM",
+        "instance": "SIGNAL_ALARM",
+        "powerIn": "EN",
+        "powerOut": "Q",
+        "pins": {
+          "H": "L_HS",
+          "X": "X",
+          "L": "L_LS",
+          "EPS": "L_EPS"
+        },
+        "outs": {
+          "QH": "SIGNAL_QH"
+        }
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "SE"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "comment": "MEAS_ALARM: ME",
+      "logic": {
+        "id": "n2",
+        "block": "LIMITS_ALARM",
+        "instance": "MEAS_ALARM",
+        "powerIn": "EN",
+        "powerOut": "Q",
+        "pins": {
+          "H": "L_HM",
+          "X": "X",
+          "L": "L_LM",
+          "EPS": "L_EPS"
+        },
+        "outs": {
+          "QH": "MEAS_QH"
+        }
+      },
+      "outputs": [
+        {
+          "id": "o2",
+          "coil": "normal",
+          "var": "ME"
+        }
+      ]
+    },
+    {
+      "id": "r3",
+      "comment": "ALARM: ALRM",
+      "logic": {
+        "id": "n3",
+        "block": "LIMITS_ALARM",
+        "instance": "ALARM",
+        "powerIn": "EN",
+        "powerOut": "Q",
+        "pins": {
+          "H": "L_HA",
+          "X": "X",
+          "L": "L_LA",
+          "EPS": "L_EPS"
+        },
+        "outs": {
+          "QH": "ALARM_QH"
+        }
+      },
+      "outputs": [
+        {
+          "id": "o3",
+          "coil": "normal",
+          "var": "ALRM"
+        }
+      ]
+    },
+    {
+      "id": "r4",
+      "comment": "WARNING: WARN",
+      "logic": {
+        "id": "n4",
+        "block": "LIMITS_ALARM",
+        "instance": "WARNING",
+        "powerIn": "EN",
+        "powerOut": "Q",
+        "pins": {
+          "H": "L_HW",
+          "X": "X",
+          "L": "L_LW",
+          "EPS": "L_EPS"
+        },
+        "outs": {
+          "QH": "WARNING_QH"
+        }
+      },
+      "outputs": [
+        {
+          "id": "o4",
+          "coil": "normal",
+          "var": "WARN"
+        }
+      ]
+    },
+    {
+      "id": "r5",
+      "comment": "QH = >=1 of the four QH",
+      "logic": {
+        "id": "n5",
+        "parallel": [
+          {
+            "id": "n6",
+            "contact": "NO",
+            "var": "SIGNAL_QH"
+          },
+          {
+            "id": "n7",
+            "contact": "NO",
+            "var": "MEAS_QH"
+          },
+          {
+            "id": "n8",
+            "contact": "NO",
+            "var": "ALARM_QH"
+          },
+          {
+            "id": "n9",
+            "contact": "NO",
+            "var": "WARNING_QH"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o5",
+          "coil": "normal",
+          "var": "QH"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,852 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "F08_AGV",
+  "comment": "IEC 61131-3 Annex F F.8: program AGV (automatic guided vehicle). The two SFCs of figure F.12 (main sequence and single-cycle sequence) become one BOOL per step: transition rungs, firing rungs, then actions. Divergences take the left branch first. Addresses from figure F.11 (%IX1 -> %IX0.1, %QX1 -> %QX0.1). The vehicle starts on the left, so LEFT_LS should be TRUE at the start.",
+  "variables": [
+    {
+      "name": "SINGLE_PB",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.1",
+      "comment": "1 cycle"
+    },
+    {
+      "name": "DOUBLE_PB",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.2",
+      "comment": "2 cycles"
+    },
+    {
+      "name": "LEFT_LS",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.3",
+      "comment": "Left limit switch (normal position)"
+    },
+    {
+      "name": "RIGHT_LS",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.4",
+      "comment": "Right limit switch"
+    },
+    {
+      "name": "FWD_MOTOR",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.1"
+    },
+    {
+      "name": "REV_MOTOR",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.2"
+    },
+    {
+      "name": "START",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step START: initial, main sequence",
+      "init": "TRUE"
+    },
+    {
+      "name": "SINGLE",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step SINGLE"
+    },
+    {
+      "name": "DOUBLE_1",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step DOUBLE_1"
+    },
+    {
+      "name": "DOUBLE_WAIT",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step DOUBLE_WAIT"
+    },
+    {
+      "name": "DOUBLE_2",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step DOUBLE_2"
+    },
+    {
+      "name": "NON_REPEAT",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step NON_REPEAT"
+    },
+    {
+      "name": "READY",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step READY: initial, single-cycle sequence",
+      "init": "TRUE"
+    },
+    {
+      "name": "FORWARD",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step FORWARD"
+    },
+    {
+      "name": "REVERSE",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step REVERSE"
+    },
+    {
+      "name": "DONE",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step DONE"
+    },
+    {
+      "name": "CYCLE",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Perform one cycle (N action of SINGLE, DOUBLE_1, DOUBLE_2)"
+    },
+    {
+      "name": "A1",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition START -> SINGLE"
+    },
+    {
+      "name": "A2",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition START -> DOUBLE_1"
+    },
+    {
+      "name": "A3",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition SINGLE -> NON_REPEAT"
+    },
+    {
+      "name": "A4",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition SINGLE -> DOUBLE_WAIT"
+    },
+    {
+      "name": "A5",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition DOUBLE_1 -> DOUBLE_WAIT"
+    },
+    {
+      "name": "A6",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition DOUBLE_WAIT -> DOUBLE_2"
+    },
+    {
+      "name": "A7",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition DOUBLE_2 -> NON_REPEAT"
+    },
+    {
+      "name": "A8",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition NON_REPEAT -> START"
+    },
+    {
+      "name": "B1",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition READY -> FORWARD"
+    },
+    {
+      "name": "B2",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition FORWARD -> REVERSE"
+    },
+    {
+      "name": "B3",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition REVERSE -> DONE"
+    },
+    {
+      "name": "B4",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition DONE -> READY"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "A1: READY.X & SINGLE_PB (left branch)",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "START"
+          },
+          {
+            "id": "n3",
+            "contact": "NO",
+            "var": "READY"
+          },
+          {
+            "id": "n4",
+            "contact": "NO",
+            "var": "SINGLE_PB"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "A1"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "comment": "A2: READY.X & DOUBLE_PB",
+      "logic": {
+        "id": "n5",
+        "series": [
+          {
+            "id": "n6",
+            "contact": "NO",
+            "var": "START"
+          },
+          {
+            "id": "n7",
+            "contact": "NC",
+            "var": "A1"
+          },
+          {
+            "id": "n8",
+            "contact": "NO",
+            "var": "READY"
+          },
+          {
+            "id": "n9",
+            "contact": "NO",
+            "var": "DOUBLE_PB"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o2",
+          "coil": "normal",
+          "var": "A2"
+        }
+      ]
+    },
+    {
+      "id": "r3",
+      "comment": "A3: DONE.X & NOT DOUBLE_PB (left branch)",
+      "logic": {
+        "id": "n10",
+        "series": [
+          {
+            "id": "n11",
+            "contact": "NO",
+            "var": "SINGLE"
+          },
+          {
+            "id": "n12",
+            "contact": "NO",
+            "var": "DONE"
+          },
+          {
+            "id": "n13",
+            "contact": "NC",
+            "var": "DOUBLE_PB"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o3",
+          "coil": "normal",
+          "var": "A3"
+        }
+      ]
+    },
+    {
+      "id": "r4",
+      "comment": "A4: DONE.X & DOUBLE_PB",
+      "logic": {
+        "id": "n14",
+        "series": [
+          {
+            "id": "n15",
+            "contact": "NO",
+            "var": "SINGLE"
+          },
+          {
+            "id": "n16",
+            "contact": "NC",
+            "var": "A3"
+          },
+          {
+            "id": "n17",
+            "contact": "NO",
+            "var": "DONE"
+          },
+          {
+            "id": "n18",
+            "contact": "NO",
+            "var": "DOUBLE_PB"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o4",
+          "coil": "normal",
+          "var": "A4"
+        }
+      ]
+    },
+    {
+      "id": "r5",
+      "comment": "A5: DONE.X",
+      "logic": {
+        "id": "n19",
+        "series": [
+          {
+            "id": "n20",
+            "contact": "NO",
+            "var": "DOUBLE_1"
+          },
+          {
+            "id": "n21",
+            "contact": "NO",
+            "var": "DONE"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o5",
+          "coil": "normal",
+          "var": "A5"
+        }
+      ]
+    },
+    {
+      "id": "r6",
+      "comment": "A6: READY.X",
+      "logic": {
+        "id": "n22",
+        "series": [
+          {
+            "id": "n23",
+            "contact": "NO",
+            "var": "DOUBLE_WAIT"
+          },
+          {
+            "id": "n24",
+            "contact": "NO",
+            "var": "READY"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o6",
+          "coil": "normal",
+          "var": "A6"
+        }
+      ]
+    },
+    {
+      "id": "r7",
+      "comment": "A7: DONE.X",
+      "logic": {
+        "id": "n25",
+        "series": [
+          {
+            "id": "n26",
+            "contact": "NO",
+            "var": "DOUBLE_2"
+          },
+          {
+            "id": "n27",
+            "contact": "NO",
+            "var": "DONE"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o7",
+          "coil": "normal",
+          "var": "A7"
+        }
+      ]
+    },
+    {
+      "id": "r8",
+      "comment": "A8: NOT (SINGLE_PB OR DOUBLE_PB)",
+      "logic": {
+        "id": "n28",
+        "series": [
+          {
+            "id": "n29",
+            "contact": "NO",
+            "var": "NON_REPEAT"
+          },
+          {
+            "id": "n30",
+            "contact": "NC",
+            "var": "SINGLE_PB"
+          },
+          {
+            "id": "n31",
+            "contact": "NC",
+            "var": "DOUBLE_PB"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o8",
+          "coil": "normal",
+          "var": "A8"
+        }
+      ]
+    },
+    {
+      "id": "r9",
+      "comment": "B1: CYCLE",
+      "logic": {
+        "id": "n32",
+        "series": [
+          {
+            "id": "n33",
+            "contact": "NO",
+            "var": "READY"
+          },
+          {
+            "id": "n34",
+            "contact": "NO",
+            "var": "CYCLE"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o9",
+          "coil": "normal",
+          "var": "B1"
+        }
+      ]
+    },
+    {
+      "id": "r10",
+      "comment": "B2: RIGHT_LS",
+      "logic": {
+        "id": "n35",
+        "series": [
+          {
+            "id": "n36",
+            "contact": "NO",
+            "var": "FORWARD"
+          },
+          {
+            "id": "n37",
+            "contact": "NO",
+            "var": "RIGHT_LS"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o10",
+          "coil": "normal",
+          "var": "B2"
+        }
+      ]
+    },
+    {
+      "id": "r11",
+      "comment": "B3: LEFT_LS",
+      "logic": {
+        "id": "n38",
+        "series": [
+          {
+            "id": "n39",
+            "contact": "NO",
+            "var": "REVERSE"
+          },
+          {
+            "id": "n40",
+            "contact": "NO",
+            "var": "LEFT_LS"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o11",
+          "coil": "normal",
+          "var": "B3"
+        }
+      ]
+    },
+    {
+      "id": "r12",
+      "comment": "B4: NOT CYCLE",
+      "logic": {
+        "id": "n41",
+        "series": [
+          {
+            "id": "n42",
+            "contact": "NO",
+            "var": "DONE"
+          },
+          {
+            "id": "n43",
+            "contact": "NC",
+            "var": "CYCLE"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o12",
+          "coil": "normal",
+          "var": "B4"
+        }
+      ]
+    },
+    {
+      "id": "r13",
+      "comment": "Fire A1: START -> SINGLE",
+      "logic": {
+        "id": "n44",
+        "contact": "NO",
+        "var": "A1"
+      },
+      "outputs": [
+        {
+          "id": "o13",
+          "coil": "reset",
+          "var": "START"
+        },
+        {
+          "id": "o14",
+          "coil": "set",
+          "var": "SINGLE"
+        }
+      ]
+    },
+    {
+      "id": "r14",
+      "comment": "Fire A2: START -> DOUBLE_1",
+      "logic": {
+        "id": "n45",
+        "contact": "NO",
+        "var": "A2"
+      },
+      "outputs": [
+        {
+          "id": "o15",
+          "coil": "reset",
+          "var": "START"
+        },
+        {
+          "id": "o16",
+          "coil": "set",
+          "var": "DOUBLE_1"
+        }
+      ]
+    },
+    {
+      "id": "r15",
+      "comment": "Fire A3: SINGLE -> NON_REPEAT",
+      "logic": {
+        "id": "n46",
+        "contact": "NO",
+        "var": "A3"
+      },
+      "outputs": [
+        {
+          "id": "o17",
+          "coil": "reset",
+          "var": "SINGLE"
+        },
+        {
+          "id": "o18",
+          "coil": "set",
+          "var": "NON_REPEAT"
+        }
+      ]
+    },
+    {
+      "id": "r16",
+      "comment": "Fire A4: SINGLE -> DOUBLE_WAIT",
+      "logic": {
+        "id": "n47",
+        "contact": "NO",
+        "var": "A4"
+      },
+      "outputs": [
+        {
+          "id": "o19",
+          "coil": "reset",
+          "var": "SINGLE"
+        },
+        {
+          "id": "o20",
+          "coil": "set",
+          "var": "DOUBLE_WAIT"
+        }
+      ]
+    },
+    {
+      "id": "r17",
+      "comment": "Fire A5: DOUBLE_1 -> DOUBLE_WAIT",
+      "logic": {
+        "id": "n48",
+        "contact": "NO",
+        "var": "A5"
+      },
+      "outputs": [
+        {
+          "id": "o21",
+          "coil": "reset",
+          "var": "DOUBLE_1"
+        },
+        {
+          "id": "o22",
+          "coil": "set",
+          "var": "DOUBLE_WAIT"
+        }
+      ]
+    },
+    {
+      "id": "r18",
+      "comment": "Fire A6: DOUBLE_WAIT -> DOUBLE_2",
+      "logic": {
+        "id": "n49",
+        "contact": "NO",
+        "var": "A6"
+      },
+      "outputs": [
+        {
+          "id": "o23",
+          "coil": "reset",
+          "var": "DOUBLE_WAIT"
+        },
+        {
+          "id": "o24",
+          "coil": "set",
+          "var": "DOUBLE_2"
+        }
+      ]
+    },
+    {
+      "id": "r19",
+      "comment": "Fire A7: DOUBLE_2 -> NON_REPEAT",
+      "logic": {
+        "id": "n50",
+        "contact": "NO",
+        "var": "A7"
+      },
+      "outputs": [
+        {
+          "id": "o25",
+          "coil": "reset",
+          "var": "DOUBLE_2"
+        },
+        {
+          "id": "o26",
+          "coil": "set",
+          "var": "NON_REPEAT"
+        }
+      ]
+    },
+    {
+      "id": "r20",
+      "comment": "Fire A8: NON_REPEAT -> START",
+      "logic": {
+        "id": "n51",
+        "contact": "NO",
+        "var": "A8"
+      },
+      "outputs": [
+        {
+          "id": "o27",
+          "coil": "reset",
+          "var": "NON_REPEAT"
+        },
+        {
+          "id": "o28",
+          "coil": "set",
+          "var": "START"
+        }
+      ]
+    },
+    {
+      "id": "r21",
+      "comment": "Fire B1: READY -> FORWARD",
+      "logic": {
+        "id": "n52",
+        "contact": "NO",
+        "var": "B1"
+      },
+      "outputs": [
+        {
+          "id": "o29",
+          "coil": "reset",
+          "var": "READY"
+        },
+        {
+          "id": "o30",
+          "coil": "set",
+          "var": "FORWARD"
+        }
+      ]
+    },
+    {
+      "id": "r22",
+      "comment": "Fire B2: FORWARD -> REVERSE",
+      "logic": {
+        "id": "n53",
+        "contact": "NO",
+        "var": "B2"
+      },
+      "outputs": [
+        {
+          "id": "o31",
+          "coil": "reset",
+          "var": "FORWARD"
+        },
+        {
+          "id": "o32",
+          "coil": "set",
+          "var": "REVERSE"
+        }
+      ]
+    },
+    {
+      "id": "r23",
+      "comment": "Fire B3: REVERSE -> DONE",
+      "logic": {
+        "id": "n54",
+        "contact": "NO",
+        "var": "B3"
+      },
+      "outputs": [
+        {
+          "id": "o33",
+          "coil": "reset",
+          "var": "REVERSE"
+        },
+        {
+          "id": "o34",
+          "coil": "set",
+          "var": "DONE"
+        }
+      ]
+    },
+    {
+      "id": "r24",
+      "comment": "Fire B4: DONE -> READY",
+      "logic": {
+        "id": "n55",
+        "contact": "NO",
+        "var": "B4"
+      },
+      "outputs": [
+        {
+          "id": "o35",
+          "coil": "reset",
+          "var": "DONE"
+        },
+        {
+          "id": "o36",
+          "coil": "set",
+          "var": "READY"
+        }
+      ]
+    },
+    {
+      "id": "r25",
+      "comment": "CYCLE (N) in SINGLE, DOUBLE_1, DOUBLE_2",
+      "logic": {
+        "id": "n56",
+        "parallel": [
+          {
+            "id": "n57",
+            "contact": "NO",
+            "var": "SINGLE"
+          },
+          {
+            "id": "n58",
+            "contact": "NO",
+            "var": "DOUBLE_1"
+          },
+          {
+            "id": "n59",
+            "contact": "NO",
+            "var": "DOUBLE_2"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o37",
+          "coil": "normal",
+          "var": "CYCLE"
+        }
+      ]
+    },
+    {
+      "id": "r26",
+      "comment": "FORWARD: FWD_MOTOR (N)",
+      "logic": {
+        "id": "n60",
+        "contact": "NO",
+        "var": "FORWARD"
+      },
+      "outputs": [
+        {
+          "id": "o38",
+          "coil": "normal",
+          "var": "FWD_MOTOR"
+        }
+      ]
+    },
+    {
+      "id": "r27",
+      "comment": "REVERSE: REV_MOTOR (N)",
+      "logic": {
+        "id": "n61",
+        "contact": "NO",
+        "var": "REVERSE"
+      },
+      "outputs": [
+        {
+          "id": "o39",
+          "coil": "normal",
+          "var": "REV_MOTOR"
+        }
+      ]
+    }
+  ]
+}

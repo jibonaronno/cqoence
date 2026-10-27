@@ -1,0 +1,1002 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "F05_MIX_2_BRIX",
+  "comment": "IEC 61131-3 Annex F F.5: function block MIX_2_BRIX (an SFC with ST transitions) as a ladder program with one BOOL per step. Rungs: transitions (from the step states at the start of the scan), then firing (reset source steps, set target steps), then actions. The MIX step time MIX.T >= t1 is a TON on the MIX step. The textual SFC's second \"STEP DROP_1: MT(R)\" is DROP_2, as in the graphical SFC. WC is BCD (e.g. 16#0120 = 120).",
+  "variables": [
+    {
+      "name": "ST",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "Start command"
+    },
+    {
+      "name": "d",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.1",
+      "comment": "Transit detector"
+    },
+    {
+      "name": "S0",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.2",
+      "comment": "Mixer up limit switch"
+    },
+    {
+      "name": "S1",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.3",
+      "comment": "Mixer down limit switch"
+    },
+    {
+      "name": "WC",
+      "type": "WORD",
+      "section": "VAR_INPUT",
+      "address": "%IW2",
+      "comment": "Current scale reading in BCD"
+    },
+    {
+      "name": "z",
+      "type": "INT",
+      "section": "VAR_INPUT",
+      "init": "10",
+      "comment": "Tare (empty) weight"
+    },
+    {
+      "name": "WA",
+      "type": "INT",
+      "section": "VAR_INPUT",
+      "init": "100",
+      "comment": "Desired weight of A"
+    },
+    {
+      "name": "WB",
+      "type": "INT",
+      "section": "VAR_INPUT",
+      "init": "50",
+      "comment": "Desired weight of B"
+    },
+    {
+      "name": "t1",
+      "type": "TIME",
+      "section": "VAR_INPUT",
+      "init": "T#5s",
+      "comment": "Mixing time"
+    },
+    {
+      "name": "DONE",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "comment": "Cycle done (START active)"
+    },
+    {
+      "name": "VA",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.1",
+      "comment": "Valve A"
+    },
+    {
+      "name": "VB",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.2",
+      "comment": "Valve B"
+    },
+    {
+      "name": "VC",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.3",
+      "comment": "Valve C"
+    },
+    {
+      "name": "MT",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.4",
+      "comment": "Feed belt motor"
+    },
+    {
+      "name": "MR",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.5",
+      "comment": "Mixer rotation motor"
+    },
+    {
+      "name": "MP0",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.6",
+      "comment": "Tipping motor up"
+    },
+    {
+      "name": "MP1",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.7",
+      "comment": "Tipping motor down"
+    },
+    {
+      "name": "W",
+      "type": "INT",
+      "section": "VAR",
+      "comment": "BCD_TO_INT(WC)"
+    },
+    {
+      "name": "LIM_A",
+      "type": "INT",
+      "section": "VAR",
+      "comment": "WA + z"
+    },
+    {
+      "name": "LIM_B",
+      "type": "INT",
+      "section": "VAR",
+      "comment": "WA + WB + z"
+    },
+    {
+      "name": "START",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step START: initial",
+      "init": "TRUE"
+    },
+    {
+      "name": "WEIGH_A",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step WEIGH_A"
+    },
+    {
+      "name": "WEIGH_B",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step WEIGH_B"
+    },
+    {
+      "name": "FILL",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step FILL"
+    },
+    {
+      "name": "BRICK1",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step BRICK1"
+    },
+    {
+      "name": "DROP_1",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step DROP_1"
+    },
+    {
+      "name": "BRICK2",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step BRICK2"
+    },
+    {
+      "name": "DROP_2",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step DROP_2"
+    },
+    {
+      "name": "MIX",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step MIX"
+    },
+    {
+      "name": "TIP",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step TIP"
+    },
+    {
+      "name": "RAISE",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Step RAISE"
+    },
+    {
+      "name": "TR1",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition START -> WEIGH_A, BRICK1"
+    },
+    {
+      "name": "TR2",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition WEIGH_A -> WEIGH_B"
+    },
+    {
+      "name": "TR3",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition WEIGH_B -> FILL"
+    },
+    {
+      "name": "TR4",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition BRICK1 -> DROP_1"
+    },
+    {
+      "name": "TR5",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition DROP_1 -> BRICK2"
+    },
+    {
+      "name": "TR6",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition BRICK2 -> DROP_2"
+    },
+    {
+      "name": "TR7",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition FILL, DROP_2 -> MIX"
+    },
+    {
+      "name": "TR8",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition MIX -> TIP"
+    },
+    {
+      "name": "TR9",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition TIP -> RAISE"
+    },
+    {
+      "name": "TR10",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Transition RAISE -> START"
+    },
+    {
+      "name": "MIX_TMR",
+      "type": "TON",
+      "section": "VAR",
+      "comment": "Step time of MIX (MIX.T >= t1)"
+    },
+    {
+      "name": "MIX_TIME_UP",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "MIX_TMR.Q: MIX.T >= t1"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "Scale reading and limits",
+      "logic": null,
+      "outputs": [
+        {
+          "id": "o1",
+          "func": "BCD_TO_INT",
+          "args": [
+            "WC"
+          ],
+          "out": "W"
+        },
+        {
+          "id": "o2",
+          "func": "ADD",
+          "args": [
+            "WA",
+            "z"
+          ],
+          "out": "LIM_A"
+        },
+        {
+          "id": "o3",
+          "func": "ADD",
+          "args": [
+            "WA",
+            "WB",
+            "z"
+          ],
+          "out": "LIM_B"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "comment": "TR1: ST & S0 & BCD_TO_INT(WC) <= z",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "START"
+          },
+          {
+            "id": "n3",
+            "contact": "NO",
+            "var": "ST"
+          },
+          {
+            "id": "n4",
+            "contact": "NO",
+            "var": "S0"
+          },
+          {
+            "id": "n5",
+            "compare": "LE",
+            "left": "W",
+            "right": "z"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o4",
+          "coil": "normal",
+          "var": "TR1"
+        }
+      ]
+    },
+    {
+      "id": "r3",
+      "comment": "TR2: BCD_TO_INT(WC) >= WA + z",
+      "logic": {
+        "id": "n6",
+        "series": [
+          {
+            "id": "n7",
+            "contact": "NO",
+            "var": "WEIGH_A"
+          },
+          {
+            "id": "n8",
+            "compare": "GE",
+            "left": "W",
+            "right": "LIM_A"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o5",
+          "coil": "normal",
+          "var": "TR2"
+        }
+      ]
+    },
+    {
+      "id": "r4",
+      "comment": "TR3: BCD_TO_INT(WC) >= WA + WB + z",
+      "logic": {
+        "id": "n9",
+        "series": [
+          {
+            "id": "n10",
+            "contact": "NO",
+            "var": "WEIGH_B"
+          },
+          {
+            "id": "n11",
+            "compare": "GE",
+            "left": "W",
+            "right": "LIM_B"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o6",
+          "coil": "normal",
+          "var": "TR3"
+        }
+      ]
+    },
+    {
+      "id": "r5",
+      "comment": "TR4: d",
+      "logic": {
+        "id": "n12",
+        "series": [
+          {
+            "id": "n13",
+            "contact": "NO",
+            "var": "BRICK1"
+          },
+          {
+            "id": "n14",
+            "contact": "NO",
+            "var": "d"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o7",
+          "coil": "normal",
+          "var": "TR4"
+        }
+      ]
+    },
+    {
+      "id": "r6",
+      "comment": "TR5: NOT d",
+      "logic": {
+        "id": "n15",
+        "series": [
+          {
+            "id": "n16",
+            "contact": "NO",
+            "var": "DROP_1"
+          },
+          {
+            "id": "n17",
+            "contact": "NC",
+            "var": "d"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o8",
+          "coil": "normal",
+          "var": "TR5"
+        }
+      ]
+    },
+    {
+      "id": "r7",
+      "comment": "TR6: d",
+      "logic": {
+        "id": "n18",
+        "series": [
+          {
+            "id": "n19",
+            "contact": "NO",
+            "var": "BRICK2"
+          },
+          {
+            "id": "n20",
+            "contact": "NO",
+            "var": "d"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o9",
+          "coil": "normal",
+          "var": "TR6"
+        }
+      ]
+    },
+    {
+      "id": "r8",
+      "comment": "TR7 (convergence): BCD_TO_INT(WC) <= z & NOT d",
+      "logic": {
+        "id": "n21",
+        "series": [
+          {
+            "id": "n22",
+            "contact": "NO",
+            "var": "FILL"
+          },
+          {
+            "id": "n23",
+            "contact": "NO",
+            "var": "DROP_2"
+          },
+          {
+            "id": "n24",
+            "compare": "LE",
+            "left": "W",
+            "right": "z"
+          },
+          {
+            "id": "n25",
+            "contact": "NC",
+            "var": "d"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o10",
+          "coil": "normal",
+          "var": "TR7"
+        }
+      ]
+    },
+    {
+      "id": "r9",
+      "comment": "TR8: MIX.T >= t1",
+      "logic": {
+        "id": "n26",
+        "series": [
+          {
+            "id": "n27",
+            "contact": "NO",
+            "var": "MIX"
+          },
+          {
+            "id": "n28",
+            "contact": "NO",
+            "var": "MIX_TIME_UP"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o11",
+          "coil": "normal",
+          "var": "TR8"
+        }
+      ]
+    },
+    {
+      "id": "r10",
+      "comment": "TR9: S1",
+      "logic": {
+        "id": "n29",
+        "series": [
+          {
+            "id": "n30",
+            "contact": "NO",
+            "var": "TIP"
+          },
+          {
+            "id": "n31",
+            "contact": "NO",
+            "var": "S1"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o12",
+          "coil": "normal",
+          "var": "TR9"
+        }
+      ]
+    },
+    {
+      "id": "r11",
+      "comment": "TR10: S0",
+      "logic": {
+        "id": "n32",
+        "series": [
+          {
+            "id": "n33",
+            "contact": "NO",
+            "var": "RAISE"
+          },
+          {
+            "id": "n34",
+            "contact": "NO",
+            "var": "S0"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o13",
+          "coil": "normal",
+          "var": "TR10"
+        }
+      ]
+    },
+    {
+      "id": "r12",
+      "comment": "Fire TR1: START -> WEIGH_A, BRICK1",
+      "logic": {
+        "id": "n35",
+        "contact": "NO",
+        "var": "TR1"
+      },
+      "outputs": [
+        {
+          "id": "o14",
+          "coil": "reset",
+          "var": "START"
+        },
+        {
+          "id": "o15",
+          "coil": "set",
+          "var": "WEIGH_A"
+        },
+        {
+          "id": "o16",
+          "coil": "set",
+          "var": "BRICK1"
+        }
+      ]
+    },
+    {
+      "id": "r13",
+      "comment": "Fire TR2: WEIGH_A -> WEIGH_B",
+      "logic": {
+        "id": "n36",
+        "contact": "NO",
+        "var": "TR2"
+      },
+      "outputs": [
+        {
+          "id": "o17",
+          "coil": "reset",
+          "var": "WEIGH_A"
+        },
+        {
+          "id": "o18",
+          "coil": "set",
+          "var": "WEIGH_B"
+        }
+      ]
+    },
+    {
+      "id": "r14",
+      "comment": "Fire TR3: WEIGH_B -> FILL",
+      "logic": {
+        "id": "n37",
+        "contact": "NO",
+        "var": "TR3"
+      },
+      "outputs": [
+        {
+          "id": "o19",
+          "coil": "reset",
+          "var": "WEIGH_B"
+        },
+        {
+          "id": "o20",
+          "coil": "set",
+          "var": "FILL"
+        }
+      ]
+    },
+    {
+      "id": "r15",
+      "comment": "Fire TR4: BRICK1 -> DROP_1",
+      "logic": {
+        "id": "n38",
+        "contact": "NO",
+        "var": "TR4"
+      },
+      "outputs": [
+        {
+          "id": "o21",
+          "coil": "reset",
+          "var": "BRICK1"
+        },
+        {
+          "id": "o22",
+          "coil": "set",
+          "var": "DROP_1"
+        }
+      ]
+    },
+    {
+      "id": "r16",
+      "comment": "Fire TR5: DROP_1 -> BRICK2",
+      "logic": {
+        "id": "n39",
+        "contact": "NO",
+        "var": "TR5"
+      },
+      "outputs": [
+        {
+          "id": "o23",
+          "coil": "reset",
+          "var": "DROP_1"
+        },
+        {
+          "id": "o24",
+          "coil": "set",
+          "var": "BRICK2"
+        }
+      ]
+    },
+    {
+      "id": "r17",
+      "comment": "Fire TR6: BRICK2 -> DROP_2",
+      "logic": {
+        "id": "n40",
+        "contact": "NO",
+        "var": "TR6"
+      },
+      "outputs": [
+        {
+          "id": "o25",
+          "coil": "reset",
+          "var": "BRICK2"
+        },
+        {
+          "id": "o26",
+          "coil": "set",
+          "var": "DROP_2"
+        }
+      ]
+    },
+    {
+      "id": "r18",
+      "comment": "Fire TR7: FILL, DROP_2 -> MIX",
+      "logic": {
+        "id": "n41",
+        "contact": "NO",
+        "var": "TR7"
+      },
+      "outputs": [
+        {
+          "id": "o27",
+          "coil": "reset",
+          "var": "FILL"
+        },
+        {
+          "id": "o28",
+          "coil": "reset",
+          "var": "DROP_2"
+        },
+        {
+          "id": "o29",
+          "coil": "set",
+          "var": "MIX"
+        }
+      ]
+    },
+    {
+      "id": "r19",
+      "comment": "Fire TR8: MIX -> TIP",
+      "logic": {
+        "id": "n42",
+        "contact": "NO",
+        "var": "TR8"
+      },
+      "outputs": [
+        {
+          "id": "o30",
+          "coil": "reset",
+          "var": "MIX"
+        },
+        {
+          "id": "o31",
+          "coil": "set",
+          "var": "TIP"
+        }
+      ]
+    },
+    {
+      "id": "r20",
+      "comment": "Fire TR9: TIP -> RAISE",
+      "logic": {
+        "id": "n43",
+        "contact": "NO",
+        "var": "TR9"
+      },
+      "outputs": [
+        {
+          "id": "o32",
+          "coil": "reset",
+          "var": "TIP"
+        },
+        {
+          "id": "o33",
+          "coil": "set",
+          "var": "RAISE"
+        }
+      ]
+    },
+    {
+      "id": "r21",
+      "comment": "Fire TR10: RAISE -> START",
+      "logic": {
+        "id": "n44",
+        "contact": "NO",
+        "var": "TR10"
+      },
+      "outputs": [
+        {
+          "id": "o34",
+          "coil": "reset",
+          "var": "RAISE"
+        },
+        {
+          "id": "o35",
+          "coil": "set",
+          "var": "START"
+        }
+      ]
+    },
+    {
+      "id": "r22",
+      "comment": "START: DONE (N)",
+      "logic": {
+        "id": "n45",
+        "contact": "NO",
+        "var": "START"
+      },
+      "outputs": [
+        {
+          "id": "o36",
+          "coil": "normal",
+          "var": "DONE"
+        }
+      ]
+    },
+    {
+      "id": "r23",
+      "comment": "WEIGH_A: VA (N)",
+      "logic": {
+        "id": "n46",
+        "contact": "NO",
+        "var": "WEIGH_A"
+      },
+      "outputs": [
+        {
+          "id": "o37",
+          "coil": "normal",
+          "var": "VA"
+        }
+      ]
+    },
+    {
+      "id": "r24",
+      "comment": "WEIGH_B: VB (N)",
+      "logic": {
+        "id": "n47",
+        "contact": "NO",
+        "var": "WEIGH_B"
+      },
+      "outputs": [
+        {
+          "id": "o38",
+          "coil": "normal",
+          "var": "VB"
+        }
+      ]
+    },
+    {
+      "id": "r25",
+      "comment": "FILL: VC (N)",
+      "logic": {
+        "id": "n48",
+        "contact": "NO",
+        "var": "FILL"
+      },
+      "outputs": [
+        {
+          "id": "o39",
+          "coil": "normal",
+          "var": "VC"
+        }
+      ]
+    },
+    {
+      "id": "r26",
+      "comment": "BRICK1: MT (S)",
+      "logic": {
+        "id": "n49",
+        "contact": "NO",
+        "var": "BRICK1"
+      },
+      "outputs": [
+        {
+          "id": "o40",
+          "coil": "set",
+          "var": "MT"
+        }
+      ]
+    },
+    {
+      "id": "r27",
+      "comment": "DROP_2: MT (R)",
+      "logic": {
+        "id": "n50",
+        "contact": "NO",
+        "var": "DROP_2"
+      },
+      "outputs": [
+        {
+          "id": "o41",
+          "coil": "reset",
+          "var": "MT"
+        }
+      ]
+    },
+    {
+      "id": "r28",
+      "comment": "MIX: MR (S)",
+      "logic": {
+        "id": "n51",
+        "contact": "NO",
+        "var": "MIX"
+      },
+      "outputs": [
+        {
+          "id": "o42",
+          "coil": "set",
+          "var": "MR"
+        }
+      ]
+    },
+    {
+      "id": "r29",
+      "comment": "Step time of MIX: MIX.T >= t1",
+      "logic": {
+        "id": "n52",
+        "series": [
+          {
+            "id": "n53",
+            "contact": "NO",
+            "var": "MIX"
+          },
+          {
+            "id": "n54",
+            "block": "TON",
+            "instance": "MIX_TMR",
+            "pins": {
+              "PT": "t1"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o43",
+          "coil": "normal",
+          "var": "MIX_TIME_UP"
+        }
+      ]
+    },
+    {
+      "id": "r30",
+      "comment": "TIP: MP1 (N)",
+      "logic": {
+        "id": "n55",
+        "contact": "NO",
+        "var": "TIP"
+      },
+      "outputs": [
+        {
+          "id": "o44",
+          "coil": "normal",
+          "var": "MP1"
+        }
+      ]
+    },
+    {
+      "id": "r31",
+      "comment": "RAISE: MR (R), MP0 (N)",
+      "logic": {
+        "id": "n56",
+        "contact": "NO",
+        "var": "RAISE"
+      },
+      "outputs": [
+        {
+          "id": "o45",
+          "coil": "reset",
+          "var": "MR"
+        },
+        {
+          "id": "o46",
+          "coil": "normal",
+          "var": "MP0"
+        }
+      ]
+    }
+  ]
+}

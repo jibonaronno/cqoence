@@ -1,0 +1,72 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "F06_06_HYSTERESIS",
+  "comment": "IEC 61131-3 Annex F F.6.6: Boolean hysteresis HYSTERESIS on XIN1 - XIN2 (body in ST). It has no BOOL input, so it sits on the rung through EN; its Q drives the coil.",
+  "pous": [
+    {
+      "id": "p1",
+      "name": "HYSTERESIS",
+      "kind": "FUNCTION_BLOCK",
+      "comment": "IEC 61131-3 Annex F F.6.6",
+      "source": "FUNCTION_BLOCK HYSTERESIS\n  (* Boolean hysteresis on difference *)\n  (* of REAL inputs, XIN1 - XIN2      *)\nVAR_INPUT XIN1, XIN2, EPS : REAL; END_VAR\nVAR_OUTPUT Q : BOOL := 0; END_VAR\nIF Q THEN IF XIN1 < (XIN2 - EPS) THEN Q := 0; END_IF;\nELSIF XIN1 > (XIN2 + EPS) THEN Q := 1;\nEND_IF;\nEND_FUNCTION_BLOCK"
+    }
+  ],
+  "variables": [
+    {
+      "name": "XIN1",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "0.0"
+    },
+    {
+      "name": "XIN2",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "50.0"
+    },
+    {
+      "name": "EPS",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "5.0"
+    },
+    {
+      "name": "Q",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "comment": "TRUE above XIN2 + EPS until below XIN2 - EPS"
+    },
+    {
+      "name": "HYST",
+      "type": "HYSTERESIS",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "Hysteresis",
+      "logic": {
+        "id": "n1",
+        "block": "HYSTERESIS",
+        "instance": "HYST",
+        "powerIn": "EN",
+        "powerOut": "Q",
+        "pins": {
+          "XIN1": "XIN1",
+          "XIN2": "XIN2",
+          "EPS": "EPS"
+        }
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Q"
+        }
+      ]
+    }
+  ]
+}

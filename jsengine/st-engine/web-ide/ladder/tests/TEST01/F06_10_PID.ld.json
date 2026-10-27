@@ -1,0 +1,147 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "F06_10_PID",
+  "comment": "IEC 61131-3 Annex F F.6.10: PID controller (body in ST, composed of INTEGRAL F.6.4 and DERIVATIVE F.6.5) on a rung: AUTO contact -> PID (power into AUTO) -> coil IN_AUTO (ENO).",
+  "pous": [
+    {
+      "id": "p1",
+      "name": "INTEGRAL",
+      "kind": "FUNCTION_BLOCK",
+      "comment": "IEC 61131-3 Annex F F.6.4",
+      "source": "FUNCTION_BLOCK INTEGRAL\nVAR_INPUT\n  RUN : BOOL;     (* 1 = integrate, 0 = hold *)\n  R1 : BOOL;      (* Overriding reset *)\n  XIN : REAL;     (* Input variable *)\n  X0 : REAL;      (* Initial value *)\n  CYCLE : TIME;   (* Sampling period *)\nEND_VAR\nVAR_OUTPUT\n  Q : BOOL;       (* NOT R1 *)\n  XOUT : REAL;    (* Integrated output *)\nEND_VAR\nQ := NOT R1;\nIF R1 THEN XOUT := X0;\nELSIF RUN THEN XOUT := XOUT + XIN * TIME_TO_REAL(CYCLE);\nEND_IF;\nEND_FUNCTION_BLOCK"
+    },
+    {
+      "id": "p2",
+      "name": "DERIVATIVE",
+      "kind": "FUNCTION_BLOCK",
+      "comment": "IEC 61131-3 Annex F F.6.5",
+      "source": "FUNCTION_BLOCK DERIVATIVE\nVAR_INPUT\n  RUN : BOOL;     (* 0 = reset *)\n  XIN : REAL;     (* Input to be differentiated *)\n  CYCLE : TIME;   (* Sampling period *)\nEND_VAR\nVAR_OUTPUT\n  XOUT : REAL;    (* Differentiated output *)\nEND_VAR\nVAR X1, X2, X3 : REAL; END_VAR\nIF RUN THEN\n  XOUT := (3.0 * (XIN - X3) + X1 - X2)\n          / (10.0 * TIME_TO_REAL(CYCLE));\n  X3 := X2; X2 := X1; X1 := XIN;\nELSE XOUT := 0.0; X1 := XIN; X2 := XIN; X3 := XIN;\nEND_IF;\nEND_FUNCTION_BLOCK"
+    },
+    {
+      "id": "p3",
+      "name": "PID",
+      "kind": "FUNCTION_BLOCK",
+      "comment": "IEC 61131-3 Annex F F.6.10",
+      "source": "FUNCTION_BLOCK PID\nVAR_INPUT\n  AUTO : BOOL;    (* 0 - manual, 1 - automatic *)\n  PV : REAL;      (* Process variable *)\n  SP : REAL;      (* Set point *)\n  X0 : REAL;      (* Manual output adjustment - typically from transfer station *)\n  KP : REAL;      (* Proportionality constant *)\n  TR : REAL;      (* Reset time *)\n  TD : REAL;      (* Derivative time constant *)\n  CYCLE : TIME;   (* Sampling period *)\nEND_VAR\nVAR_OUTPUT XOUT : REAL; END_VAR\nVAR ERROR : REAL;          (* PV - SP *)\n    ITERM : INTEGRAL;      (* FB for integral term *)\n    DTERM : DERIVATIVE;    (* FB for derivative term *)\nEND_VAR\nERROR := PV - SP;\n(*** Adjust ITERM so that XOUT := X0 when AUTO = 0 ***)\nITERM(RUN := AUTO, R1 := NOT AUTO, XIN := ERROR,\n      X0 := TR * (X0 - ERROR), CYCLE := CYCLE);\nDTERM(RUN := AUTO, XIN := ERROR, CYCLE := CYCLE);\nXOUT := KP * (ERROR + ITERM.XOUT / TR + DTERM.XOUT * TD);\nEND_FUNCTION_BLOCK"
+    }
+  ],
+  "variables": [
+    {
+      "name": "AUTO",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "0 - manual, 1 - automatic"
+    },
+    {
+      "name": "PV",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "40.0",
+      "comment": "Process variable"
+    },
+    {
+      "name": "SP",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "50.0",
+      "comment": "Set point"
+    },
+    {
+      "name": "X0",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "0.0",
+      "comment": "Manual output adjustment"
+    },
+    {
+      "name": "KP",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "1.0",
+      "comment": "Proportionality constant"
+    },
+    {
+      "name": "TR",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "1000.0",
+      "comment": "Reset time"
+    },
+    {
+      "name": "TD",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "0.0",
+      "comment": "Derivative time constant"
+    },
+    {
+      "name": "CYCLE",
+      "type": "TIME",
+      "section": "VAR_INPUT",
+      "init": "T#100ms",
+      "comment": "Sampling period"
+    },
+    {
+      "name": "XOUT",
+      "type": "REAL",
+      "section": "VAR_OUTPUT",
+      "comment": "Controller output"
+    },
+    {
+      "name": "IN_AUTO",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "comment": "PID.ENO"
+    },
+    {
+      "name": "LOOP1",
+      "type": "PID",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "PID loop",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "AUTO"
+          },
+          {
+            "id": "n3",
+            "block": "PID",
+            "instance": "LOOP1",
+            "powerIn": "AUTO",
+            "powerOut": "ENO",
+            "pins": {
+              "PV": "PV",
+              "SP": "SP",
+              "X0": "X0",
+              "KP": "KP",
+              "TR": "TR",
+              "TD": "TD",
+              "CYCLE": "CYCLE"
+            },
+            "outs": {
+              "XOUT": "XOUT"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "IN_AUTO"
+        }
+      ]
+    }
+  ]
+}

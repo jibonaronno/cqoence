@@ -1,0 +1,101 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "F06_01_LAG1",
+  "comment": "IEC 61131-3 Annex F F.6.1: first-order lag filter LAG1 (body in ST, as in the standard) placed on a rung: RUN contact -> LAG1 (power into RUN) -> coil RUNNING (ENO). CYCLE should match the PLC scan period.",
+  "pous": [
+    {
+      "id": "p1",
+      "name": "LAG1",
+      "kind": "FUNCTION_BLOCK",
+      "comment": "IEC 61131-3 Annex F F.6.1",
+      "source": "FUNCTION_BLOCK LAG1\nVAR_INPUT\n  RUN : BOOL;     (* 1 = run, 0 = reset *)\n  XIN : REAL;     (* Input variable *)\n  TAU : TIME;     (* Filter time constant *)\n  CYCLE : TIME;   (* Sampling time interval *)\nEND_VAR\nVAR_OUTPUT XOUT : REAL; END_VAR   (* Filtered output *)\nVAR K : REAL; END_VAR             (* Smoothing constant, 0.0<=K<1.0 *)\nIF RUN THEN XOUT := XOUT + K * (XIN - XOUT);\nELSE XOUT := XIN;\n     K := TIME_TO_REAL(CYCLE) / TIME_TO_REAL(CYCLE + TAU);\nEND_IF;\nEND_FUNCTION_BLOCK"
+    }
+  ],
+  "variables": [
+    {
+      "name": "RUN",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "1 = run, 0 = reset"
+    },
+    {
+      "name": "XIN",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "100.0",
+      "comment": "Input variable"
+    },
+    {
+      "name": "TAU",
+      "type": "TIME",
+      "section": "VAR_INPUT",
+      "init": "T#1s",
+      "comment": "Filter time constant"
+    },
+    {
+      "name": "CYCLE",
+      "type": "TIME",
+      "section": "VAR_INPUT",
+      "init": "T#100ms",
+      "comment": "Sampling time interval"
+    },
+    {
+      "name": "XOUT",
+      "type": "REAL",
+      "section": "VAR_OUTPUT",
+      "comment": "Filtered output"
+    },
+    {
+      "name": "RUNNING",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "comment": "LAG1.ENO"
+    },
+    {
+      "name": "FILTER",
+      "type": "LAG1",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "Lag filter",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "RUN"
+          },
+          {
+            "id": "n3",
+            "block": "LAG1",
+            "instance": "FILTER",
+            "powerIn": "RUN",
+            "powerOut": "ENO",
+            "pins": {
+              "XIN": "XIN",
+              "TAU": "TAU",
+              "CYCLE": "CYCLE"
+            },
+            "outs": {
+              "XOUT": "XOUT"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "RUNNING"
+        }
+      ]
+    }
+  ]
+}
