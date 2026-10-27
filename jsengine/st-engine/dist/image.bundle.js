@@ -562,7 +562,7 @@ function compile(input) {
       }
       throw located(`Structure initializer used for ${typeName(t)}`, init.line);
     }
-    const c = constEval(init);
+    const c = constEval(boolLiteral(t, init));
     if (!c) throw located("Initial value must be a constant expression", init.line);
     return constTo(c, t, init.line);
   }
@@ -576,6 +576,9 @@ function compile(input) {
       const source = elemName(c.type);
       if (types.isStringType(t.name) !== (source !== null && types.isStringType(source))) {
         throw located(`Cannot initialize ${typeName(t)} with this value`, line);
+      }
+      if (t.name === "BOOL" && source !== "BOOL") {
+        throw located(`Cannot initialize BOOL with ${typeName(c.type)} (use TRUE, FALSE, 0 or 1)`, line);
       }
       const value = types.coerce(c.value, t.name, t.length);
       if (t.kind === "subrange" && (value < t.lo || value > t.hi)) {
@@ -966,13 +969,24 @@ function compile(input) {
     throw located(`${where} expects ${typeName(target)}, got ${typeName(source)}`, line);
   }
 
+  // IEC 61131-3 Ed.2 2.2.1: the integer literals 0 and 1 also represent Boolean
+  // data. Where a BOOL is expected (assignment, argument, initial value) an untyped
+  // 0 or 1 becomes FALSE or TRUE; anywhere else it stays an integer.
+  function boolLiteral(targetType, node) {
+    if (elemName(targetType) !== "BOOL" || !node || node.type !== "Literal" || node.typed ||
+        node.litType !== "ANY_INT" || (node.value !== 0 && node.value !== 1)) return node;
+    return Object.assign({}, node, { value: node.value === 1, litType: "BOOL" });
+  }
+
   function compileValueFor(targetType, valueNode, line, where) {
+    valueNode = boolLiteral(targetType, valueNode);
     const sourceType = compileExpr(valueNode);
     checkTypeAssignable(targetType, sourceType, line, where);
     return sourceType;
   }
 
   function compileValueForCall(targetType, valueNode, line, where) {
+    valueNode = boolLiteral(targetType, valueNode);
     const sourceType = compileExpr(valueNode);
     checkCallTypeAssignable(targetType, sourceType, line, where);
     return sourceType;
@@ -1369,8 +1383,9 @@ function compile(input) {
         ordered[i] = arg;
       }
     }
-    const argTypes = ordered.map(arg => {
-      const t = compileExpr(arg.value);
+    const argTypes = ordered.map((arg, i) => {
+      // SEL's G is the only standard function parameter fixed to BOOL (0 / 1 literals, Ed.2 2.2.1).
+      const t = compileExpr(upper === "SEL" && i === 0 ? boolLiteral(elem("BOOL"), arg.value) : arg.value);
       const n = elemName(t) || (t.kind === "enum" ? "INT" : null);
       if (!n) {
         const p = arg.name || "IN";

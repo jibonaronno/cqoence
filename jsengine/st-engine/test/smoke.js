@@ -167,7 +167,7 @@ check("assignment compatibility is enforced at compile time", () => {
     "BOOL to INT"
   );
   throws(
-    () => compile("VAR b : BOOL; END_VAR b := 1;"),
+    () => compile("VAR b : BOOL; END_VAR b := 2;"),
     /cannot assign ANY_INT to BOOL/,
     "INT to BOOL"
   );

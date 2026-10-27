@@ -808,7 +808,7 @@ check("EN/ENO: explicit declarations and compile-time errors", () => {
   `);
   equalList([vm.get("r"), vm.get("ok"), vm.get("r2")], [8, true, -1], "explicit EN/ENO");
   throws(() => compile("FUNCTION F : INT VAR_INPUT EN : INT; END_VAR F := 1; END_FUNCTION"), /EN must be declared as VAR_INPUT EN : BOOL/);
-  throws(() => compile("VAR x : INT; END_VAR x := ADD(EN := 1, IN1 := 1, IN2 := 2);"), /ADD\.EN expects BOOL/);
+  throws(() => compile("VAR x : INT; END_VAR x := ADD(EN := 2, IN1 := 1, IN2 := 2);"), /ADD\.EN expects BOOL/);
   throws(() => compile("VAR x : INT; e : BOOL; END_VAR x := ADD(IN1 := 1, IN2 := 2, ENO := e);"), /ENO must be connected with =>/);
   throws(() => compile("VAR x : INT; e : BOOL; END_VAR x := ADD(IN1 := 1, IN2 := 2, EN => e);"), /use := instead of =>/);
   throws(() => compile("VAR x, e : INT; END_VAR x := ADD(IN1 := 1, IN2 := 2, ENO => e);"), /ENO expects INT, got BOOL/);
@@ -817,6 +817,37 @@ check("EN/ENO: explicit declarations and compile-time errors", () => {
   throws(() => compile("VAR x : INT; e : BOOL; END_VAR x := ADD(2, 3, ENO => e);"), /EN \/ ENO need a formal call/);
   throws(() => compile("FUNCTION G : INT VAR_INPUT x : INT; END_VAR G := x; END_FUNCTION VAR r : INT; END_VAR r := G(EN := TRUE, 1);"),
     /EN \/ ENO need a formal call to G/);
+});
+
+// Ed.2 2.2.1: "Boolean data shall be represented by integer literals with the value
+// zero (0) or one (1), or the keywords FALSE or TRUE". Annex F uses this
+// (Q : BOOL := 0; BUSY := 0; XFER_RAMP(RUN := 1, ...)).
+check("BOOL literals 0 and 1: initial values, assignments, inputs, SEL", () => {
+  const vm = run(`
+    FUNCTION_BLOCK FB
+      VAR_INPUT RUN : BOOL; END_VAR
+      VAR_OUTPUT Q : BOOL := 0; R : BOOL := 1; END_VAR
+      Q := RUN;
+    END_FUNCTION_BLOCK
+    VAR a : BOOL := 1; b : BOOL := TRUE; c : BOOL; f : FB; g : FB := (RUN := 1); t : TON;
+        i, j : INT; n : INT := 1; END_VAR
+    b := 0; c := 1;
+    f(RUN := 1);
+    g();
+    t(IN := 1, PT := T#0s);
+    i := SEL(G := 1, IN0 := 3, IN1 := 4);
+    j := SEL(0, 3, 4);
+  `);
+  equalList([vm.get("a"), vm.get("b"), vm.get("c"), vm.get("f.Q"), vm.get("f.R"), vm.get("g.Q"), vm.get("t.Q")],
+    [true, false, true, true, true, true, true], "0 / 1 are FALSE / TRUE where a BOOL is expected");
+  equalList([vm.get("i"), vm.get("j"), vm.get("n")], [4, 3, 1], "SEL's G; an INT stays an INT");
+  equal(typeof vm.get("c"), "boolean", "stored as a BOOL");
+  throws(() => compile("VAR b : BOOL := 2; END_VAR"), /Cannot initialize BOOL with ANY_INT \(use TRUE, FALSE, 0 or 1\)/);
+  throws(() => compile("VAR b : BOOL := 5 - 4; END_VAR"), /Cannot initialize BOOL with ANY_INT/);
+  throws(() => compile("VAR b : BOOL; END_VAR b := 2;"), /cannot assign ANY_INT to BOOL/);
+  throws(() => compile("VAR b : BOOL; END_VAR b := 1 + 0;"), /cannot assign ANY_INT to BOOL/);
+  throws(() => compile("VAR b : BOOL; END_VAR b := INT#1;"), /cannot assign INT to BOOL/);
+  throws(() => compile("VAR i : INT; END_VAR i := SEL(G := 2, IN0 := 3, IN1 := 4);"), /SEL argument G expects BOOL/);
 });
 
 finish();

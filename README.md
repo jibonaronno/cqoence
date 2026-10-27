@@ -179,7 +179,7 @@ Errors carry `line`.
 | `constInt`, `constEval`, `constTo` | compile-time evaluation (array bounds, CASE labels, initial values, task properties) |
 | `resolveTypeRef`, `namedType`, `resolveDeclaredType` | turn type syntax into types; aliases; recursion detection |
 | `defaultTemplate`, `initValue` | build initial values (defaults, array / struct / FB initializers) |
-| `literalType`, `literalValue`, `enumLiteral` | literal typing (`ANY_INT`, `ANY_REAL`, typed literals, `Enum#Value`) |
+| `literalType`, `literalValue`, `enumLiteral`, `boolLiteral` | literal typing (`ANY_INT`, `ANY_REAL`, typed literals, `Enum#Value`; `0` / `1` as BOOL where a BOOL is expected, Ed.2 2.2.1) |
 | `lookup`, `localDesc`, `globalDesc`, `variable` | name resolution: locals, VAR_EXTERNAL, globals, enum values |
 | `addressVar`, `declareGlobal`, `declareGlobalBlock` | `%I/%Q/%M` variables and VAR_GLOBAL |
 | `registerPou`, `layout`, `declareVar`, `addVar`, `addHidden`, `pouTemplate` | POU registration and variable layout (slots, VAR_IN_OUT refs, aliases, hidden temporaries) |

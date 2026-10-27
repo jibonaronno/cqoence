@@ -1,6 +1,6 @@
 # Plan E2: Phase 4d, making the TEST01 (Annex F) files pass
 
-Status: **4d-1 done** (2026-10-27). Next: 4d-2, waiting for "proceed".
+Status: **4d-1, 4d-2 done** (2026-10-27). Next: 4d-3, waiting for "proceed".
 Input: `tests/TEST01/README.md`, problems 1–8. Format v2 stays a draft; nothing here needs `version: 3`.
 
 ## Steps
@@ -110,6 +110,33 @@ All Node tests and `npm run test:portable` pass.
   suggests `FWD_MON.CMD`, `FWD_MON.ALRM`, `REV_MON.CMD` and `REV_MON.ALRM`.
 - **Noticed, not changed:** the ST engine itself still accepts reading an FB input (`T1.IN`), which
   Table 32 does not allow. The ladder refuses it; ST is unchanged.
+
+## 4d-2 result: BOOL literals `0` and `1`
+
+- **Rule (Ed.2 2.2.1):** "Boolean data shall be represented by integer literals with the value zero (0)
+  or one (1), or the keywords FALSE or TRUE". An untyped `0` or `1` becomes FALSE / TRUE wherever a
+  BOOL is expected:
+  - initial values (also FB instance initialisers, `g : FB := (RUN := 1)`);
+  - assignments;
+  - FB and function inputs (`XFER_RAMP(RUN := 1, …)`, `TON(IN := 1)`, `EN := 1`);
+  - `SEL`'s `G`, the only standard function parameter fixed to BOOL.
+
+  Inside expressions it stays an integer: `b := 1 + 0` and `b := INT#1` are still refused.
+- **Tightened:** a BOOL initial value from any other integer (`b : BOOL := 2`, or a constant
+  expression such as `5 - 4`) was silently accepted. It is now refused: *"Cannot initialize BOOL with
+  ANY_INT (use TRUE, FALSE, 0 or 1)"*.
+- **Code:** `engine-js/compiler.js` `boolLiteral`, used by `compileValueFor`, `compileValueForCall`,
+  `initValue` and `SEL`'s G. The ladder needed no change: its literal checks compile through the engine.
+- **Tests:**
+  - `test/common-elements.js`: a new check. It covers values (stored as BOOL), refusals, and SEL.
+  - Two old checks expected `b := 1` and `ADD(EN := 1, …)` to fail, which Ed.2 allows; they now use
+    `2`.
+  - `test/ld-test01.test.js`: VM scans for HYSTERESIS, LIMITS_ALARM, ANALOG_MONITOR, RAMP and TRANSFER,
+    with expected values worked out from the standard's code.
+  - **128 Node tests pass**; `test:portable` (bundles regenerated) and `test:conformance` pass.
+- **Docs:** `14.Compliance Statement…` (Literals row), `README.md` (compiler table).
+- **TEST01:** F06_06, F06_07, F06_09, F06_12 and F06_13 now open, compile and behave as the standard
+  says, so 15 of 19 files pass. Left: F04 (4d-4, 4d-5), F06_02 / F06_03 / F06_11 (4d-3, 4d-5).
 
 ## Questions (answered 2026-10-27, see Decisions)
 

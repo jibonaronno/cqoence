@@ -18,12 +18,7 @@ const KNOWN = {
   "F04_STACK_INT.ld.json": "4d-4, 4d-5",
   "F06_02_DELAY.ld.json": "4d-3",
   "F06_03_AVERAGE.ld.json": "4d-3",
-  "F06_06_HYSTERESIS.ld.json": "4d-2",
-  "F06_07_LIMITS_ALARM.ld.json": "4d-2",
-  "F06_09_ANALOG_MONITOR.ld.json": "4d-2",
-  "F06_11_DIFFEQ.ld.json": "4d-3, 4d-5",
-  "F06_12_RAMP.ld.json": "4d-2",
-  "F06_13_TRANSFER.ld.json": "4d-2"
+  "F06_11_DIFFEQ.ld.json": "4d-3, 4d-5"
 };
 
 test("TEST01: every file not waiting for a Phase 4d step opens, compiles and round-trips", () => {
@@ -172,4 +167,55 @@ test("F08 AGV: single cycle, non-repeat, double cycle", () => {
     p.run(100);
   }
   assert.equal(runs, 2, "DOUBLE_PB: two cycles");
+});
+
+// F.6.6 to F.6.13 use the BOOL literals 0 and 1 (Ed.2 2.2.1; Phase 4d-2).
+
+test("F06_06 HYSTERESIS: on above XIN2 + EPS, off below XIN2 - EPS", () => {
+  const p = plc("F06_06_HYSTERESIS.ld.json");
+  const q = xin1 => p.run(100, { XIN1: xin1 }).get("Q");
+  assert.deepEqual([0, 56, 50, 46, 44, 54, 56].map(q), [false, true, true, true, false, false, true]);
+});
+
+test("F06_07 LIMITS_ALARM: high and low flags with EPS/2 hysteresis", () => {
+  const p = plc("F06_07_LIMITS_ALARM.ld.json");            // H 80, L 20, EPS 4
+  const flags = x => p.run(100, { X: x }).all("QH", "Q", "QL");
+  assert.deepEqual(flags(50), [false, false, false]);
+  assert.deepEqual(flags(81), [true, true, false], "above H");
+  assert.deepEqual(flags(77), [true, true, false], "still above H - EPS");
+  assert.deepEqual(flags(75), [false, false, false], "below H - EPS");
+  assert.deepEqual(flags(19), [false, true, true], "below L");
+  assert.deepEqual(flags(23), [false, true, true], "still below L + EPS");
+  assert.deepEqual(flags(25), [false, false, false], "above L + EPS");
+});
+
+test("F06_09 ANALOG_MONITOR: warning, alarm, measurement and signal errors", () => {
+  const p = plc("F06_09_ANALOG_MONITOR.ld.json");          // HS 100, HM 95, HA 90, HW 80, LW 20, LA 10, LM 5, LS 0
+  const out = x => p.run(100, { X: x }).all("SE", "ME", "ALRM", "WARN", "QH");
+  assert.deepEqual(out(50), [false, false, false, false, false]);
+  assert.deepEqual(out(85), [false, false, false, true, true], "warning high");
+  assert.deepEqual(out(92), [false, false, true, true, true], "alarm high");
+  assert.deepEqual(out(97), [false, true, true, true, true], "measurement range");
+  assert.deepEqual(out(102), [true, true, true, true, true], "signal range");
+  assert.deepEqual(out(50), [false, false, false, false, false]);
+  assert.deepEqual(out(15), [false, false, false, true, false], "warning low: QH stays FALSE");
+});
+
+test("F06_12 RAMP: track X0, ramp to X1 over TR, then track X1", () => {
+  const p = plc("F06_12_RAMP.ld.json");                    // X0 0, X1 100, TR 10 s, CYCLE 100 ms
+  assert.deepEqual(p.run(300).all("XOUT", "BUSY"), [0, false], "tracks X0");
+  p.run(5000, { RUN: true });
+  assert.equal(p.get("BUSY"), true);
+  assert.ok(Math.abs(p.get("XOUT") - 49) < 1e-9, `half way: ${p.get("XOUT")}`);
+  p.run(5200);
+  assert.deepEqual(p.all("XOUT", "BUSY"), [100, false], "done");
+});
+
+test("F06_13 TRANSFER: AUTO tracks XIN, manual ramps up and holds", () => {
+  const p = plc("F06_13_TRANSFER.ld.json");                // XIN 50, FAST_RATE 0.01 per ms, CYCLE 100 ms
+  assert.deepEqual(p.run(200, { AUTO: true }).all("XOUT", "TRACKING"), [50, true], "AUTO: XOUT = XIN");
+  p.run(1000, { AUTO: false, FAST_UP: true });
+  assert.ok(Math.abs(p.get("XOUT") - 60) < 1e-9, `FAST_UP for 1 s: ${p.get("XOUT")}`);
+  p.run(500, { FAST_UP: false });
+  assert.ok(Math.abs(p.get("XOUT") - 60) < 1e-9, "hold");
 });
