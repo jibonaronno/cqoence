@@ -59,25 +59,21 @@ them in the simulator. Any failure goes to **Phase 4d**.
 | Refused on open (stage 4) | F03, F04 |
 | The editor crashes on open (TypeError in `ld-catalog.powerPin`) | F06_02, F06_11 |
 
-Problems found (candidates for Phase 4d):
+Problems found (candidates for Phase 4d), with the example files that show each one:
 
-1. **Contacts on FB outputs** (`FWD_MON.CMD`), as the IEC drawing shows them, are refused:
-   "undeclared variable". Affects F03.
-2. **ARRAY variables and operands** (`STK : ARRAY[0..127] OF INT`, `STK[PTR]` in a move): unknown type
-   and "not a variable name". Affects F04.
-3. **A function box whose result is also its input** (`PTR := SUB(PTR, 1)`, drawn in STACK_INT) is
-   refused with "Duplicate declaration of PTR". Reproduced with a minimal file. Affects F04.
-4. **BOOL literals `0` and `1`** (`Q : BOOL := 0`, `BUSY := 0`, `RUN := 1`) do not compile. Ed.2 2.2.1:
-   "Boolean data shall be represented by integer literals with the value zero (0) or one (1), or the
-   keywords FALSE or TRUE". Affects F06_06, F06_07, F06_09, F06_12, F06_13.
-5. **`MOD(a, b)` as a function call** (Table 24 #16a) does not parse; only the operator `a MOD b`
-   works. Affects F06_02, F06_03.
-6. **Crash:** a block whose ST FUNCTION_BLOCK has a parse error (5 or 7) makes code generation
-   throw a TypeError. It should report the parse error instead. Affects F06_02, F06_11.
-7. **Open arrays `ARRAY[1..] OF REAL`** as VAR_INPUT (F.6.11, a 1996 form; Ed.3 writes `ARRAY[*]`)
-   are not supported. Affects F06_11.
-8. **Not in format v2 at all:** jumps and labels with `<RETURN>` (F.4), TYPE / STRUCT (F.6.8),
-   `VAR RETAIN` (F.7 LEVEL_CTR), SFC. These examples use the equivalents described above.
+| # | Problem | Example files |
+|---|---|---|
+| 1 | **Contacts on FB outputs** (`FWD_MON.CMD`), as the IEC drawing shows them, are refused: "undeclared variable" | `F03_FWD_REV_MON.ld.json` |
+| 2 | **ARRAY variables and operands** (`STK : ARRAY[0..127] OF INT`, `STK[PTR]` in a move): unknown type and "not a variable name" | `F04_STACK_INT.ld.json` |
+| 3 | **A function box whose result is also its input** (`PTR := SUB(PTR, 1)`, drawn in STACK_INT) is refused with "Duplicate declaration of PTR" (reproduced with a minimal file) | `F04_STACK_INT.ld.json` |
+| 4 | **BOOL literals `0` and `1`** (`Q : BOOL := 0`, `BUSY := 0`, `RUN := 1`) do not compile. Ed.2 2.2.1: "Boolean data shall be represented by integer literals with the value zero (0) or one (1), or the keywords FALSE or TRUE" | `F06_06_HYSTERESIS.ld.json`, `F06_07_LIMITS_ALARM.ld.json`, `F06_09_ANALOG_MONITOR.ld.json` (HYSTERESIS: `Q := 0`), `F06_12_RAMP.ld.json` (RAMP: `BUSY := 0`), `F06_13_TRANSFER.ld.json` (TRANSFER: `RUN := 1`) |
+| 5 | **`MOD(a, b)` as a function call** (Table 24 #16a) does not parse; only the operator `a MOD b` works | `F06_02_DELAY.ld.json`, `F06_03_AVERAGE.ld.json` (both through DELAY) |
+| 6 | **Crash:** a block whose ST FUNCTION_BLOCK does not parse (problems 5 and 7) makes code generation throw a TypeError in `ld-catalog.powerPin`, instead of reporting the parse error | `F06_02_DELAY.ld.json` (DELAY: `MOD(...)`), `F06_11_DIFFEQ.ld.json` (DIFFEQ: open arrays) |
+| 7 | **Open arrays `ARRAY[1..] OF REAL`** as VAR_INPUT (F.6.11, a 1996 form; Ed.3 writes `ARRAY[*]`) are not supported | `F06_11_DIFFEQ.ld.json` |
+| 8a | **Jumps, labels and `<RETURN>`** are not in format v2; the file uses dispatch flags instead | `F04_STACK_INT.ld.json` |
+| 8b | **TYPE / STRUCT** are not in format v2; the structure is ten REAL inputs instead | `F06_09_ANALOG_MONITOR.ld.json` (`L : ANALOG_LIMITS`, F.6.8) |
+| 8c | **`VAR RETAIN`** is not in format v2; LEVEL_CTR is an ordinary variable | `F07_GRAVEL.ld.json` |
+| 8d | **SFC** is not in format v2; the steps are drawn as BOOLs in ladder | `F05_MIX_2_BRIX.ld.json`, `F07_GRAVEL.ld.json`, `F08_AGV.ld.json` |
 
 ## Quick manual checks
 
