@@ -66,7 +66,7 @@
         this.layout = null;
         return;
       }
-      this.layout = LD.layout.layoutProject(project);
+      this.layout = LD.layout.layoutProject(project, { live: Boolean(this.ctx.live) });
       const sel = this.ctx.selection;
       const at = sel ? edit.where(project, sel.id) : null;
       this.scroller.append(LD.render(this.layout, {

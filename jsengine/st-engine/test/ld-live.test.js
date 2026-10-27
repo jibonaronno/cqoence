@@ -98,3 +98,47 @@ test("every wire key of the layout is one the evaluation knows", () => {
     for (const rung of p.project.rungs) assert.equal(res.power.get(`rung:${rung.id}`) === undefined, false, `${file} ${rung.id}`);
   }
 });
+
+test("an ST condition (expr) shows its result from the hidden LD_C_n", () => {
+  const doc = {
+    format: "st-ide-ladder", version: 2, program: "Main",
+    variables: [
+      { name: "Start", type: "BOOL", section: "VAR" },
+      { name: "Level", type: "INT", section: "VAR" },
+      { name: "Pump", type: "BOOL", section: "VAR" }
+    ],
+    rungs: [{ id: "r1", logic: { id: "n1", series: [
+      { id: "n2", contact: "NO", var: "Start" },
+      { id: "n3", expr: "Level > 50" }] }, outputs: [{ id: "o1", coil: "normal", var: "Pump" }] }]
+  };
+  const r = check.checkText(JSON.stringify(doc));
+  assert.equal(r.runnable, true, JSON.stringify(r.compile.errors));
+  assert.match(r.compile.generated.st, /LD_C_1 := \(Level > 50\);/);
+  const rt = new E.Runtime({ clock: () => 0 });
+  rt.load(r.compile.generated.st);
+  const view = () => { rt.vm.scan({}, { now: 0 }); return live.evaluate(r.project, r.compile.generated, rt.vars()); };
+  rt.write("Start", "TRUE");
+  rt.write("Level", "20");
+  let res = view();
+  assert.deepEqual([res.elements.get("n3").cond, res.power.get("out:n3"), res.power.get("rung:r1")], [false, false, false]);
+  rt.write("Level", "80");
+  res = view();
+  assert.deepEqual([res.elements.get("n3").cond, res.power.get("out:n3"), res.power.get("rung:r1")], [true, true, true]);
+});
+
+test("live layout: room for \"=value\" next to every operand pin, so labels cannot touch the next element", () => {
+  const p = plc("F04_STACK_INT.ld.json");
+  const C = layout.C;
+  const room = C.LIVE_CHARS * C.CH;
+  const plain = layout.layoutProject(p.project);
+  const wide = layout.layoutProject(p.project, { live: true });
+  assert.ok(wide.width > plain.width);
+  for (const item of wide.items.filter(i => i.kind === "call" || i.kind === "block")) {
+    for (const pin of item.inputs.filter(x => !x.power && !(x.wire && !x.value) && !/^(?:[-+]?\d|TRUE$|FALSE$|['"]|[A-Za-z_]+#)/i.test(x.value))) {
+      assert.ok(item.box.x - item.x >= layout.measureText(pin.value) + room, `${item.id} ${pin.name}`);
+    }
+    for (const pin of item.outputs.filter(x => !x.power && !/^[-+]?\d/.test(x.value))) {
+      assert.ok(item.x + item.w - (item.box.x + item.box.w) >= layout.measureText(pin.value) + room, `${item.id} ${pin.name}`);
+    }
+  }
+});

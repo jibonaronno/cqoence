@@ -35,6 +35,7 @@
     MAX_LINES: 8,
     RUNG_HEAD: 22,      // comment line above each rung
     RUNG_GAP: 12,
+    LIVE_CHARS: 13,     // room for "=value" next to box pins in the live view (ld-live.js clips to 12)
     LEFT: 56,           // left rail x (rung numbers sit left of it)
     STUB: 12,           // wire from a rail to the first / last element
     OUT_GAP: 36,        // minimum wire between logic and outputs
@@ -42,6 +43,8 @@
   };
 
   const tw = text => String(text).length * C.CH;
+  // Literal operands, which have no live value: numbers, TRUE / FALSE, strings, typed literals (T#5s, INT#3).
+  const LITERAL = /^(?:[-+]?\d|TRUE$|FALSE$|['"]|[A-Za-z_]+#)/i;
   const COMPARE = { GT: ">", GE: ">=", EQ: "=", NE: "<>", LT: "<", LE: "<=" };
 
   function clip(line) {
@@ -54,7 +57,10 @@
     return lines;
   }
 
-  function layoutProject(project) {
+  // options.live: leave room next to every operand pin of a box for the live
+  // value, so the "=value" text cannot run into the next element.
+  function layoutProject(project, options) {
+    const live = Boolean(options && options.live);
     const pous = catalog.pouTable(project);
     const addressOf = new Map(project.variables.map(v => [catalog.upper(v.name), v.address || ""]));
     const address = name => (typeof name === "string" && addressOf.get(catalog.upper(name))) || "";
@@ -103,8 +109,11 @@
     // rung wire. A pin is { name, value, power?, wire?, result? }.
     function measureBox(kind, node, title, instance, known, inputs, outputs) {
       const rows = Math.max(1, inputs.length, outputs.length);
-      const leftW = Math.max(C.STUB, ...inputs.map(p => tw(p.value) + 8));
-      const rightW = Math.max(C.STUB, ...outputs.map(p => tw(p.value) + 8));
+      // A live value is shown at every pin with a variable (not a literal, which
+      // ld-live.js leaves as it is; not an input fed by a data wire) and at the result.
+      const extra = p => (live && !p.power && !(p.wire && !p.value) && !LITERAL.test(String(p.value).trim()) ? C.LIVE_CHARS * C.CH : 0);
+      const leftW = Math.max(C.STUB, ...inputs.map(p => tw(p.value) + extra(p) + 8));
+      const rightW = Math.max(C.STUB, ...outputs.map(p => tw(p.value) + extra(p) + 8));
       const pinL = Math.max(0, ...inputs.map(p => tw(p.name)));
       const pinR = Math.max(0, ...outputs.map(p => tw(p.name)));
       const boxW = Math.max(70, pinL + tw(title) + pinR + 24);

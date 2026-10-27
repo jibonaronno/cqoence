@@ -42,7 +42,7 @@ test("FORMAT-v2.md §9: rungs generate exactly the documented ST, which compiles
   assert.equal(r.runnable, true, JSON.stringify(r.compile.errors));
   assert.deepEqual(body(r.compile.generated.st), body(st));
   const hidden = r.compile.generated.hidden.map(h => `${h.name} : ${h.type}`);
-  assert.deepEqual(hidden, ["LD_RT_1 : R_TRIG", "LD_P_1 : BOOL", "LD_P_2 : BOOL"]);
+  assert.deepEqual(hidden, ["LD_RT_1 : R_TRIG", "LD_C_1 : BOOL", "LD_P_1 : BOOL", "LD_P_2 : BOOL"]);
 });
 
 for (const name of ["toggle-set-reset", "edge-latch-timer", "weigh-function"]) {

@@ -331,3 +331,4 @@ svg.plc { width: 100%; height: auto; display: block; font-family: system-ui, san
 .ld-diagram.live .ld-el.pw-out > .box { stroke: #4ec96b; }
 .ld-diagram.live .ld-el.fail > .box { stroke: #e5534b; fill: #e5534b22; }
 .ld-diagram.live .ld-liveval { fill: #ffd866; }
+.ld-diagram.live .ld-el.cond-on > .box { stroke: #4ec96b; }

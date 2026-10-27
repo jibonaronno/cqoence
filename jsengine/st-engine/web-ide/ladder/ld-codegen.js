@@ -80,7 +80,7 @@
       const entries = [];             // line map entries for the body
       const hidden = [];
       const nodes = {};               // node id -> hidden names it uses, for the live view
-      const counters = { P: 0, RT: 0, FT: 0, ENO: 0, R: 0 };
+      const counters = { P: 0, RT: 0, FT: 0, ENO: 0, R: 0, C: 0 };
       let results = new Map();        // call box id -> { name, type }, current rung
 
       // An operand as ST: `@id` is the hidden result of that function box (§4.1).
@@ -182,9 +182,14 @@
           return andJoin(pre, atom(`(${operand(node.left)} ${catalog.COMPARE_OPS[node.compare]} ${operand(node.right)})`));
         }
 
+        // The condition goes into LD_C_n first, so the live view (ld-live.js) can
+        // read its result; the page does not evaluate ST.
         if (has(node, "expr")) {
           exprs.push({ id: node.id, path: `${path}.expr`, rung: rung.id, text: node.expr });
-          return andJoin(pre, atom(`(${OPEN}${exprs.length - 1}${CLOSE})`));
+          const name = hiddenVar("C", "BOOL", `ST condition in rung ${rung.id}`);
+          emit(`${name} := (${OPEN}${exprs.length - 1}${CLOSE});`);
+          nodes[node.id] = { cond: name };
+          return andJoin(pre, atom(name, true));
         }
 
         if (has(node, "block")) {

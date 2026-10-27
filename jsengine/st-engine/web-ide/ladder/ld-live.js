@@ -4,8 +4,8 @@
 // colours an SVG drawn by ld-render.js. Values are the end of the last scan,
 // so a rung that reads a variable written further down shows the new value.
 //
-// Power is TRUE, FALSE or null (unknown: an ST condition (expr), a value not in
-// the watch list). Unknown AND FALSE is FALSE, unknown OR TRUE is TRUE.
+// Power is TRUE, FALSE or null (unknown: a value not in the watch list). An ST
+// condition (expr) is read from its hidden LD_C_n, not evaluated here. Unknown AND FALSE is FALSE, unknown OR TRUE is TRUE.
 "use strict";
 
 (function (root, factory) {
@@ -134,7 +134,8 @@
         values.right = b;
         out = and3(pre, cond);
       } else if (has(node, "expr")) {
-        out = and3(pre, null);
+        cond = nodes[node.id] && nodes[node.id].cond ? toBool(path(nodes[node.id].cond)) : null;
+        out = and3(pre, cond);
       } else if (has(node, "block")) {
         const def = catalog.blockDef(node.block, pous);
         const pin = def && catalog.powerPin(def, node, "out");

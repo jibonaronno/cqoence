@@ -193,13 +193,15 @@ them through `VAR_EXTERNAL`. The other sections go inside the PROGRAM.
 | `parallel` | `{ "id", "parallel": [node, node, …] }` (≥ 2 items) | `(a OR b OR …)` |
 | `contact` | `{ "id", "contact": "NO"\|"NC"\|"P"\|"N", "var": "X" }` (BOOL `var`, or a BOOL block output such as `T1.Q`, §4.1) | `X` / `NOT X` / hidden `R_TRIG` / hidden `F_TRIG` |
 | `compare` | `{ "id", "compare": "GT"\|"GE"\|"EQ"\|"NE"\|"LT"\|"LE", "left": op, "right": op }` | `(left > right)` |
-| `expr` | `{ "id", "expr": "Count >= Limit AND Mode = 2" }` | `(<text>)` |
+| `expr` | `{ "id", "expr": "Count >= Limit AND Mode = 2" }` | hidden `LD_C_n := (<text>);`, then `LD_C_n` |
 | `block` | see below | FB call; power continues from `powerOut` |
 | `call` | see below (v2) | function call with `EN`/`ENO`; power continues from `ENO` |
 
 **`expr`: inline ST condition.** One ST expression of type BOOL, kept exactly as typed.
 It may use variables, literals, operators, standard functions and `pous` FUNCTIONs.
-It must not contain `;` or statements.
+It must not contain `;` or statements. The result is first stored in a hidden BOOL `LD_C_n`
+(Phase 5c), so the live view can show whether the condition is TRUE; the rung continues with
+`LD_C_n`.
 
 **`block`: function block on the rung.**
 
@@ -295,7 +297,7 @@ A `series` that sits inside a `parallel` is wrapped in parentheses, so the ST re
 ## 5. Hidden names
 
 The generator creates names with the prefix `LD_` (`LD_P_n`, `LD_RT_n`, `LD_FT_n`, and in v2 `LD_ENO_n` and
-`LD_R_n`, the `ENO` and the result of a `call` box). They are numbered per scope: the PROGRAM and
+`LD_R_n`, the `ENO` and the result of a `call` box, and `LD_C_n`, the result of an `expr` box). They are numbered per scope: the PROGRAM and
 every LD FUNCTION start again at 1, and each FUNCTION declares its own in its `VAR` block.
 **User names (program, variables, POUs) must not start with `LD_`.**
 Hidden names are not saved in the JSON. They are recalculated on every generate.
@@ -441,7 +443,7 @@ VAR_OUTPUT Motor AT %QX0.0 : BOOL; Lamp : BOOL; END_VAR
 VAR
   Alarm : BOOL; Count : INT; Limit : INT := 5; Speed : INT; Total : INT;
   T1 : TON; C1 : CTU; P1 : FB_Pump;
-  LD_RT_1 : R_TRIG; LD_P_1 : BOOL; LD_P_2 : BOOL;
+  LD_RT_1 : R_TRIG; LD_C_1 : BOOL; LD_P_1 : BOOL; LD_P_2 : BOOL;
 END_VAR
 (* Rung r1: Motor latch *)
 Motor := (Start OR Motor) AND NOT Stop;
@@ -454,7 +456,8 @@ C1(CU := LD_RT_1.Q, PV := Limit);
 Count := C1.CV;
 IF C1.Q THEN Alarm := TRUE; END_IF;
 (* Rung r4: Pump with inline condition *)
-P1(Run := Motor AND (Count >= Limit AND Limit = 5));
+LD_C_1 := (Count >= Limit AND Limit = 5);
+P1(Run := Motor AND LD_C_1);
 Speed := P1.Speed;
 LD_P_1 := P1.Ok;
 IF LD_P_1 THEN Speed := Clamp(Speed); END_IF;

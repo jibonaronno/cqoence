@@ -48,6 +48,7 @@
       this.runProblems = [];           // errors of the running generated ST (5.5)
       this.run = null;                 // { map, generated, projectText } of the generated ST last sent to the PLC
       this.live = null;                // last ld-live.js result while the PLC runs this diagram (5.6)
+      this.liveShown = false;          // the canvas is laid out with room for live values
       this.result = null;
       this.image = {};                 // area -> { start, words } from the last imgRead
       this.inputs = {};                // simulator input values set in the I/O view
@@ -231,10 +232,20 @@
     }
 
     applyLive() {
+      // Entering or leaving the live view changes the layout (room for values, fix 5).
+      const shown = this.liveLayout();
+      if (shown !== this.liveShown) {
+        this.liveShown = shown;
+        this.editor.render();
+      }
       const live = this.view === "program" ? this.live : null;
       LD.live.apply(document.querySelector("#ldCanvas svg.ld-diagram"), live);
       const badge = $("ldLiveBadge");
       if (badge) badge.hidden = !this.liveActive();
+    }
+
+    liveLayout() {
+      return this.view === "program" && this.liveActive();
     }
 
     // The diagram is read-only while the PLC runs it, so the live view stays true.
@@ -479,6 +490,7 @@
         get project() { return tab.scopeProject(); },
         get problems() { return tab.scopedProblems(); },
         get problemsById() { return tab.problemsById; },
+        get live() { return tab.liveLayout(); },
         header: bar => tab.functionHeader(bar),
         get selection() { return tab.selection; },
         get history() { return tab.history; },

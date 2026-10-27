@@ -214,12 +214,21 @@ expected; this is checked on the device if one is connected, otherwise on the si
   - compare boxes evaluated in the page (numbers, TIME in ms, equal texts);
   - blocks: the power-out pin of the instance (`T1.Q`, `FWD_MON.ALRM`, `…ENO`);
   - function boxes: their `LD_ENO_n`; a box with power in and ENO FALSE is drawn as **failing** (red);
-  - an ST condition (`expr`) is unknown: what follows it is unknown unless decided elsewhere.
-  `ld-codegen` now returns `nodes` (node id → hidden names) for this; the generated ST is unchanged.
+  - an ST condition (`expr`) from its hidden `LD_C_n` (fix 2, below).
+  `ld-codegen` now returns `nodes` (node id → hidden names) for this.
 - **Drawing:** each layout wire carries the power it shows (`rail`, `in:id`, `out:id`, `rung:id`).
-  Powered wires are green and thick; a closed contact and an energised coil are green; box pins
-  show `operand=value` (result pins the value alone) in yellow; the tooltip lists the values.
-- **Limits:** values are the end of the last scan, so a rung that reads a variable written by a later
-  rung shows the new value; LD FUNCTION bodies have no live view (functions keep no values).
+  Powered wires are green and thick; a closed contact, a TRUE condition box and an energised coil are
+  green; box pins show `operand=value` (result pins the value alone) in yellow; the tooltip lists the
+  values. While live, the layout leaves room for 13 characters next to every box pin that names a
+  variable (fix 5, below), so the diagram is wider; Stop brings the normal layout back.
+- **Limits** (explained to the user 2026-10-27):
+  1. Values are those at the end of the last scan: a rung that reads a variable written by a later
+     rung can look inconsistent for one scan, and a one-scan pulse (P / N contact) is usually missed,
+     because values are read 4 times a second and the PLC scans about 10 times a second.
+  2. ~~ST conditions unknown~~ **fixed:** the generator stores each `expr` result in a hidden BOOL
+     `LD_C_n` (`FORMAT-v2.md` §4.1, §5, §9 updated) and the live view reads it.
+  3. LD FUNCTION bodies have no live view: a function keeps no values after its call.
+  4. The watch list holds the first 100 elements of an array, so `STK[PTR]` has no value above 99.
+  5. ~~Value labels running into the next element~~ **fixed:** room is left for the values while live.
 - Tests: `test/ld-live.test.js` (F03 contacts / FB / coils, F04 edge contact, ADD box ENO and result,
   every layout wire of every TEST01 file has an evaluated power key).
