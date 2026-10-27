@@ -354,6 +354,17 @@
     return hits[0] || null;
   }
 
+  // An ST line of the generated program back in the file (planB-Phase 5.md,
+  // 5.5): { path, entry, userLine }, path "" when the line is outside the map.
+  function explain(map, line) {
+    const entry = typeof line === "number" ? lookup(map, line) : null;
+    return {
+      path: entry ? entry.path : "",
+      entry,
+      userLine: entry && entry.user ? line - entry.start + 1 : null
+    };
+  }
+
   // Stage 5: compile the generated ST. Errors point back into the file through the map.
   // `converterBug` is true when the error is not inside user-typed ST text.
   function compileCheck(project, generated) {
@@ -378,5 +389,5 @@
     }
   }
 
-  return { generate, lookup, compileCheck };
+  return { generate, lookup, explain, compileCheck };
 });

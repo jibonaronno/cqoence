@@ -93,9 +93,29 @@
       if (first) this.log(`ST Editor: now holds the ST generated from the ladder diagram ${this.ctx.fileName()}.`, "ok");
     }
 
+    // Compile / Run pressed in the Ladder tab (5.4). go() sends the ST Editor's
+    // text; it is called once the ST Editor holds what the user chose to run.
+    beforeRun(go) {
+      const generated = this.ctx.generated();
+      if (generated === null) {
+        this.log("Ladder: the diagram has problems (see Problems), so it has no ST to run. Fix them first; the ST Editor tab still runs its own text.", "error");
+        return;
+      }
+      const r = S.onLadderChange(this.state, this.text, generated);
+      this.state = r.state;
+      if (r.action === "write") this.write(generated);
+      if (r.action === "ask" || r.action === "stale") {
+        this.askReplace("run", go);
+        return;
+      }
+      this.set(this.state);
+      go();
+    }
+
     // Replace ST / Keep my ST (5.3). why: "edit" after a ladder change, "button"
-    // from a Replace ST now button.
-    askReplace(why) {
+    // from a Replace ST now button, "run" from Compile / Run in the Ladder tab
+    // (then go() follows Replace or Keep, and Cancel / Escape runs nothing).
+    askReplace(why, go) {
       const generated = this.ctx.generated();
       if (generated === null) {
         this.log("The ladder diagram has problems, so there is no ST to write yet. Fix the problems first.", "warn");
@@ -103,19 +123,32 @@
         return;
       }
       const s = this.state;
+      const run = why === "run";
       const what = s.origin === "ladder-edited" ? "edits to the ST generated from the ladder" : "your own ST program";
+      const help = {
+        edit: "Your ladder edit is kept either way. With Keep my ST, you are asked again only on Compile / Run from the Ladder tab or with Replace ST now.",
+        run: "Keep my ST compiles and runs the ST Editor's text as it is: not this diagram, so its errors stay in the ST Editor and the diagram shows no live values.",
+        button: null
+      }[why];
+      const buttons = [
+        [run ? "Replace ST and run" : "Replace ST (lose my ST edits)", () => {
+          this.write(this.ctx.generated());
+          this.log("ST Editor: replaced with the ST generated from the ladder. Restore previous ST brings your text back.", "warn");
+          if (go) go();
+        }],
+        [run ? "Keep my ST and run" : "Keep my ST", () => {
+          this.keep();
+          if (run) this.log("Running the ST Editor's own text: it is not this ladder diagram.", "warn");
+          if (go) go();
+        }, true]
+      ];
+      if (run) buttons.push(["Cancel", () => {}]);
       this.dialog("ld-stdialog", [
         el("h3", { text: "Replace the ST Editor's text?" }),
         el("p", { text: `The ST Editor holds ${what}. The ladder diagram cannot read ST back, so it cannot keep it.` }),
         el("p", { text: `Replace the ST Editor's text with the ST generated from ${this.ctx.fileName()}? Your ST edits will be lost (Restore previous ST can bring them back once).` }),
-        why === "edit" ? el("p", { className: "ld-help", text: "Your ladder edit is kept either way. With Keep my ST, you are asked again only on Compile / Run from the Ladder tab or with Replace ST now." }) : null
-      ], [
-        ["Replace ST (lose my ST edits)", () => {
-          this.write(this.ctx.generated());
-          this.log("ST Editor: replaced with the ST generated from the ladder. Restore previous ST brings your text back.", "warn");
-        }],
-        ["Keep my ST", () => this.keep(), true]
-      ], () => this.keep());
+        help ? el("p", { className: "ld-help", text: help }) : null
+      ], buttons, run ? null : () => this.keep());
     }
 
     keep() {

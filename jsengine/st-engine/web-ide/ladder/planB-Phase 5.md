@@ -1,6 +1,6 @@
 # Plan B, Phase 5: connecting the ladder to ST and the runtime
 
-Status: **answered, "proceed" (2026-10-27): 1a, 2a, 3a, 4a, 5 yes.** Step 5a done; 5b–5d to come.
+Status: **answered, "proceed" (2026-10-27): 1a, 2a, 3a, 4a, 5 yes.** Steps 5a and 5b done; 5c–5d to come.
 Builds on Phase 4 (files), plan C (EN/ENO), plan D (LD functions) and Phase 4d (TEST01 / Annex F).
 `planB.md` items 21–24 are the original outline; this plan replaces item 21 and the "each tab keeps
 its own source" rule of item 10 with the decisions below.
@@ -179,3 +179,22 @@ expected; this is checked on the device if one is connected, otherwise on the si
   - **Restore** counts as *Keep my ST*. On edited generated ST it asks first (those edits would go).
   - Saved ST from before Phase 5 (no origin stored) is the user's (`"user"`), unless it is exactly the
     default example.
+
+## Step 5b: done
+
+- **Compile / Run in the Ladder tab** (`ide.js` `compileGate`, `ld-stlink.js` `beforeRun`):
+  - ST Editor holds this diagram's ST, or the untouched default example: it is written if needed and
+    sent, without a dialog;
+  - your own ST or edited generated ST (also after *Keep my ST*): the dialog, with **Replace ST and
+    run**, **Keep my ST and run** (console note: not this diagram) and **Cancel** (Escape = Cancel,
+    nothing is sent);
+  - the diagram has problems: nothing is sent; the console says why.
+  - **Resume** (Run while paused) and the ST Editor tab's buttons are never gated.
+- **Errors back to the rung** (`ld-codegen.explain`, `ld-tab.js`): when the text sent is exactly the
+  diagram's generated ST (from either tab), its line map is kept. A PLC compile error or runtime error
+  then becomes a problem *"PLC stopped: … (ST line n)"* at its rung, element, `expr` / `execute` line or
+  POU source: listed in Problems, the rung is marked and selected. A compile error outside user text
+  is reported as a converter bug. If the diagram was edited after it was sent, the problem has no path
+  and says so. These problems clear on the next load and when the PLC runs again.
+- Tests: `test/ld-runerrors.test.js` (an `STK[PTR]` index error in TEST01 F04 maps to its PUSH_STK
+  rung; every map line of every TEST01 file resolves).

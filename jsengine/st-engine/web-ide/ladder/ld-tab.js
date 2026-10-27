@@ -45,6 +45,8 @@
       this.project = this.loadProject();
       this.file = this.loadFileState();
       this.problems = [];
+      this.runProblems = [];           // errors of the running generated ST (5.5)
+      this.run = null;                 // { map, projectText } of the generated ST last sent to the PLC
       this.result = null;
       this.image = {};                 // area -> { start, words } from the last imgRead
       this.inputs = {};                // simulator input values set in the I/O view
@@ -73,6 +75,8 @@
         generated: () => this.generatedSt(),
         fileName: () => this.file.name
       });
+      // Compile / Run in the Ladder tab runs the diagram (5.4).
+      app.compileGate = (cmd, go) => (this.visible ? this.stlink.beforeRun(go) : go());
       this.renderAll();
 
       app.on(message => this.onDevice(message));
@@ -193,7 +197,45 @@
       } else {
         this.problems = [];
       }
+      this.problems = this.runProblems.concat(this.problems);
       this.indexProblems();
+    }
+
+    // ------------------------------------------- errors of the running ST
+
+    // The text sent to the PLC is this diagram's ST: keep its line map (5.5).
+    onLoad(src) {
+      const r = this.result;
+      const g = r && r.ok && r.runnable ? r.compile.generated : null;
+      this.run = g && g.st === src ? { map: g.map, projectText: this.projectText } : null;
+      this.setRunProblems([]);
+    }
+
+    // A compile or runtime error of the generated ST as a problem at its rung,
+    // element, expr / execute text or POU source.
+    runProblem(kind, line, msg) {
+      const at = LD.codegen.explain(this.run.map, line);
+      const changed = this.run.projectText !== this.projectText;
+      const head = kind === "compile"
+        ? `${at.entry && at.entry.user ? "" : "converter bug: "}PLC compile error`
+        : "PLC stopped";
+      const where = at.userLine ? `line ${at.userLine}: ` : "";
+      const st = typeof line === "number" ? ` (ST line ${line})` : "";
+      return {
+        path: changed ? "" : at.path,
+        message: `${head}: ${where}${msg}${st}${changed ? ". The diagram has changed since it was sent." : ""}`,
+        level: "error",
+        run: true
+      };
+    }
+
+    setRunProblems(list) {
+      if (list.length === 0 && this.runProblems.length === 0) return;
+      this.runProblems = list;
+      this.revalidate();
+      this.renderAll();
+      const first = list.find(p => p.path);
+      if (first && this.visible) this.reveal(first.path);
     }
 
     // Messages per rung / element id of the current scope, for the red outlines.
@@ -486,7 +528,22 @@
           this.updateStatus();
           return;
         }
+        case "ide-load":
+          this.onLoad(message.src);
+          return;
+        case "running":
+          if (this.runProblems.length) this.setRunProblems([]);
+          return;
+        case "error":
+          // Runtime errors (no cmd) of this diagram's ST; protocol errors are not the program's.
+          if (this.run && !message.cmd && message.msg !== "Invalid JSON" && message.msg !== "Unknown command") {
+            this.setRunProblems([this.runProblem("runtime", message.line, message.msg)]);
+          }
+          return;
         case "compiled":
+          if (!message.ok && this.run) {
+            this.setRunProblems(message.errors.map(e => this.runProblem("compile", e.line, e.msg)));
+          }
           if (message.ok) {
             this.ide.loaded = true;               // ide-state follows, but write the inputs now
             this.pushInputs();

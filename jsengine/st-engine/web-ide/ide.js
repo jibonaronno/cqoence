@@ -581,7 +581,18 @@
 
     // ----------------------------------------------------------- commands
 
+    // compileGate(cmd, go), set by the Ladder tab (planB-Phase 5.md, 5.4), may
+    // first put the diagram's ST into the editor or ask; go() then runs cmd.
+    // Resume (Run while paused) is never gated.
     command(cmd) {
+      if (this.compileGate && (cmd === "compile" || (cmd === "run" && this.state !== "paused"))) {
+        this.compileGate(cmd, () => this.commandNow(cmd));
+        return;
+      }
+      this.commandNow(cmd);
+    }
+
+    commandNow(cmd) {
       if (cmd === "compile") {
         this.compile(null);
         return;
@@ -598,9 +609,11 @@
       this.send({ cmd });
     }
 
+    // Listeners get { evt: "ide-load", src } with the text sent.
     compile(then) {
       this.pending = then;
       localStorage.setItem(STORAGE_KEY, this.editor.value);
+      this.notify({ evt: "ide-load", src: this.editor.value });
       this.send({ cmd: "load", src: this.editor.value });
     }
 
@@ -742,7 +755,7 @@
       this.setState("stopped");
       this.setCurrent(null);
       this.send({ cmd: "vars" });
-      if (then) this.command(then);
+      if (then) this.commandNow(then);
     }
 
     markError(line) {

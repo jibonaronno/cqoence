@@ -118,7 +118,7 @@
         group.append(b);
       }
       bar.append(group);
-      bar.append(el("span", { className: "ld-help", text: "Run uses the ST Editor's text: this diagram's ST while it is generated." }));
+      bar.append(el("span", { className: "ld-help", text: "Compile / Run here runs this diagram's ST (it asks first if the ST Editor holds other ST)." }));
     }
 
     // ----------------------------------------------------------- selection
