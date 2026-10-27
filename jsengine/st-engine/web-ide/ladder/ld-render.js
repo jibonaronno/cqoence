@@ -51,7 +51,10 @@
       line(root, right, top, right, bottom - C.RUNG_GAP, "rail");
     }
 
-    for (const w of layout.wires) line(root, w[0], w[1], w[2], w[3]);
+    for (const w of layout.wires) {
+      const l = line(root, w[0], w[1], w[2], w[3]);
+      if (w[4]) l.setAttribute("data-pw", w[4]);       // the power it carries, for ld-live.js
+    }
     for (const l of layout.links || []) {
       svg("polyline", { points: l.points.map(p => p.join(",")).join(" "), class: "wire data", "data-from": l.from, "data-to": l.to }, root);
     }
@@ -101,8 +104,8 @@
     const cx = item.x + item.w / 2;
     const y = item.wy;
     const half = coil ? 10 : 6;
-    line(g, item.x, y, cx - half, y);
-    line(g, cx + half, y, item.x + item.w, y);
+    line(g, item.x, y, cx - half, y, "wire w-in");
+    line(g, cx + half, y, item.x + item.w, y, "wire w-out");
     if (coil) {
       svg("path", { d: `M${cx - 6} ${y - 12} Q${cx - 14} ${y} ${cx - 6} ${y + 12}`, class: "sym" }, g);
       svg("path", { d: `M${cx + 6} ${y - 12} Q${cx + 14} ${y} ${cx + 6} ${y + 12}`, class: "sym" }, g);
@@ -120,8 +123,8 @@
 
   function textBox(g, item, C, cls) {
     const b = item.box;
-    line(g, item.x, item.wy, b.x, item.wy);
-    line(g, b.x + b.w, item.wy, item.x + item.w, item.wy);
+    line(g, item.x, item.wy, b.x, item.wy, "wire w-in");
+    line(g, b.x + b.w, item.wy, item.x + item.w, item.wy, "wire w-out");
     svg("rect", { x: b.x, y: b.y, width: b.w, height: b.h, rx: 3, class: `box ${cls || ""}` }, g);
     let ty = b.y + 15;
     if (item.title) {
@@ -154,26 +157,31 @@
   };
 
   // A block or function box with its pins. Inputs fed by a data wire draw no
-  // stub; the link line (drawn under the elements) reaches the pin.
+  // stub; the link line (drawn under the elements) reaches the pin. Every
+  // operand text carries data-pin ("in:NAME" / "out:NAME", "out:" for the
+  // result) so the live view can add the current value.
   function pinBox(g, item, kind) {
     const b = item.box;
+    const pinText = (x, y, p, side, anchor) => {
+      text(g, x, y, p.value || "", "ld-pinval", anchor).setAttribute("data-pin", `${side}:${String(p.name).toUpperCase()}`);
+    };
     for (const p of item.inputs) {
       if (p.wire && !p.value) continue;
-      if (p.power) line(g, item.x, p.y, b.x, p.y);
+      if (p.power) line(g, item.x, p.y, b.x, p.y, "wire w-in");
       else {
         line(g, b.x - 6, p.y, b.x, p.y, "pin");
-        if (p.value) text(g, b.x - 8, p.y + 4, p.value, "ld-pinval", "end");
+        pinText(b.x - 8, p.y + 4, p, "in", "end");
       }
     }
     for (const p of item.outputs) {
-      if (p.power) line(g, b.x + b.w, p.y, item.x + item.w, p.y);
+      if (p.power) line(g, b.x + b.w, p.y, item.x + item.w, p.y, "wire w-out");
       else {
         line(g, b.x + b.w, p.y, b.x + b.w + 6, p.y, "pin");
-        if (p.value) text(g, b.x + b.w + 8, p.y + 4, p.value, "ld-pinval", "start");
+        pinText(b.x + b.w + 8, p.y + 4, p, "out", "start");
       }
     }
-    if (item.inputs.length === 0) line(g, item.x, item.wy, b.x, item.wy);
-    if (item.outputs.length === 0) line(g, b.x + b.w, item.wy, item.x + item.w, item.wy);
+    if (item.inputs.length === 0) line(g, item.x, item.wy, b.x, item.wy, "wire w-in");
+    if (item.outputs.length === 0) line(g, b.x + b.w, item.wy, item.x + item.w, item.wy, "wire w-out");
     svg("rect", { x: b.x, y: b.y, width: b.w, height: b.h, rx: 3, class: `box ${kind}${item.known ? "" : " unknown"}` }, g);
     // Pin names go on top of the box fill.
     for (const p of item.inputs) text(g, b.x + 4, p.y + 4, p.name, "ld-pin", "start");

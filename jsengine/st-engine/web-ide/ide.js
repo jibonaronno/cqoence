@@ -687,6 +687,7 @@
           const stack = message.stack && message.stack.length > 1
             ? "  [" + message.stack.map(f => `${f.pou}:${f.line}`).join(" <- ") + "]" : "";
           this.console.log(`Paused ${where} (${message.reason})${stack}`, "warn");
+          this.send({ cmd: "vars" });           // values at the pause, for the watch and the live view
           return;
         }
         case "stopped":

@@ -60,7 +60,9 @@
     const address = name => (typeof name === "string" && addressOf.get(catalog.upper(name))) || "";
     const items = [];
     const wires = [];
-    const wire = (x1, y1, x2, y2) => { if (x1 !== x2 || y1 !== y2) wires.push([x1, y1, x2, y2]); };
+    // A wire's fifth entry names the power it carries, for the live view (ld-live.js):
+    // "rail", "in:<id>" / "out:<id>" (into / out of a node) or "rung:<id>" (the rung's power).
+    const wire = (x1, y1, x2, y2, pw) => { if (x1 !== x2 || y1 !== y2) wires.push([x1, y1, x2, y2, pw]); };
 
     // ------------------------------------------------------------ measure
     // measure(node) -> { w, h, py (wire y from top), place(x, y, rung) }
@@ -169,7 +171,7 @@
             items.push({ kind: "group", group: "series", id: node.id, node, rung: r, x, y, w, h, wy: y + py });
             let cx = x;
             children.forEach((c, i) => {
-              if (i > 0) wire(cx - C.GAP, y + py, cx, y + py);
+              if (i > 0) wire(cx - C.GAP, y + py, cx, y + py, `out:${node[key][i - 1].id}`);
               c.place(cx, y + py - c.py, r);
               cx += c.w + C.GAP;
             });
@@ -191,11 +193,11 @@
           const ys = children.map((c, i) => y + offsets[i] + c.py);
           children.forEach((c, i) => {
             c.place(x + C.PAD, y + offsets[i], r);
-            wire(x, ys[i], x + C.PAD, ys[i]);
-            wire(x + C.PAD + c.w, ys[i], x + w, ys[i]);
+            wire(x, ys[i], x + C.PAD, ys[i], `in:${node.id}`);
+            wire(x + C.PAD + c.w, ys[i], x + w, ys[i], `out:${node[key][i].id}`);
           });
-          wire(x, ys[0], x, ys[ys.length - 1]);
-          wire(x + w, ys[0], x + w, ys[ys.length - 1]);
+          wire(x, ys[0], x, ys[ys.length - 1], `in:${node.id}`);
+          wire(x + w, ys[0], x + w, ys[ys.length - 1], `out:${node.id}`);
         }
       };
     }
@@ -250,7 +252,7 @@
       const logicEnd = m.logic ? left + C.STUB + m.logic.w : left;
 
       if (m.logic) {
-        wire(left, wy, left + C.STUB, wy);
+        wire(left, wy, left + C.STUB, wy, "rail");
         m.logic.place(left + C.STUB, y0, m.rung.id);
       }
 
@@ -265,13 +267,13 @@
         o.place(ox, oy, m.rung.id);
         const owy = oy + C.WIRE;
         outWires.push(owy);
-        wire(split, owy, ox, owy);
-        wire(ox + o.w, owy, right, owy);
+        wire(split, owy, ox, owy, `rung:${m.rung.id}`);
+        wire(ox + o.w, owy, right, owy, `rung:${m.rung.id}`);
         bottom = Math.max(bottom, oy + o.h);
         oy += o.h + C.VGAP;
       });
-      wire(logicEnd, wy, split, wy);
-      wire(split, outWires[0], split, outWires[outWires.length - 1]);
+      wire(logicEnd, wy, split, wy, `rung:${m.rung.id}`);
+      wire(split, outWires[0], split, outWires[outWires.length - 1], `rung:${m.rung.id}`);
 
       const h = bottom - top + C.RUNG_GAP;
       rungs.push({ id: m.rung.id, index, rung: m.rung, y: top, h, wy, comment: m.rung.comment || "" });

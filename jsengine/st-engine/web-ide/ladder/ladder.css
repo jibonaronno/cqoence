@@ -318,3 +318,16 @@ svg.plc { width: 100%; height: auto; display: block; font-family: system-ui, san
 .st-origin.edited .st-badge { background: #d7ba7d33; color: #d7ba7d; }
 .ld-stbadge { display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: 12px; color: #d7ba7d; }
 .ld-stdialog p { max-width: 520px; }
+
+/* Live view (planB-Phase 5.md, 5.6): power flow of the last scan */
+.ld-livebadge { align-self: center; margin: 0 8px; padding: 1px 8px; border-radius: 4px; font-size: 12px;
+  color: #4ec96b; background: #4ec96b22; }
+.ld-diagram.live [data-pw].pw-on,
+.ld-diagram.live .ld-el.pw-in .w-in,
+.ld-diagram.live .ld-el.pw-out .w-out { stroke: #4ec96b; stroke-width: 3; }
+.ld-diagram.live .k-contact.cond-on .sym { stroke: #4ec96b; }
+.ld-diagram.live .k-coil.cond-on .sym { stroke: #4ec96b; }
+.ld-diagram.live .k-coil.pw-in .sym { stroke-width: 3; }
+.ld-diagram.live .ld-el.pw-out > .box { stroke: #4ec96b; }
+.ld-diagram.live .ld-el.fail > .box { stroke: #e5534b; fill: #e5534b22; }
+.ld-diagram.live .ld-liveval { fill: #ffd866; }

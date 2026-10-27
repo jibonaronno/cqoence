@@ -46,7 +46,8 @@
       this.file = this.loadFileState();
       this.problems = [];
       this.runProblems = [];           // errors of the running generated ST (5.5)
-      this.run = null;                 // { map, projectText } of the generated ST last sent to the PLC
+      this.run = null;                 // { map, generated, projectText } of the generated ST last sent to the PLC
+      this.live = null;                // last ld-live.js result while the PLC runs this diagram (5.6)
       this.result = null;
       this.image = {};                 // area -> { start, words } from the last imgRead
       this.inputs = {};                // simulator input values set in the I/O view
@@ -157,6 +158,7 @@
     // fn gets the current scope (model.scopeView), or the whole file when
     // `whole` is set (POUs, functions list).
     change(label, fn, after, whole) {
+      if (this.refuseWhileLive()) return;
       const before = model.toJSON(this.project);
       try {
         fn(whole ? this.project : this.scopeProject(), model);
@@ -207,8 +209,41 @@
     onLoad(src) {
       const r = this.result;
       const g = r && r.ok && r.runnable ? r.compile.generated : null;
-      this.run = g && g.st === src ? { map: g.map, projectText: this.projectText } : null;
+      this.run = g && g.st === src ? { map: g.map, generated: g, projectText: this.projectText } : null;
       this.setRunProblems([]);
+      this.updateLive(null);
+    }
+
+    // ------------------------------------------------------- live view (5.6)
+
+    // The PLC runs (or is paused in) exactly this diagram's ST.
+    liveActive() {
+      return Boolean(this.run && this.run.projectText === this.projectText && this.ide.connected &&
+        (this.ide.state === "running" || this.ide.state === "paused"));
+    }
+
+    // data: the "vars" event's values, or null to recheck / clear.
+    updateLive(data) {
+      const active = this.liveActive();
+      if (active && data) this.live = LD.live.evaluate(this.project, this.run.generated, data);
+      else if (!active) this.live = null;
+      this.applyLive();
+    }
+
+    applyLive() {
+      const live = this.view === "program" ? this.live : null;
+      LD.live.apply(document.querySelector("#ldCanvas svg.ld-diagram"), live);
+      const badge = $("ldLiveBadge");
+      if (badge) badge.hidden = !this.liveActive();
+    }
+
+    // The diagram is read-only while the PLC runs it, so the live view stays true.
+    refuseWhileLive() {
+      if (!this.liveActive()) return false;
+      this.app.console.log("Ladder: the PLC is running this diagram. Stop it to edit (the live view is read-only).", "warn");
+      clearTimeout(this.renderTimer);
+      this.renderTimer = setTimeout(() => this.renderAll(), 0);
+      return true;
     }
 
     // A compile or runtime error of the generated ST as a problem at its rung,
@@ -357,6 +392,7 @@
       this.props.render();
       this.renderProblems();
       this.editor.reveal();
+      this.applyLive();
     }
 
     select(selection) {
@@ -364,6 +400,7 @@
       this.editor.render();
       this.props.render();
       this.editor.reveal();
+      this.applyLive();
     }
 
     undo() { this.restore(this.history.undo(model.toJSON(this.project)), "undo"); }
@@ -372,7 +409,7 @@
     // Snapshots are our own saved text (and may hold work in progress that does
     // not validate yet), so they are restored as they are.
     restore(text, what) {
-      if (text === null) return;
+      if (text === null || this.refuseWhileLive()) return;
       this.project = JSON.parse(text);
       this.settle(text);
       this.app.console.log(`Ladder: ${what}`, "");
@@ -526,8 +563,12 @@
           }
           this.needRead = true;
           this.updateStatus();
+          this.updateLive(null);
           return;
         }
+        case "vars":
+          this.updateLive(message.data);
+          return;
         case "ide-load":
           this.onLoad(message.src);
           return;

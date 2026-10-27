@@ -54,6 +54,7 @@
       <div class="ld-center">
         <div class="ld-topbar">
           <div class="ld-scopebar" id="ldScopeBar"></div>
+          <div class="ld-livebadge" id="ldLiveBadge" role="status" title="The PLC runs this diagram: contacts, coils and power flow show the values of the last scan. Stop the PLC to edit." hidden>LIVE · read-only</div>
           <div class="ld-stbadge" id="ldStBadge" role="status" hidden></div>
           <div class="ld-filebar" id="ldFileBar" role="toolbar" aria-label="Ladder file"></div>
         </div>
@@ -122,6 +123,7 @@
   <script src="ladder/io-profiles/esp32s3-devkitc-1.js"></script>
   <script src="ladder/ld-layout.js"></script>
   <script src="ladder/ld-render.js"></script>
+  <script src="ladder/ld-live.js"></script>
   <script src="ladder/ld-history.js"></script>
   <script src="ladder/ld-edit.js"></script>
   <script src="ladder/ld-editor.js"></script>

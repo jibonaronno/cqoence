@@ -1,6 +1,6 @@
 # Plan B, Phase 5: connecting the ladder to ST and the runtime
 
-Status: **answered, "proceed" (2026-10-27): 1a, 2a, 3a, 4a, 5 yes.** Steps 5a and 5b done; 5c–5d to come.
+Status: **answered, "proceed" (2026-10-27): 1a, 2a, 3a, 4a, 5 yes.** Steps 5a, 5b and 5c done; 5d (docs) to come.
 Builds on Phase 4 (files), plan C (EN/ENO), plan D (LD functions) and Phase 4d (TEST01 / Annex F).
 `planB.md` items 21–24 are the original outline; this plan replaces item 21 and the "each tab keeps
 its own source" rule of item 10 with the decisions below.
@@ -198,3 +198,28 @@ expected; this is checked on the device if one is connected, otherwise on the si
   and says so. These problems clear on the next load and when the PLC runs again.
 - Tests: `test/ld-runerrors.test.js` (an `STK[PTR]` index error in TEST01 F04 maps to its PUSH_STK
   rung; every map line of every TEST01 file resolves).
+
+## Step 5c: done
+
+- **When:** the PLC runs or is paused in exactly this diagram's ST (the text sent was the generated
+  ST, and the diagram has not changed since), and the PROGRAM tab is shown. A **LIVE · read-only**
+  badge is shown; edits, undo and redo are refused with a console note until Stop. Opening another
+  file is still allowed (the live view then ends).
+- **Values:** the existing `vars` poll (4 per second while running, once at a pause). It already
+  returns every variable, so there is no separate poll of the visible rungs. Located variables are
+  read under their address (`%IX0.2`), elements as `STK[3]` (the watch list holds the first 100).
+- **Power** (`ld-live.js`, no DOM in `evaluate`): worked out in the page from the rung trees and those
+  values, TRUE / FALSE / unknown:
+  - NO / NC contacts from their variable, P / N contacts from the hidden `LD_RT_n.Q` / `LD_FT_n.Q`;
+  - compare boxes evaluated in the page (numbers, TIME in ms, equal texts);
+  - blocks: the power-out pin of the instance (`T1.Q`, `FWD_MON.ALRM`, `…ENO`);
+  - function boxes: their `LD_ENO_n`; a box with power in and ENO FALSE is drawn as **failing** (red);
+  - an ST condition (`expr`) is unknown: what follows it is unknown unless decided elsewhere.
+  `ld-codegen` now returns `nodes` (node id → hidden names) for this; the generated ST is unchanged.
+- **Drawing:** each layout wire carries the power it shows (`rail`, `in:id`, `out:id`, `rung:id`).
+  Powered wires are green and thick; a closed contact and an energised coil are green; box pins
+  show `operand=value` (result pins the value alone) in yellow; the tooltip lists the values.
+- **Limits:** values are the end of the last scan, so a rung that reads a variable written by a later
+  rung shows the new value; LD FUNCTION bodies have no live view (functions keep no values).
+- Tests: `test/ld-live.test.js` (F03 contacts / FB / coils, F04 edge contact, ADD box ENO and result,
+  every layout wire of every TEST01 file has an evaluated power key).

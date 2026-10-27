@@ -79,6 +79,7 @@
       const body = [];                // body lines, numbered from 1 until placed
       const entries = [];             // line map entries for the body
       const hidden = [];
+      const nodes = {};               // node id -> hidden names it uses, for the live view
       const counters = { P: 0, RT: 0, FT: 0, ENO: 0, R: 0 };
       let results = new Map();        // call box id -> { name, type }, current rung
 
@@ -171,6 +172,7 @@
             const rising = node.contact === "P";
             const name = hiddenVar(rising ? "RT" : "FT", rising ? "R_TRIG" : "F_TRIG", `${node.contact} contact on ${node.var}`);
             emit(`${name}(CLK := ${node.var});`);
+            nodes[node.id] = { trig: name };
             term = atom(`${name}.Q`, true);
           }
           return andJoin(pre, term);
@@ -211,6 +213,7 @@
           const ordered = fn.error ? [] : fn.params.map(p => operandType(node.args[keys.find(k => catalog.upper(k) === catalog.upper(p.name))]));
           const type = fn.error ? null : catalog.callResultType(fn.name, ordered, callable);
           const eno = hiddenVar("ENO", "BOOL", `ENO of ${node.call} in rung ${rung.id}`);
+          nodes[node.id] = { eno };
           const args = [`EN := ${pre ? pre.t : "TRUE"}`];
           for (const key of keys) args.push(`${key} := ${operand(node.args[key])}`);
           for (const key of Object.keys(node.outs || {})) args.push(`${key} => ${node.outs[key]}`);
@@ -221,6 +224,7 @@
             emit(`${result} := ${callText};`);
             if (has(node, "out")) emit(`IF ${eno} THEN ${node.out} := ${result}; END_IF;`);
             results.set(node.id, { name: result, type });
+            nodes[node.id].result = result;
           } else {
             emit(`${callText};`);
           }
@@ -271,7 +275,7 @@
         entries.push({ kind: "rung", id: rung.id, path, rung: rung.id, user: false, start, end: body.length });
         body.push("");
       });
-      return { body, entries, hidden };
+      return { body, entries, hidden, nodes };
     }
 
     // ------------------------------------------------- assemble the text
@@ -344,7 +348,7 @@
     placeBody(program);
     lines.push("END_PROGRAM");
 
-    return { st: lines.join("\n") + "\n", map, hidden: program.hidden };
+    return { st: lines.join("\n") + "\n", map, hidden: program.hidden, nodes: program.nodes };
   }
 
   // The most specific map entry for an ST line: user text first, then the smallest range.
