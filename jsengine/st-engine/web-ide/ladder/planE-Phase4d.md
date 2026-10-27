@@ -1,6 +1,6 @@
 # Plan E2: Phase 4d, making the TEST01 (Annex F) files pass
 
-Status: **4d-1 … 4d-4 done** (2026-10-27). Next: 4d-5 (arrays), waiting for "proceed".
+Status: **4d-1 … 4d-4 done** (2026-10-27). **4d-5 (arrays): design below, waiting for answers and "proceed".**
 Input: `tests/TEST01/README.md`, problems 1–8. Format v2 stays a draft; nothing here needs `version: 3`.
 
 ## Steps
@@ -11,7 +11,7 @@ Input: `tests/TEST01/README.md`, problems 1–8. Format v2 stays a draft; nothin
 | 4d-2 | BOOL literals `0` / `1` in ST (4) | F06_06, F06_07, F06_09, F06_12, F06_13 | small (engine) |
 | 4d-3 | `MOD(a, b)` as a function (5); a broken ST FB is a problem, not a crash (6) | F06_02, F06_03 (+ crash) | small |
 | 4d-4 | A function box whose `out` is also its input: `PTR := SUB(PTR, 1)` (3) | part of F04 | small |
-| 4d-5 | ARRAY variables and `A[i]` operands (2), open arrays `ARRAY[*]` (7) | F04, F06_11 | medium (format + editor) |
+| 4d-5 | ARRAY variables and `A[i]` operands (2); open arrays (7): Ed.2 has none, DIFFEQ uses fixed arrays | F04, F06_11 | medium (format + editor); design below |
 | later | Jumps and labels, TYPE / STRUCT, RETAIN, SFC (8) | none needed; F04, F06_09, F07 use equivalents | large; separate plans |
 
 Each step follows the usual pattern: report the result, then wait for "proceed".
@@ -195,6 +195,95 @@ wrote it.
   - `ld-validate`: allowed, and the type error.
   - **135 Node tests pass**; `test:portable` and `test:conformance` pass.
 - **TEST01:** F04 STACK_INT now reports only its ARRAY variable and the `STK[PTR]` operands (4d-5).
+
+## 4d-5: ARRAY variables in ladder (design)
+
+**What exists.** The ST engine already supports fixed arrays (checked 2026-10-27):
+- 1-D and 2-D arrays, `[1, 2, 3]` and `[5(1.5)]` initialisers, and BOOL arrays;
+- arrays as FB inputs and VAR_IN_OUT, and arrays of FB instances;
+- index checks at compile time (constant index) and at run time.
+
+It does not support:
+- open arrays: `ARRAY[*]` (Ed.3) and the 1996 `ARRAY[1..]`;
+- `LOWER_BOUND` / `UPPER_BOUND` (Ed.3);
+- located arrays (`A AT %IW0 : ARRAY…`).
+
+The ladder side has no arrays at all. `variables[].type` must be elementary or a block, and an operand
+is a plain name. `catalog.pouInterface` even reports an array parameter of an ST FB as type `"?"`.
+
+**IEC basis.**
+- Ed.2 2.3.3.1 / Table 12: ARRAY types.
+- 2.4.1.2: an element is written `name[subscript, …]`.
+- Annex F.4 draws `STK[PTR]` on a MOVE box output and a SEL input.
+- **Your Ed.2 copy already corrects DIFFEQ:** `A : ARRAY[1..127] OF REAL`, `B : ARRAY[0..127] OF REAL`,
+  `XI`/`XO : ARRAY[0..127] OF REAL`. The open `ARRAY[1..]` is only in the 1996 annex; Ed.2 has no open
+  arrays.
+
+### Format (`FORMAT-v2.md` §3, §4.1)
+
+- **Declaration:** `variables[].type` may be `ARRAY[lo..hi {, lo..hi}] OF <elementary type>`, in ST
+  syntax and saved as typed.
+  - Bounds are integer literals (negative allowed), with `lo <= hi`; the engine's size limits apply.
+  - `init` may be an ST array initialiser (`[1, 2, 3]`, `[128(0)]`), checked by a test compile.
+  - No `address` on an array (the engine refuses located arrays).
+  - Allowed in the program and in LD FUNCTION variables.
+- **Element:** `name[s1 {, s2}]`, usable everywhere a variable of the element type is: the contact
+  `var` (BOOL elements), the coil `var`, compare / move / box / pin operands, and the targets `to`,
+  `out`, `outs`.
+  - Each subscript is an integer literal or an integer variable (question 2).
+  - A constant subscript is checked against the bounds on load (stage 4). A variable one is checked by
+    the engine at run time: the PLC stops with *"Array index 9 out of bounds [0..3]"* at that line, as
+    in ST.
+- **Whole array:** a plain array name is an operand only for a block pin, function box input or user
+  function input of the same array type (for example DIFFEQ's `A` and `B`), and as an `outs` target for
+  an array output of the same type.
+- **Version 1 files:** an array type or element reference needs `"version": 2` (stage 3).
+
+### Code
+
+| File | Change |
+|---|---|
+| `ld-catalog.js` | `parseArrayType(text)` → `{ dims: [[lo, hi], …], elem }` or null; `isArrayType`; `sameType`. `pouInterface` reports array parameter types as their text instead of `"?"`. |
+| `ld-validate.js` | Variable entry kind `array`. `classifyOperand` gets the kind `element` (an Index node whose subscripts are literals or names). `lookup` resolves elements for read and write: subscript variables must be integers, and constant subscripts are bounds-checked. In test compiles an element stands in as a plain variable of the element type (like `inst.output`). Whole-array operands are allowed only where an array type is expected; pins and `outs` of array type no longer say *"cannot be wired"*. |
+| `ld-codegen.js` | Declarations carry the array type and initialiser; operand text is copied unchanged; `operandType` gives the element type. |
+| `ld-model.js` | `renameRefs`: renaming `STK` or `PTR` also rewrites `STK[PTR]`, matching whole identifiers inside the brackets. |
+| `ld-schema.js` | v1 guard. |
+| `ld-vars.js` (4d-5b) | The type list gets **Array…**. It asks for the bounds and the element type and writes `ARRAY[0..127] OF INT`. An array row shows its type as text and its `init` accepts `[…]`; the I/O column stays empty. |
+| `ld-props.js` (4d-5b) | Field suggestions list array variables as `STK[`; there is no "Declare" button for an element. |
+| Watch (4d-5b) | Check that array elements show in the watch list (`STK[0]` …); fix if needed. |
+
+### TEST01
+
+- **F04 STACK_INT** should open as it is (its `STK : ARRAY[0..127] OF INT`, `move STK[PTR] → OUT`,
+  `move IN → STK[PTR]`). A VM test runs the standard's behaviour:
+  - reset with N = 4;
+  - push 3 values;
+  - pop them back in LIFO order, until EMPTY;
+  - overflow at N (OFLO, OUT = 0);
+  - R1 overrides everything.
+- **F06_11 DIFFEQ** is updated to the **Ed.2 text** (fixed arrays). The program declares `A`, `B` with
+  initial coefficients and wires them to the block. A VM test checks the output against the
+  difference equation worked out by hand from the standard's code.
+
+### Steps
+
+- **4d-5a:** format, validator, code generator, model, schema, TEST01 F04 / F06_11 and tests (all
+  Node).
+- **4d-5b:** the editor: Variables panel "Array…", suggestions, watch, and a Chromium check.
+
+### Questions (4d-5)
+
+1. **Element types:** elementary only for now (proposed)? Arrays of FB instances (`T : ARRAY[1..4] OF TON`
+   with a block placed as `T[1]`) would come later.
+2. **Subscripts:** an integer literal or an integer variable only (proposed; a ladder drawing labels
+   `STK[PTR]`). Or any integer ST expression, such as `XO[I-1]` (more general, but an expression
+   inside an operand)?
+3. **DIFFEQ / open arrays:** update F06_11 to the Ed.2 text with fixed arrays, and leave open arrays
+   (`ARRAY[*]`, Ed.3) out (proposed)?
+4. **Out-of-range index at run time:** keep the engine's behaviour, where the PLC stops with the error
+   at that line, mapped to the rung (proposed)? Ed.2 Annex E lists it as an error. Or keep running with
+   ENO-style trapping?
+5. **Split** into 4d-5a (Node) and 4d-5b (editor), each reported separately (proposed)?
 
 ## Questions (answered 2026-10-27, see Decisions)
 
