@@ -1,6 +1,13 @@
 # Plan E: TEST01, a set of example LD files for testing (before Phase 5)
 
-Status: **plan, waiting for answers and "proceed"** (2026-10-27).
+Status: **superseded** (2026-10-27). Its questions were never answered. Instead, the user asked for
+every example of IEC 61131-3 Annex F as a ladder file:
+- **TEST01:** `tests/TEST01/` (20 files and a README), built by `tools/ladder-test01.js` and run by
+  `test/ld-test01.test.js`;
+- **Phase 4d:** the failures were fixed there (`planE-Phase4d.md`).
+
+The generic case list below (T01–T18, B01–B09) was not built. It stays here as ideas for a later
+TEST02.
 
 If any TEST01 case fails, we do not patch it on the spot. The failure is recorded, and a
 modification phase **Phase 4d** is planned to make every case pass. Phase 5 starts only after that.
