@@ -287,3 +287,25 @@ test("a function box may store its result in one of its inputs; the next box rea
   const scan = () => { vm.scan({}, { now: 0 }); return [vm.get("PTR"), vm.get("EMPTY"), vm.get("N"), vm.get("M")]; };
   assert.deepEqual([scan(), scan(), scan()], [[1, false, 2, 4], [0, false, 4, 5], [-1, true, 8, 6]]);
 });
+
+// FORMAT-v2 §3, §4.1: array variables and elements are copied into the ST as written.
+test("arrays: elements in contacts, coils, boxes and moves; whole arrays into an LD FUNCTION", () => {
+  const sum = { id: "f1", name: "SUM3", kind: "FUNCTION", language: "LD", returnType: "INT",
+    variables: [v("A", "ARRAY[1..3] OF INT", { section: "VAR_INPUT" })],
+    rungs: [{ id: "f1r1", logic: { id: "f1n1", call: "ADD", args: { IN1: "A[1]", IN2: "A[2]", IN3: "A[3]" }, out: "SUM3" }, outputs: [coil("f1o1", "ENO")] }] };
+  const doc = project([v("T", "ARRAY[1..3] OF INT", { init: "[10, 20, 30]" }), v("F", "ARRAY[0..1] OF BOOL", { init: "[TRUE, FALSE]" }),
+    v("I", "INT", { init: "1" }), v("S", "INT"), v("Y", "BOOL")], [
+    { id: "r1", logic: { id: "n1", series: [no("n2", "F[0]"), { id: "n3", call: "ADD", args: { IN1: "T[I]", IN2: "1" }, out: "T[I]" }] },
+      outputs: [coil("o1", "F[1]"), { id: "o2", move: "T[3]", to: "T[2]" }] },
+    { id: "r2", logic: { id: "n4", call: "SUM3", args: { A: "T" }, out: "S" }, outputs: [coil("o3", "Y")] }
+  ], { pous: [sum] });
+  const r = load(doc);
+  assert.equal(r.runnable, true, JSON.stringify(r.compile.errors));
+  const st = r.compile.generated.st;
+  assert.match(st, /T : ARRAY\[1\.\.3\] OF INT := \[10, 20, 30\];/);
+  assert.match(st, /LD_R_1 := ADD\(EN := F\[0\], IN1 := T\[I\], IN2 := 1, ENO => LD_ENO_1\);/);
+  assert.ok(r.compile.generated.hidden.some(h => h.name === "LD_R_1" && h.type === "INT"), "result typed from the element");
+  const vm = new VirtualMachine(st);
+  vm.scan({}, { now: 0 });
+  assert.deepEqual([vm.get("T[1]"), vm.get("T[2]"), vm.get("T[3]"), vm.get("F[1]"), vm.get("S")], [11, 30, 30, true, 71]);
+});

@@ -30,7 +30,10 @@ test("operands are variables or literals", () => {
   assert.equal(classifyOperand("A + B").kind, "bad");
   assert.deepEqual(classifyOperand(" T1 . Q "), { kind: "member", name: "T1.Q", instance: "T1", pin: "Q" });
   assert.equal(classifyOperand("A.B.C").kind, "bad");
-  assert.equal(classifyOperand("A[1]").kind, "bad");
+  assert.deepEqual(classifyOperand("STK[ PTR ]"), { kind: "element", name: "STK[PTR]", array: "STK", subs: [{ name: "PTR" }] });
+  assert.deepEqual(classifyOperand("M[-1, 2]").subs, [{ value: -1 }, { value: 2 }]);
+  assert.equal(classifyOperand("A[I - 1]").kind, "bad");
+  assert.equal(classifyOperand("A[1.5]").kind, "bad");
   assert.equal(classifyOperand("1; X := 2").kind, "bad");
   assert.equal(classifyOperand("").kind, "bad");
 });
@@ -259,4 +262,41 @@ test("call box: out may be one of its inputs; types are still checked", () => {
   const box = (call, args, out) => [rung("r1", { id: "n1", call, args, out }, [coil("o1", "Y")])];
   assert.deepEqual(messages(project(vars, box("SUB", { IN1: "X", IN2: "1" }, "X"))), []);
   assert.deepEqual(messages(project(vars, box("LT", { IN1: "X", IN2: "0" }, "X"))), ["rungs[0].logic: assignment to X: cannot assign BOOL to INT"]);
+});
+
+// FORMAT-v2 §3, §4.1: ARRAY variables and elements (Phase 4d-5).
+test("arrays: declarations, initialisers, elements, whole arrays on array pins", () => {
+  const pous = [{ id: "p1", name: "SUM3", kind: "FUNCTION_BLOCK",
+    source: "FUNCTION_BLOCK SUM3\nVAR_INPUT RUN : BOOL; A : ARRAY[1..3] OF REAL; END_VAR\nVAR_OUTPUT S : REAL; H : ARRAY[1..3] OF REAL; END_VAR\nS := A[1] + A[2] + A[3]; H := A;\nEND_FUNCTION_BLOCK" }];
+  const vars = [v("STK", "ARRAY[0..127] OF INT", "VAR", { init: "[128(0)]" }), v("F", "array [1..3] of BOOL"), v("K", "ARRAY[1..3] OF REAL", "VAR", { init: "[1.0, 2.0, 3.0]" }),
+    v("M2", "ARRAY[0..1, 0..2] OF INT"), v("PTR", "INT"), v("X", "INT"), v("Y", "BOOL"), v("R", "REAL"), v("S1", "SUM3"), v("H", "ARRAY[1..3] OF REAL")];
+  const good = project(vars, [
+    rung("r1", { id: "n1", series: [{ id: "n2", contact: "NO", var: "F[1]" }, { id: "n3", contact: "P", var: "F[ PTR ]" },
+      { id: "n4", compare: "GT", left: "STK[PTR]", right: "M2[1, 2]" }] }, [coil("o1", "F[3]"), { id: "o2", move: "X", to: "STK[PTR]" }]),
+    rung("r2", { id: "n5", call: "ADD", args: { IN1: "STK[PTR]", IN2: "1" }, out: "STK[PTR]" }, [{ id: "o3", func: "SUB", args: ["STK[0]", "1"], out: "M2[0, 0]" }]),
+    rung("r3", { id: "n6", block: "SUM3", instance: "S1", pins: { A: "K" }, outs: { S: "R", H: "H" } }, [coil("o4", "Y")])
+  ], { pous });
+  assert.deepEqual(messages(good), []);
+
+  const bad = project(vars.concat([v("Q", "REAL"), v("B1", "ARRAY[3..1] OF INT"), v("B2", "ARRAY[0..3] OF TON"), v("B3", "ARRAY[0..3] OF INT", "VAR", { address: "%MW0" }),
+    v("B4", "ARRAY[0..1] OF INT", "VAR", { init: "[1, 2, 3]" }), v("B5", "ARRAY[1..2] OF REAL")]), [
+    rung("r1", { id: "n1", series: [{ id: "n2", contact: "NO", var: "F[4]" }, { id: "n3", contact: "NO", var: "F[Q]" }, { id: "n4", contact: "NO", var: "X[1]" },
+      { id: "n5", contact: "NO", var: "M2[1]" }, { id: "n6", contact: "NO", var: "F" }] }, [coil("o1", "STK[0]")]),
+    rung("r2", { id: "n7", block: "SUM3", instance: "S1", pins: { A: "B5" } }, [{ id: "o2", move: "STK", to: "X" }, { id: "o3", move: "F[I - 1]", to: "Y" }])
+  ], { pous });
+  assert.deepEqual(messages(bad), [
+    "variables[11].type: array bounds 3..1: the lower bound is above the upper bound",
+    "variables[12].type: array elements must be of an elementary type",
+    "variables[13].address: an array cannot have an address",
+    'variables[14].init: "[1, 2, 3]" is not a valid ARRAY[0..1] OF INT initial value (Too many initial values for array)',
+    'rungs[0].logic.series[0].var: "F[4]": subscript 4 is outside 1..3',
+    'rungs[0].logic.series[1].var: "F[Q]": subscript "Q" must be an integer variable, not REAL',
+    'rungs[0].logic.series[2].var: "X" is not an array, so "X[1]" has no meaning',
+    'rungs[0].logic.series[3].var: M2 has 2 dimension(s), "M2[1]" gives 1 subscript(s)',
+    'rungs[0].logic.series[4].var: contact needs BOOL, "F" is ARRAY[1..3] OF BOOL',
+    "rungs[0].outputs[0].var: coil needs BOOL, \"STK[0]\" is INT",
+    'rungs[1].logic.pins.A: needs ARRAY[1..3] OF REAL, "B5" is ARRAY[1..2] OF REAL',
+    'rungs[1].outputs[0].move: "STK" is an array (ARRAY[0..127] OF INT); use an element such as STK[0]',
+    'rungs[1].outputs[1].move: "F[I - 1]": an array subscript must be an integer literal or a variable'
+  ]);
 });

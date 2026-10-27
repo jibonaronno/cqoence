@@ -100,6 +100,10 @@
           const out = catalog.blockOutput(varTypes.get(catalog.upper(op.instance)), op.pin, pous);
           return out ? out.type : null;
         }
+        if (op.kind === "element") {
+          const array = catalog.parseArrayType(varTypes.get(catalog.upper(op.array)));
+          return array && !array.error ? array.elem : null;
+        }
         return op.kind === "literal" ? op.type : null;
       }
 

@@ -166,7 +166,9 @@
       const group = block.section === "VAR_INPUT" ? "inputs" : block.section === "VAR_OUTPUT" ? "outputs" : null;
       if (!group) continue;
       for (const decl of block.decls) {
-        const type = decl.typeRef && decl.typeRef.kind === "named" ? upper(decl.typeRef.name) : "?";
+        const array = arrayFromRef(decl.typeRef);
+        const type = decl.typeRef && decl.typeRef.kind === "named" ? upper(decl.typeRef.name)
+          : array && !array.error ? array.text : "?";
         for (const n of decl.names) {
           info[group][n] = canonicalType(type);
           if (group === "inputs") info.params.push({ name: n, type: canonicalType(type) });
@@ -175,6 +177,45 @@
     }
     return info;
   }
+
+  // ARRAY types (FORMAT-v2 §3): ARRAY[lo..hi {, lo..hi}] OF <elementary type>, with
+  // integer literal bounds. From a parsed type: { dims: [[lo, hi], ...], elem, text },
+  // { error } for an array this format does not take, or null for no array.
+  function arrayFromRef(ref) {
+    if (!ref || ref.kind !== "array") return null;
+    const bound = n => (n && n.type === "Literal" && Number.isInteger(n.value) ? n.value
+      : n && n.type === "Unary" && n.operator === "-" ? (bound(n.argument) === null ? null : -bound(n.argument)) : null);
+    const dims = [];
+    for (const d of ref.dims) {
+      const lo = bound(d.lo);
+      const hi = bound(d.hi);
+      if (lo === null || hi === null) return { error: "array bounds must be integer literals" };
+      if (lo > hi) return { error: `array bounds ${lo}..${hi}: the lower bound is above the upper bound` };
+      dims.push([lo, hi]);
+    }
+    if (!ref.of || ref.of.kind !== "named" || !isElementaryType(ref.of.name)) {
+      return { error: "array elements must be of an elementary type" };
+    }
+    const elem = canonicalType(upper(ref.of.name));
+    return { dims, elem, text: `ARRAY[${dims.map(d => `${d[0]}..${d[1]}`).join(", ")}] OF ${elem}` };
+  }
+
+  // A type text: its array form (see arrayFromRef), or null when it is not an ARRAY.
+  function parseArrayType(text) {
+    if (typeof text !== "string" || !/^\s*ARRAY\b/i.test(text)) return null;
+    if (/[;\n\r]|\(\*/.test(text)) return { error: `"${text}" is not an ARRAY type` };
+    let unit;
+    try {
+      unit = E.parse(`PROGRAM LD_TYPE\nVAR LD_A : ${text}; END_VAR\nEND_PROGRAM`);
+    } catch (_error) {
+      return { error: `"${text}" is not an ARRAY type (ARRAY[0..9] OF INT)` };
+    }
+    const p = unit.pous[0];
+    const decl = p && p.varBlocks[0] && p.varBlocks[0].decls.length === 1 ? p.varBlocks[0].decls[0] : null;
+    return arrayFromRef(decl && decl.typeRef) || { error: `"${text}" is not an ARRAY type (ARRAY[0..9] OF INT)` };
+  }
+
+  const isArrayType = text => { const a = parseArrayType(text); return Boolean(a && !a.error); };
 
   function ladderInterface(pou) {
     const info = {
@@ -331,6 +372,6 @@
     LOGIC_KINDS, OUTPUT_KINDS, PALETTE_HIDDEN, KEYWORDS,
     has, upper, checkName, canonicalType, isElementaryType, elementaryTypes, standardBlock, isStandardFunction,
     standardFunctionGroups, callableFunctions,
-    isLadderPou, pouInterface, pouTable, pousBefore, callParams, callResultType, blockDef, findPin, splitMember, blockOutput, defaultPowerIn, defaultPowerOut, powerPin, functionDef, paletteBlocks
+    isLadderPou, pouInterface, pouTable, pousBefore, callParams, callResultType, blockDef, findPin, splitMember, blockOutput, parseArrayType, isArrayType, defaultPowerIn, defaultPowerOut, powerPin, functionDef, paletteBlocks
   };
 });

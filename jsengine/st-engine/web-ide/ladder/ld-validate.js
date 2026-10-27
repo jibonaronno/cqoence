@@ -73,6 +73,20 @@
     if (value.type === "Member" && value.object.type === "Identifier") {
       return { kind: "member", name: `${value.object.name}.${value.property}`, instance: value.object.name, pin: value.property };
     }
+    // `name[s1, s2]`: an array element; each subscript is an integer literal or a
+    // variable name (FORMAT-v2 §4.1).
+    if (value.type === "Index" && value.object.type === "Identifier") {
+      const subs = [];
+      for (const ix of value.indices) {
+        const neg = ix.type === "Unary" && ix.operator === "-" ? ix.argument : null;
+        const lit = neg || ix;
+        if (ix.type === "Identifier") subs.push({ name: ix.name });
+        else if (lit.type === "Literal" && !lit.typed && lit.litType === "ANY_INT") subs.push({ value: neg ? -lit.value : lit.value });
+        else return { kind: "bad", message: `"${text}": an array subscript must be an integer literal or a variable` };
+      }
+      const name = `${value.object.name}[${subs.map(x => (has(x, "name") ? x.name : x.value)).join(", ")}]`;
+      return { kind: "element", name, array: value.object.name, subs };
+    }
     let lit = value;
     if (value.type === "Unary" && (value.operator === "-" || value.operator === "+") &&
         value.argument.type === "Literal" && typeof value.argument.value === "number") {
@@ -175,8 +189,11 @@
 
       let entry;
       const userPou = pous.get(upper(v.type));
+      const array = catalog.parseArrayType(v.type);
       if (catalog.isElementaryType(v.type)) {
         entry = { v, type: catalog.canonicalType(v.type), kind: "elem" };
+      } else if (array) {
+        entry = arrayEntry(`${path}.type`, v, array);
       } else if (catalog.standardBlock(v.type)) {
         entry = { v, type: upper(v.type), kind: "fb" };
       } else if (userPou && userPou.pou.kind === "FUNCTION_BLOCK") {
@@ -192,10 +209,12 @@
 
       if (has(v, "address")) {
         if (entry.kind === "fb") add(`${path}.address`, "a block instance cannot have an address");
+        else if (entry.kind === "array") add(`${path}.address`, "an array cannot have an address");
         else if (entry.kind === "elem") checkAddress(`${path}.address`, v.address, entry.type);
       }
       if (has(v, "init")) {
         if (entry.kind === "fb") add(`${path}.init`, "a block instance cannot have an initial value");
+        else if (entry.kind === "array") checkArrayInit(`${path}.init`, v.init, entry);
         else if (entry.kind === "elem") {
           const op = classifyOperand(v.init);
           if (op.kind !== "literal") add(`${path}.init`, `must be a ${entry.type} literal, got "${v.init}"`);
@@ -203,6 +222,24 @@
         }
       }
     });
+
+    // An ARRAY variable (FORMAT-v2 §3); the engine checks its size in a test compile.
+    function arrayEntry(path, v, array) {
+      if (array.error) {
+        add(path, array.error);
+        return { v, type: upper(v.type), kind: "bad" };
+      }
+      const message = has(v, "init") ? null : testCompile([["LD_V", array.text]], "");
+      if (message) add(path, message);
+      return { v, type: array.text, kind: "array", array };
+    }
+
+    // ST array initialiser: [1, 2, 3], [128(0)].
+    function checkArrayInit(path, init, entry) {
+      if (typeof init !== "string" || /[;\n\r]|\(\*/.test(init)) return add(path, `must be an array initialiser such as [1, 2, 3], got ${JSON.stringify(init)}`);
+      const message = testCompile([["LD_V", `${entry.type} := ${init}`]], "");
+      if (message) add(path, `"${init}" is not a valid ${entry.type} initial value (${message})`);
+    }
 
     function checkAddress(path, address, type) {
       let info;
@@ -226,6 +263,12 @@
     // may only be read; without access only plain names are looked up.
     function lookup(path, name, access) {
       if (access && catalog.splitMember(name)) return memberRef(path, name, access === "write");
+      if (access && typeof name === "string" && name.includes("[")) {
+        const op = classifyOperand(name);
+        if (op.kind === "element") return elementRef(path, op);
+        add(path, op.kind === "bad" ? op.message : `"${name}" is not a variable`);
+        return null;
+      }
       const entry = vars.get(upper(name));
       if (!entry) add(path, `undeclared variable "${name}"`);
       return entry || null;
@@ -258,11 +301,46 @@
       return { v: { name }, type: out.type, kind: "member" };
     }
 
-    function valueVar(path, name, access) {
+    // `array[s1, s2]`: { v: { name }, type: element type, kind: "element" }. Subscripts
+    // are integer variables or literals; literals must lie within the bounds.
+    function elementRef(path, op) {
+      const fail = message => { add(path, message); return null; };
+      const entry = vars.get(upper(op.array));
+      if (!entry) return fail(`undeclared variable "${op.array}"`);
+      if (entry.kind === "bad") return null;
+      if (entry.kind !== "array") return fail(`"${op.array}" is not an array, so "${op.name}" has no meaning`);
+      const dims = entry.array.dims;
+      if (op.subs.length !== dims.length) {
+        return fail(`${entry.v.name} has ${dims.length} dimension(s), "${op.name}" gives ${op.subs.length} subscript(s)`);
+      }
+      for (let i = 0; i < dims.length; i++) {
+        const sub = op.subs[i];
+        if (has(sub, "value")) {
+          if (sub.value < dims[i][0] || sub.value > dims[i][1]) {
+            return fail(`"${op.name}": subscript ${sub.value} is outside ${dims[i][0]}..${dims[i][1]}`);
+          }
+          continue;
+        }
+        const index = vars.get(upper(sub.name));
+        if (!index) return fail(`undeclared variable "${sub.name}"`);
+        if (index.kind === "bad") return null;
+        if (index.kind !== "elem" || !E.types.isInteger(index.type)) {
+          return fail(`"${op.name}": subscript "${sub.name}" must be an integer variable, not ${index.type}`);
+        }
+      }
+      return { v: { name: op.name }, type: entry.array.elem, kind: "element" };
+    }
+
+    // A whole array is a value only where that array type is expected (allowArray).
+    function valueVar(path, name, access, allowArray) {
       const entry = lookup(path, name, access);
       if (!entry || entry.kind === "bad") return null;
       if (entry.kind === "fb") {
         add(path, `"${name}" is a ${entry.type} instance, not a value`);
+        return null;
+      }
+      if (entry.kind === "array" && !allowArray) {
+        add(path, `"${name}" is an array (${entry.type}); use an element such as ${entry.v.name}[${entry.array.dims.map(d => d[0]).join(", ")}]`);
         return null;
       }
       return entry;
@@ -289,11 +367,22 @@
 
     function checkOperand(path, text, type) {
       const op = classifyOperand(text);
+      const array = catalog.parseArrayType(type);
+      if (array && !array.error) {
+        // An array input takes a whole array of exactly that type.
+        if (op.kind !== "var") {
+          add(path, `needs an array variable of type ${array.text}`);
+          return op;
+        }
+        const entry = valueVar(path, op.name, "read", true);
+        if (entry && entry.type !== array.text) add(path, `needs ${array.text}, "${op.name}" is ${entry.type}`);
+        return op;
+      }
       if (op.kind === "bad") add(path, op.message);
       else if (op.kind === "wire") {
         const w = wireType(path, op.id);
         if (w && type && !E.types.canAssignImplicit(type, w)) add(path, `needs ${type}, box "${op.id}" gives ${w}`);
-      } else if (op.kind === "var" || op.kind === "member") {
+      } else if (op.kind === "var" || op.kind === "member" || op.kind === "element") {
         const entry = valueVar(path, op.name, "read");
         if (entry && type && !E.types.canAssignImplicit(type, entry.type)) {
           add(path, `needs ${type}, "${op.name}" is ${entry.type}`);
@@ -327,8 +416,8 @@
           decls.set(upper(op.name), [entry.v.name, entry.type]);
           out.push(entry.v.name);
           types.push(entry.type);
-        } else if (op.kind === "member") {
-          // Stands in as a plain variable of the output's type in the test compile.
+        } else if (op.kind === "member" || op.kind === "element") {
+          // Stands in as a plain variable of its type in the test compile.
           const entry = valueVar(p, op.name, "read");
           if (!entry) { ok = false; return; }
           const key = upper(op.name);
@@ -344,6 +433,12 @@
     }
 
     function checkTarget(path, name, type) {
+      const array = catalog.parseArrayType(type);
+      if (array && !array.error) {
+        const target = valueVar(path, name, "write", true);
+        if (target && target.type !== array.text) add(path, `cannot store ${array.text} in "${name}" (${target.type})`);
+        return target;
+      }
       const entry = valueVar(path, name, "write");
       if (entry && type && !E.types.canAssignImplicit(entry.type, type)) {
         add(path, `cannot store ${type} in "${name}" (${entry.type})`);
@@ -439,7 +534,7 @@
         if (seenPins.has(pin)) { add(p, `input ${pin} is wired twice`); continue; }
         seenPins.add(pin);
         if (pin === powerIn) { add(p, `${pin} is the power input and takes rung power`); continue; }
-        if (!catalog.isElementaryType(def.inputs[pin])) { add(p, `${def.name}.${pin} is ${def.inputs[pin]} and cannot be wired`); continue; }
+        if (!catalog.isElementaryType(def.inputs[pin]) && !catalog.isArrayType(def.inputs[pin])) { add(p, `${def.name}.${pin} is ${def.inputs[pin]} and cannot be wired`); continue; }
         checkOperand(p, node.pins[key], def.inputs[pin]);
       }
 
@@ -452,7 +547,7 @@
         if (seenOuts.has(pin)) { add(p, `output ${pin} is copied twice`); continue; }
         seenOuts.add(pin);
         if (pin === powerOut) { add(p, `${pin} is the power output and carries rung power`); continue; }
-        if (!catalog.isElementaryType(def.outputs[pin])) { add(p, `${def.name}.${pin} is ${def.outputs[pin]} and cannot be copied`); continue; }
+        if (!catalog.isElementaryType(def.outputs[pin]) && !catalog.isArrayType(def.outputs[pin])) { add(p, `${def.name}.${pin} is ${def.outputs[pin]} and cannot be copied`); continue; }
         checkTarget(p, node.outs[key], def.outputs[pin]);
       }
     }
@@ -548,9 +643,11 @@
       if (has(node, "out")) {
         const target = valueVar(`${path}.out`, node.out, "write");
         if (!target) return null;
-        // The target may also be an input (PTR := SUB(PTR, 1) in IEC 61131-3 Annex F.4).
-        if (!ops.decls.has(upper(node.out))) decls.push([target.v.name, target.type]);
-        statement += ` ${target.v.name} := LD_X;`;
+        // The target may also be an input (PTR := SUB(PTR, 1) in IEC 61131-3 Annex F.4);
+        // an array element stands in as a plain variable of its type.
+        const name = target.kind === "element" ? "LD_T" : target.v.name;
+        if (target.kind === "element" || !ops.decls.has(upper(node.out))) decls.push([name, target.type]);
+        statement += ` ${name} := LD_X;`;
       }
       const message = testCompile(decls, statement);
       if (message) add(path, message.replace(/LD_X/g, has(node, "out") ? node.out : "the result"));
@@ -605,8 +702,9 @@
       const target = valueVar(`${path}.out`, out.out, "write");
       const ops = testOperands(out.args.map((_, i) => `${path}.args[${i}]`), out.args);
       if (!target || !ops) return;
-      ops.decls.set(upper(out.out), [target.v.name, target.type]);
-      const message = testCompile([...ops.decls.values()], `${target.v.name} := ${out.func}(${ops.out.join(", ")});`);
+      const name = target.kind === "element" ? "LD_T" : target.v.name;
+      ops.decls.set(target.kind === "element" ? "LD_T" : upper(out.out), [name, target.type]);
+      const message = testCompile([...ops.decls.values()], `${name} := ${out.func}(${ops.out.join(", ")});`);
       if (message) add(path, message);
     }
 
@@ -668,13 +766,16 @@
         }
         if (has(v, "address")) add(`${path}.address`, "a FUNCTION variable cannot have an address");
         let entry;
+        const array = catalog.parseArrayType(v.type);
         if (catalog.isElementaryType(v.type)) entry = { v, type: catalog.canonicalType(v.type), kind: "elem" };
+        else if (array) entry = arrayEntry(`${path}.type`, v, array);
         else {
           const fb = catalog.standardBlock(v.type) || (pous.get(upper(v.type)) && pous.get(upper(v.type)).pou.kind === "FUNCTION_BLOCK");
           add(`${path}.type`, fb ? `a FUNCTION cannot hold function block instances ("${v.type}")` : `unknown type "${v.type}"`);
           entry = { v, type: upper(v.type), kind: "bad" };
         }
         if (!nameError && !vars.has(upper(v.name))) vars.set(upper(v.name), entry);
+        if (has(v, "init") && entry.kind === "array") checkArrayInit(`${path}.init`, v.init, entry);
         if (has(v, "init") && entry.kind === "elem") {
           const op = classifyOperand(v.init);
           if (op.kind !== "literal") add(`${path}.init`, `must be a ${entry.type} literal, got "${v.init}"`);

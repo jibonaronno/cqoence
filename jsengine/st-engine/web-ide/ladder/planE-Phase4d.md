@@ -1,6 +1,6 @@
 # Plan E2: Phase 4d, making the TEST01 (Annex F) files pass
 
-Status: **4d-1 … 4d-4 done** (2026-10-27). **4d-5 (arrays): design below, waiting for answers and "proceed".**
+Status: **4d-1 … 4d-4 and 4d-5a done** (2026-10-27). Next: 4d-5b (array editing in the editor), waiting for "proceed".
 Input: `tests/TEST01/README.md`, problems 1–8. Format v2 stays a draft; nothing here needs `version: 3`.
 
 ## Steps
@@ -284,6 +284,52 @@ is a plain name. `catalog.pouInterface` even reports an array parameter of an ST
    at that line, mapped to the rung (proposed)? Ed.2 Annex E lists it as an error. Or keep running with
    ENO-style trapping?
 5. **Split** into 4d-5a (Node) and 4d-5b (editor), each reported separately (proposed)?
+
+### Decisions (4d-5, 2026-10-27)
+
+1. Array elements of elementary types only; arrays of FB instances later.
+2. Subscripts: integer literal or integer variable.
+3. DIFFEQ: the Ed.2 text with fixed arrays; no open arrays.
+4. Out-of-range index at run time: the PLC stops with the error, as in ST.
+5. Two steps: 4d-5a (Node), 4d-5b (editor).
+
+## 4d-5a result: arrays in the format, validator and code generator
+
+- **Format** (`FORMAT-v2.md` §3, §4.1, §7, §11):
+  - ARRAY types and `init` array initialisers;
+  - `name[i]` elements wherever a variable of the element type is allowed;
+  - whole arrays on array pins and `outs`;
+  - no address on an array;
+  - the v1 guard.
+- **Code:**
+  - `ld-catalog.js`: `parseArrayType` / `isArrayType` / `arrayFromRef`, built on the engine's parser.
+    `pouInterface` gives array parameter types (`ARRAY[1..3] OF REAL`) instead of `"?"`.
+  - `ld-validate.js`:
+    - array variables, checked in a test compile for size and initialiser;
+    - the operand kind `element`, with dimensions, literal bounds and integer subscript variables;
+    - elements as stand-ins in test compiles (also as a box `out` or `func` target);
+    - whole arrays only where an array of that type is expected.
+  - `ld-codegen.js`: the element type for a box result.
+  - `ld-model.js`: renaming the array or a subscript variable rewrites `STK[PTR]`.
+  - `ld-schema.js`: the v1 guard.
+- **TEST01:**
+  - **F04 STACK_INT opens unchanged.** A VM test follows the standard's ST: reset, three pushes, pops in
+    LIFO order, empty, a pop on empty, overflow at N, a pop after overflow, R1 over PUSH.
+  - **F06_11 DIFFEQ** uses the Ed.2 text, with `A_COEF`, `B_COEF` wired to the array pins. The VM output
+    matches the hand trace of the standard's code (see the TEST01 README note on `XOUT(k-2)`).
+  - **All 20 files pass** (`KNOWN` is empty).
+- **Tests:**
+  - `ld-validate`: accepted uses, plus 13 refusals, each with its message;
+  - `ld-codegen`: elements in a contact, coil, box and move, a whole array into an LD FUNCTION, and VM
+    values;
+  - `ld-model`: rename;
+  - `ld-schema`: v1 guard;
+  - `ld-test01`: STACK_INT, DIFFEQ.
+  - **140 Node tests pass.**
+- **Left for 4d-5b:**
+  - the Variables panel cannot enter an array type yet;
+  - array rows, field suggestions and the watch list are untested;
+  - a Chromium check.
 
 ## Questions (answered 2026-10-27, see Decisions)
 

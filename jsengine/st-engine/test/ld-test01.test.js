@@ -14,10 +14,8 @@ const DIR = path.join(__dirname, "..", "web-ide", "ladder", "tests", "TEST01");
 const read = file => fs.readFileSync(path.join(DIR, file), "utf8");
 
 // Files that do not open or compile yet, with the Phase 4d step that fixes them.
-const KNOWN = {
-  "F04_STACK_INT.ld.json": "4d-5",
-  "F06_11_DIFFEQ.ld.json": "4d-5"
-};
+// Every file opens now (Phase 4d done); kept for files added later that wait for a step.
+const KNOWN = {};
 
 test("TEST01: every file not waiting for a Phase 4d step opens, compiles and round-trips", () => {
   const files = fs.readdirSync(DIR).filter(f => f.endsWith(".ld.json"));
@@ -240,12 +238,16 @@ test("F06_03 AVERAGE: runs the Annex F code as written", () => {
   assert.deepEqual(out, [10, 10, 10, 10, 12.5, 12.5, 12.5, 12.5]);
 });
 
-test("F06_11 DIFFEQ opens and reports the open array in its ST as a problem (no crash)", () => {
-  const r = io.openText(read("F06_11_DIFFEQ.ld.json"), "F06_11_DIFFEQ.ld.json");
-  assert.equal(r.ok, true);
-  assert.equal(r.compileErrors.length, 1);
-  assert.equal(r.compileErrors[0].path, "pous[0].source");
-  assert.equal(r.compileErrors[0].converterBug, false);
+// F.6.11 DIFFEQ, Ed.2 text: whole arrays A_COEF / B_COEF wired to array pins (Phase 4d-5).
+// As written, A[I] multiplies XO[I] before the history shifts, so with A[1] = 0.5,
+// B[0] = 0.5, M = 1, N = 0: XOUT(k) = 0.5 * XIN(k) + 0.5 * XOUT(k-2).
+test("F06_11 DIFFEQ: runs the Ed.2 code with the program's coefficient arrays", () => {
+  const p = plc("F06_11_DIFFEQ.ld.json");
+  assert.equal(p.run(100, { XIN: 0.0 }).get("XOUT"), 0, "reset: XOUT = B[0] * XIN");
+  const out = [];
+  for (let i = 0; i < 7; i++) out.push(p.run(100, { RUN: true, XIN: 1.0 }).get("XOUT"));
+  assert.deepEqual(out, [0.5, 0.5, 0.75, 0.75, 0.875, 0.875, 0.9375]);
+  assert.equal(p.run(100, { RUN: false, XIN: 2.0 }).get("XOUT"), 1, "reset again: B[0] * XIN");
 });
 
 test("F06_03 AVERAGE corrected: the mean of the last N samples", () => {
@@ -256,4 +258,38 @@ test("F06_03 AVERAGE corrected: the mean of the last N samples", () => {
   assert.deepEqual(out, [12.5, 15, 17.5, 20, 20, 20], "step 10 -> 20 reaches 20 after N samples");
   const mixed = [4, 8, 0, 12].map(x => p.run(100, { XIN: x }).get("XOUT"));
   assert.deepEqual(mixed, [16, 13, 8, 6], "mean of (20 20 20 4), (20 20 4 8), (20 4 8 0), (4 8 0 12)");
+});
+
+// F.4 STACK_INT: ARRAY variable STK and STK[PTR] operands (Phase 4d-5). Expected values
+// follow the standard's ST body.
+test("F04 STACK_INT: reset, push, pop (LIFO), empty, overflow at N, R1 overrides", () => {
+  const p = plc("F04_STACK_INT.ld.json");
+  const pulse = (input, values) => { p.run(100, Object.assign({ [input]: true }, values || {})); p.run(100, { [input]: false }); };
+  const state = () => p.all("EMPTY", "OFLO", "OUT");
+  p.run(100, { N: 4 });
+  pulse("R1");
+  assert.deepEqual(state(), [true, false, 0], "reset");
+  assert.equal(p.get("NI"), 4, "NI := LIMIT(1, N, 128)");
+  for (const x of [10, 20, 30]) pulse("PUSH", { IN: x });
+  assert.deepEqual(state(), [false, false, 30], "three pushes");
+  p.run(300);
+  assert.equal(p.get("OUT"), 30, "PUSH is edge-triggered");
+  pulse("POP");
+  assert.deepEqual(state(), [false, false, 20]);
+  pulse("POP");
+  assert.deepEqual(state(), [false, false, 10]);
+  pulse("POP");
+  assert.deepEqual(state(), [true, false, 0], "empty");
+  pulse("POP");
+  assert.deepEqual([...state(), p.get("PTR")], [true, false, 0, -1], "pop on an empty stack does nothing");
+  for (const x of [1, 2, 3, 4]) pulse("PUSH", { IN: x });
+  assert.deepEqual(state(), [false, false, 4], "N values pushed");
+  pulse("PUSH", { IN: 5 });
+  assert.deepEqual(state(), [false, true, 0], "overflow: OFLO, OUT = 0");
+  pulse("PUSH", { IN: 6 });
+  assert.deepEqual([...state(), p.get("PTR")], [false, true, 0, 4], "no push while OFLO");
+  pulse("POP");
+  assert.deepEqual(state(), [false, false, 4], "pop after overflow");
+  p.run(100, { R1: true, PUSH: true, IN: 9 });
+  assert.deepEqual([...state(), p.get("PTR")], [true, false, 0, -1], "R1 overrides PUSH");
 });

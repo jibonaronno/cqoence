@@ -107,3 +107,17 @@ test("stage 3: a version 1 file may not read instance.output (FORMAT-v2 §4.1)",
   assert.equal(r.stage, 3);
   assert.equal(r.text, 'rungs[0].logic: "instance.output" reads need "version": 2\nrungs[0].outputs[1]: "instance.output" reads need "version": 2');
 });
+
+test("stage 3: a version 1 file may not use arrays (FORMAT-v2 §3, §4.1)", () => {
+  const doc = base();
+  doc.version = 1;
+  doc.variables.push({ name: "F", type: "ARRAY[0..3] OF BOOL", section: "VAR" });
+  doc.rungs[0].logic = { id: "n1", contact: "NO", var: "F[1]" };
+  doc.rungs[0].outputs[0].var = "F[2]";
+  const r = errorsOf(doc);
+  assert.equal(r.stage, 3);
+  assert.equal(r.text, [
+    'rungs[0].logic: array elements need "version": 2',
+    'rungs[0].outputs[0]: array elements need "version": 2',
+    'variables[2].type: ARRAY types need "version": 2'].join("\n"));
+});

@@ -176,3 +176,24 @@ test("palette lists rung-capable blocks and hides test blocks", () => {
   const names = catalog.paletteBlocks(p).map(d => d.name);
   assert.deepEqual(names, ["TON", "TOF", "TP", "R_TRIG", "F_TRIG", "CTU", "CTD", "CTUD", "SR", "RS", "FB_Pump"]);
 });
+
+test("renaming an array or its subscript variable renames element references (FORMAT-v2 §4.1)", () => {
+  const p = M.createProject("Main");
+  M.addVariable(p, { name: "STK", type: "ARRAY[0..9] OF INT" });
+  M.addVariable(p, { name: "PTR", type: "INT" });
+  M.addVariable(p, { name: "P", type: "INT" });
+  M.addVariable(p, { name: "OUT", type: "INT" });
+  M.addVariable(p, { name: "Y", type: "BOOL" });
+  const rung = M.addRung(p, { outputs: [M.move(p, "STK[PTR]", "OUT"), M.move(p, "OUT", "STK[ PTR ]")] });
+  M.appendLogic(p, rung.id, M.compare(p, "GT", "STK[0]", "P"));
+  M.renameVariable(p, "STK", "Stack");
+  M.renameVariable(p, "PTR", "Top");
+  M.renameVariable(p, "P", "Q");
+  const json = M.toJSON(p);
+  assert.equal(/STK|PTR/.test(json), false, json);
+  assert.match(json, /"Stack\[Top\]"/);
+  assert.match(json, /"Stack\[ Top \]"/);
+  assert.match(json, /"Stack\[0\]"/);
+  assert.match(json, /"right": "Q"/);
+  loadOk(json);
+});

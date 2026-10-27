@@ -172,7 +172,12 @@
     const same = s => typeof s === "string" && upper(s.trim()) === upper(oldName);
     // `oldName.pin` (an output of instance oldName, FORMAT-v2 §4.1) follows the instance.
     const member = new RegExp(`^\\s*${oldName}\\s*\\.\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*$`, "i");
-    const rename = s => (same(s) ? newName : typeof s === "string" && member.test(s) ? s.replace(member, `${newName}.$1`) : s);
+    // In `STK[PTR]` both the array and its subscripts follow (FORMAT-v2 §4.1).
+    const words = new RegExp(`(^|[^A-Za-z0-9_])${oldName}(?![A-Za-z0-9_])`, "gi");
+    const rename = s => (same(s) ? newName
+      : typeof s !== "string" ? s
+      : member.test(s) ? s.replace(member, `${newName}.$1`)
+      : /^\s*[A-Za-z_][A-Za-z0-9_]*\s*\[[^\]]*\]\s*$/.test(s) ? s.replace(words, `$1${newName}`) : s);
     const fix = (obj, key) => { if (has(obj, key)) obj[key] = rename(obj[key]); };
     const fixMap = map => { if (map) for (const k of Object.keys(map)) fix(map, k); };
     const word = new RegExp(`(^|[^A-Za-z0-9_])${oldName}(?![A-Za-z0-9_])`, "i");
