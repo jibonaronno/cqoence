@@ -41,6 +41,72 @@
 
   // --------------------------------------------------------- this computer
 
+  // The pickers start in the folder of the last ladder file opened or saved:
+  // `startIn` with that file's handle (kept in IndexedDB, so it survives a
+  // reload; handles cannot go in localStorage), and the picker `id`, with
+  // which Chromium also remembers the last folder itself.
+  const PICKER_ID = "st-ide-ladder";
+  const LastFolder = {
+    handle: null,
+    loaded: null,
+
+    db() {
+      return new Promise((resolve, reject) => {
+        const req = root.indexedDB.open("st-ide", 1);
+        req.onupgradeneeded = () => req.result.createObjectStore("handles");
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    },
+
+    // The last handle, read once from IndexedDB; null when there is none or no storage.
+    async get() {
+      if (!this.loaded) {
+        this.loaded = (async () => {
+          try {
+            const db = await this.db();
+            const handle = await new Promise((resolve, reject) => {
+              const req = db.transaction("handles").objectStore("handles").get("ladder.last");
+              req.onsuccess = () => resolve(req.result || null);
+              req.onerror = () => reject(req.error);
+            });
+            if (!this.handle) this.handle = handle;
+          } catch (_error) {
+            // No IndexedDB (private mode, blocked): remember for this session only.
+          }
+        })();
+      }
+      await this.loaded;
+      return this.handle;
+    },
+
+    async set(handle) {
+      if (!handle) return;
+      this.handle = handle;
+      try {
+        const db = await this.db();
+        db.transaction("handles", "readwrite").objectStore("handles").put(handle, "ladder.last");
+      } catch (_error) {
+        // Kept in memory only.
+      }
+    }
+  };
+
+  // Calls a picker starting in the last folder; if that start fails (the file
+  // was moved or deleted), once more without it.
+  async function pick(picker, options) {
+    const last = await LastFolder.get();
+    const base = Object.assign({ id: PICKER_ID }, options);
+    let result;
+    try {
+      result = await picker(last ? Object.assign({ startIn: last }, base) : base);
+    } catch (error) {
+      if (!last || cancelled(error)) throw error;
+      result = await picker(base);
+    }
+    return result;
+  }
+
   const ComputerStore = {
     // The File System Access API: Chromium browsers, on file:// and https://.
     canWrite() {
@@ -48,9 +114,11 @@
     },
 
     // { name, text, handle } or a rejected promise (AbortError when cancelled).
+    // Without the API the browser's own file input decides the folder.
     async open() {
       if (this.canWrite()) {
-        const [handle] = await root.showOpenFilePicker({ types: PICKER_TYPES, multiple: false });
+        const [handle] = await pick(o => root.showOpenFilePicker(o), { types: PICKER_TYPES, multiple: false });
+        await LastFolder.set(handle);
         const file = await handle.getFile();
         return { name: file.name, text: await file.text(), handle };
       }
@@ -74,7 +142,8 @@
     // Asks where to save; without the API the browser downloads the file.
     async saveAs(name, text) {
       if (this.canWrite()) {
-        const handle = await root.showSaveFilePicker({ suggestedName: name, types: PICKER_TYPES });
+        const handle = await pick(o => root.showSaveFilePicker(o), { suggestedName: name, types: PICKER_TYPES });
+        await LastFolder.set(handle);
         await this.write(handle, text);
         return { name: handle.name, handle, downloaded: false };
       }
