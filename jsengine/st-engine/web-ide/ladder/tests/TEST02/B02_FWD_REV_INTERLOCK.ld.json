@@ -1,0 +1,137 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "B02_FWD_REV_INTERLOCK",
+  "comment": "Basic example written for this project (planB-Phase 6, TEST02) on a common PLC course topic. Forward / reverse motor with interlocks: each direction is blocked by the other's contactor and push button, so both can never be on. Pressing the other direction's button switches over directly.",
+  "variables": [
+    {
+      "name": "FWD_PB",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "Forward push button"
+    },
+    {
+      "name": "REV_PB",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.1",
+      "comment": "Reverse push button"
+    },
+    {
+      "name": "STOP",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.2",
+      "comment": "Stop push button (TRUE while pressed)"
+    },
+    {
+      "name": "FWD",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "comment": "Forward contactor"
+    },
+    {
+      "name": "REV",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.1",
+      "comment": "Reverse contactor"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "Forward: seal-in, blocked by STOP, the reverse button and the reverse contactor",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "parallel": [
+              {
+                "id": "n3",
+                "contact": "NO",
+                "var": "FWD_PB"
+              },
+              {
+                "id": "n4",
+                "contact": "NO",
+                "var": "FWD"
+              }
+            ]
+          },
+          {
+            "id": "n5",
+            "contact": "NC",
+            "var": "STOP"
+          },
+          {
+            "id": "n6",
+            "contact": "NC",
+            "var": "REV_PB"
+          },
+          {
+            "id": "n7",
+            "contact": "NC",
+            "var": "REV"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "FWD"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "comment": "Reverse: seal-in, blocked by STOP, the forward button and the forward contactor",
+      "logic": {
+        "id": "n8",
+        "series": [
+          {
+            "id": "n9",
+            "parallel": [
+              {
+                "id": "n10",
+                "contact": "NO",
+                "var": "REV_PB"
+              },
+              {
+                "id": "n11",
+                "contact": "NO",
+                "var": "REV"
+              }
+            ]
+          },
+          {
+            "id": "n12",
+            "contact": "NC",
+            "var": "STOP"
+          },
+          {
+            "id": "n13",
+            "contact": "NC",
+            "var": "FWD_PB"
+          },
+          {
+            "id": "n14",
+            "contact": "NC",
+            "var": "FWD"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o2",
+          "coil": "normal",
+          "var": "REV"
+        }
+      ]
+    }
+  ]
+}

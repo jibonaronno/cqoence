@@ -1,0 +1,228 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "B11_ALARM_ACK",
+  "comment": "Basic example written for this project (planB-Phase 6, TEST02) on a common PLC course topic. Alarm with acknowledge: a new fault makes the lamp flash and the horn sound; ACK silences the horn and makes the lamp steady while the fault is still there; the lamp goes out when the fault is gone and acknowledged.",
+  "variables": [
+    {
+      "name": "FAULT",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "Fault signal"
+    },
+    {
+      "name": "ACK",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.1",
+      "comment": "Acknowledge push button"
+    },
+    {
+      "name": "ALARM_LAMP",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0"
+    },
+    {
+      "name": "HORN",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.1"
+    },
+    {
+      "name": "UNACK",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Alarm not acknowledged yet"
+    },
+    {
+      "name": "FLASH",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "1 Hz flash"
+    },
+    {
+      "name": "TICK",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Every 500 ms, for one scan"
+    },
+    {
+      "name": "T_FLASH",
+      "type": "TON",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "500 ms tick (the timer restarts itself)",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NC",
+            "var": "TICK"
+          },
+          {
+            "id": "n3",
+            "block": "TON",
+            "instance": "T_FLASH",
+            "pins": {
+              "PT": "T#500ms"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "TICK"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "comment": "Flash: toggles on each tick",
+      "logic": {
+        "id": "n4",
+        "parallel": [
+          {
+            "id": "n5",
+            "series": [
+              {
+                "id": "n6",
+                "contact": "NO",
+                "var": "TICK"
+              },
+              {
+                "id": "n7",
+                "contact": "NC",
+                "var": "FLASH"
+              }
+            ]
+          },
+          {
+            "id": "n8",
+            "series": [
+              {
+                "id": "n9",
+                "contact": "NC",
+                "var": "TICK"
+              },
+              {
+                "id": "n10",
+                "contact": "NO",
+                "var": "FLASH"
+              }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o2",
+          "coil": "normal",
+          "var": "FLASH"
+        }
+      ]
+    },
+    {
+      "id": "r3",
+      "comment": "A new fault is unacknowledged",
+      "logic": {
+        "id": "n11",
+        "contact": "P",
+        "var": "FAULT"
+      },
+      "outputs": [
+        {
+          "id": "o3",
+          "coil": "set",
+          "var": "UNACK"
+        }
+      ]
+    },
+    {
+      "id": "r4",
+      "comment": "ACK acknowledges",
+      "logic": {
+        "id": "n12",
+        "contact": "NO",
+        "var": "ACK"
+      },
+      "outputs": [
+        {
+          "id": "o4",
+          "coil": "reset",
+          "var": "UNACK"
+        }
+      ]
+    },
+    {
+      "id": "r5",
+      "comment": "Lamp: flashing until acknowledged, then steady while the fault lasts",
+      "logic": {
+        "id": "n13",
+        "parallel": [
+          {
+            "id": "n14",
+            "series": [
+              {
+                "id": "n15",
+                "contact": "NO",
+                "var": "UNACK"
+              },
+              {
+                "id": "n16",
+                "contact": "NO",
+                "var": "FLASH"
+              }
+            ]
+          },
+          {
+            "id": "n17",
+            "series": [
+              {
+                "id": "n18",
+                "contact": "NC",
+                "var": "UNACK"
+              },
+              {
+                "id": "n19",
+                "contact": "NO",
+                "var": "FAULT"
+              }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o5",
+          "coil": "normal",
+          "var": "ALARM_LAMP"
+        }
+      ]
+    },
+    {
+      "id": "r6",
+      "comment": "Horn until acknowledged",
+      "logic": {
+        "id": "n20",
+        "contact": "NO",
+        "var": "UNACK"
+      },
+      "outputs": [
+        {
+          "id": "o6",
+          "coil": "normal",
+          "var": "HORN"
+        }
+      ]
+    }
+  ]
+}

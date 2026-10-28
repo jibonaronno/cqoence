@@ -1,0 +1,83 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "B06_STAIRWAY_LIGHT",
+  "comment": "Basic example written for this project (planB-Phase 6, TEST02) on a common PLC course topic. Stairway light: either push button switches the light on; an off-delay timer (TOF) keeps it on for LIGHT_TIME after the button is released. Pressing again restarts the time.",
+  "variables": [
+    {
+      "name": "PB_DOWN",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "Push button downstairs"
+    },
+    {
+      "name": "PB_UP",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.1",
+      "comment": "Push button upstairs"
+    },
+    {
+      "name": "LIGHT_TIME",
+      "type": "TIME",
+      "section": "VAR_INPUT",
+      "init": "T#30s",
+      "comment": "Light stays on after release"
+    },
+    {
+      "name": "LIGHT",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "comment": "Stairway light"
+    },
+    {
+      "name": "T_LIGHT",
+      "type": "TOF",
+      "section": "VAR",
+      "comment": "Off delay"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "Either button, then the off delay",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "parallel": [
+              {
+                "id": "n3",
+                "contact": "NO",
+                "var": "PB_DOWN"
+              },
+              {
+                "id": "n4",
+                "contact": "NO",
+                "var": "PB_UP"
+              }
+            ]
+          },
+          {
+            "id": "n5",
+            "block": "TOF",
+            "instance": "T_LIGHT",
+            "pins": {
+              "PT": "LIGHT_TIME"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "LIGHT"
+        }
+      ]
+    }
+  ]
+}

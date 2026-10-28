@@ -1,0 +1,138 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "B12_ANALOG_SCALING",
+  "comment": "Basic example written for this project (planB-Phase 6, TEST02) on a common PLC course topic. Analog scaling: a raw input of 0..4095 (the 12-bit ADC of the board) becomes 0.0..100.0 % with a chain of function boxes (INT_TO_REAL, MUL, DIV, LIMIT) wired by @ wires; compare boxes give low and high alarms.",
+  "variables": [
+    {
+      "name": "RAW",
+      "type": "INT",
+      "section": "VAR_INPUT",
+      "address": "%IW2",
+      "comment": "Analog input, 0..4095"
+    },
+    {
+      "name": "LOW_SP",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "10.0",
+      "comment": "Low alarm below, %"
+    },
+    {
+      "name": "HIGH_SP",
+      "type": "REAL",
+      "section": "VAR_INPUT",
+      "init": "90.0",
+      "comment": "High alarm above, %"
+    },
+    {
+      "name": "PERCENT",
+      "type": "REAL",
+      "section": "VAR_OUTPUT",
+      "comment": "Scaled value, %"
+    },
+    {
+      "name": "LOW_ALARM",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0"
+    },
+    {
+      "name": "HIGH_ALARM",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.1"
+    },
+    {
+      "name": "SCALED_OK",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "comment": "The scaling ran (ENO of the chain)"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "PERCENT := LIMIT(0, REAL(RAW) * 100 / 4095, 100)",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "s1",
+            "call": "INT_TO_REAL",
+            "args": {
+              "IN": "RAW"
+            }
+          },
+          {
+            "id": "s2",
+            "call": "MUL",
+            "args": {
+              "IN1": "@s1",
+              "IN2": "100.0"
+            }
+          },
+          {
+            "id": "s3",
+            "call": "DIV",
+            "args": {
+              "IN1": "@s2",
+              "IN2": "4095.0"
+            }
+          },
+          {
+            "id": "s4",
+            "call": "LIMIT",
+            "args": {
+              "MN": "0.0",
+              "IN": "@s3",
+              "MX": "100.0"
+            },
+            "out": "PERCENT"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "SCALED_OK"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "comment": "Low alarm",
+      "logic": {
+        "id": "n2",
+        "compare": "LT",
+        "left": "PERCENT",
+        "right": "LOW_SP"
+      },
+      "outputs": [
+        {
+          "id": "o2",
+          "coil": "normal",
+          "var": "LOW_ALARM"
+        }
+      ]
+    },
+    {
+      "id": "r3",
+      "comment": "High alarm",
+      "logic": {
+        "id": "n3",
+        "compare": "GT",
+        "left": "PERCENT",
+        "right": "HIGH_SP"
+      },
+      "outputs": [
+        {
+          "id": "o3",
+          "coil": "normal",
+          "var": "HIGH_ALARM"
+        }
+      ]
+    }
+  ]
+}

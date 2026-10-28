@@ -1,0 +1,191 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "B03_STAR_DELTA",
+  "comment": "Basic example written for this project (planB-Phase 6, TEST02) on a common PLC course topic. Star-delta starter: the main contactor and the star contactor start the motor; after T_SWITCH the star contactor drops and the delta contactor picks up. Star and delta interlock each other.",
+  "variables": [
+    {
+      "name": "START",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "Start push button"
+    },
+    {
+      "name": "STOP",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.1",
+      "comment": "Stop push button (TRUE while pressed)"
+    },
+    {
+      "name": "T_SWITCH",
+      "type": "TIME",
+      "section": "VAR_INPUT",
+      "init": "T#5s",
+      "comment": "Time in star before the change-over"
+    },
+    {
+      "name": "MAIN",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "comment": "Main contactor"
+    },
+    {
+      "name": "STAR",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.1",
+      "comment": "Star contactor"
+    },
+    {
+      "name": "DELTA",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.2",
+      "comment": "Delta contactor"
+    },
+    {
+      "name": "T_STAR",
+      "type": "TON",
+      "section": "VAR",
+      "comment": "Star time"
+    },
+    {
+      "name": "TIME_UP",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Star time has run out"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "Main contactor with seal-in",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "parallel": [
+              {
+                "id": "n3",
+                "contact": "NO",
+                "var": "START"
+              },
+              {
+                "id": "n4",
+                "contact": "NO",
+                "var": "MAIN"
+              }
+            ]
+          },
+          {
+            "id": "n5",
+            "contact": "NC",
+            "var": "STOP"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "MAIN"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "comment": "Star time runs while the main contactor is on",
+      "logic": {
+        "id": "n6",
+        "series": [
+          {
+            "id": "n7",
+            "contact": "NO",
+            "var": "MAIN"
+          },
+          {
+            "id": "n8",
+            "block": "TON",
+            "instance": "T_STAR",
+            "pins": {
+              "PT": "T_SWITCH"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o2",
+          "coil": "normal",
+          "var": "TIME_UP"
+        }
+      ]
+    },
+    {
+      "id": "r3",
+      "comment": "Star until the time is up, never together with delta",
+      "logic": {
+        "id": "n9",
+        "series": [
+          {
+            "id": "n10",
+            "contact": "NO",
+            "var": "MAIN"
+          },
+          {
+            "id": "n11",
+            "contact": "NC",
+            "var": "TIME_UP"
+          },
+          {
+            "id": "n12",
+            "contact": "NC",
+            "var": "DELTA"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o3",
+          "coil": "normal",
+          "var": "STAR"
+        }
+      ]
+    },
+    {
+      "id": "r4",
+      "comment": "Delta after the time, never together with star",
+      "logic": {
+        "id": "n13",
+        "series": [
+          {
+            "id": "n14",
+            "contact": "NO",
+            "var": "MAIN"
+          },
+          {
+            "id": "n15",
+            "contact": "NO",
+            "var": "TIME_UP"
+          },
+          {
+            "id": "n16",
+            "contact": "NC",
+            "var": "STAR"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o4",
+          "coil": "normal",
+          "var": "DELTA"
+        }
+      ]
+    }
+  ]
+}

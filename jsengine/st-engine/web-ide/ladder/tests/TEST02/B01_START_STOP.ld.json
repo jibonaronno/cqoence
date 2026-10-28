@@ -1,0 +1,102 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "B01_START_STOP",
+  "comment": "Basic example written for this project (planB-Phase 6, TEST02) on a common PLC course topic. Motor start / stop: START latches the motor through its own contact (seal-in); STOP or an overload trip drops it. The trip lamp shows the overload.",
+  "variables": [
+    {
+      "name": "START",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "Start push button (normally open)"
+    },
+    {
+      "name": "STOP",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.1",
+      "comment": "Stop push button (TRUE while pressed)"
+    },
+    {
+      "name": "OVERLOAD",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.2",
+      "comment": "Motor overload relay tripped"
+    },
+    {
+      "name": "MOTOR",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "comment": "Motor contactor"
+    },
+    {
+      "name": "TRIP_LAMP",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.1",
+      "comment": "Overload indication"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "Seal-in: START or the motor's own contact keeps it on until STOP or OVERLOAD",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "parallel": [
+              {
+                "id": "n3",
+                "contact": "NO",
+                "var": "START"
+              },
+              {
+                "id": "n4",
+                "contact": "NO",
+                "var": "MOTOR"
+              }
+            ]
+          },
+          {
+            "id": "n5",
+            "contact": "NC",
+            "var": "STOP"
+          },
+          {
+            "id": "n6",
+            "contact": "NC",
+            "var": "OVERLOAD"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "MOTOR"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "comment": "Overload lamp",
+      "logic": {
+        "id": "n7",
+        "contact": "NO",
+        "var": "OVERLOAD"
+      },
+      "outputs": [
+        {
+          "id": "o2",
+          "coil": "normal",
+          "var": "TRIP_LAMP"
+        }
+      ]
+    }
+  ]
+}

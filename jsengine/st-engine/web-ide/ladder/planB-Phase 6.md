@@ -1,6 +1,6 @@
 # Plan B, Phase 6: hardening and docs, then freeze format v2 and move to v1.1
 
-Status: **plan, waiting for answers and "proceed"** (2026-10-28).
+Status: **answered, "proceed" (2026-10-28).** Step 6a done; 6b next.
 Replaces `planB.md` items 25–26. Left out on purpose (user, 2026-10-28): the two open live view
 limits (one-scan pulses, array elements above 99) and FUNCTION_BLOCK bodies drawn in ladder.
 
@@ -72,3 +72,28 @@ simulator with the I/O panel and the live view.
    `v1.1` on this branch; (c) also a new branch for the hardware integration work. Tags and new
    branches need your explicit go.
 5. **Property tests (6c):** include them (proposed), or skip?
+
+## Answers (user, 2026-10-28)
+
+1. **(a)** The 12 TEST02 examples are written here (the CODESYS hosts stayed unreachable).
+2. **Keep the 12, and add 100 basic tests:** 100 small behaviour tests, one ladder each, on top of
+   the 12 examples. They take the place of 6b's element coverage (each element and block kind gets
+   several).
+3. **No freeze:** format v2 stays a draft; 6e only adds the golden tests that pin the generated ST.
+4. **(a)** v1.1 = version numbers only: `package.json` 1.1.0, "v1.1" in the IDE, a `CHANGELOG.md`.
+5. **Yes**, random rung tests, as the third step.
+
+Order: **6a** TEST02 (12 examples) → **6b** 100 basic tests → **6c** random rung tests → **6d**
+`ladder/README.md` → **6e** golden ST tests (no freeze) → **6f** v1.1 and the session summary.
+
+## Step 6a: done
+
+- `tests/TEST02/`: the 12 examples and a README (what each shows, inputs and outputs, what to expect,
+  how to run it). Builder: `tools/ladder-test02.js`.
+- `test/ld-test02.test.js`: every file opens, round-trips, compiles, and behaves as the README says
+  (VM scans of 100 ms; 12 behaviour tests).
+- **Changed from the plan:** B09 and B12 use the board's 12-bit analog range 0..4095 (the simulator's
+  `%IW2` slider and the ESP32-S3 ADC), not 0..1000 and 0..27648. B04 toggles with a P contact and an
+  XOR drawn as two branches (no set / reset coils; B11 has those).
+- Browser: each file opened in the IDE, ran in the simulator with the live view, every element
+  selected (property panel and "What it does"): no page errors.

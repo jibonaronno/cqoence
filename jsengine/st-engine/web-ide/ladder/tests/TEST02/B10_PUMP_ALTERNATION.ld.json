@@ -1,0 +1,264 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "B10_PUMP_ALTERNATION",
+  "comment": "Basic example written for this project (planB-Phase 6, TEST02) on a common PLC course topic. Duty / standby pumps: the lead pump runs on demand; at the end of each demand (F_TRIG) the lead changes (RS latch), so both pumps wear evenly. If the lead pump has a fault, the other one runs.",
+  "variables": [
+    {
+      "name": "DEMAND",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "Pressure low: a pump is needed"
+    },
+    {
+      "name": "FAULT_1",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.1",
+      "comment": "Pump 1 fault"
+    },
+    {
+      "name": "FAULT_2",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.2",
+      "comment": "Pump 2 fault"
+    },
+    {
+      "name": "PUMP_1",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0"
+    },
+    {
+      "name": "PUMP_2",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.1"
+    },
+    {
+      "name": "LEAD_2",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "comment": "Pump 2 is the lead pump"
+    },
+    {
+      "name": "DEMAND_END",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "SET_2",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "RESET_2",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "DEMAND_FALL",
+      "type": "F_TRIG",
+      "section": "VAR"
+    },
+    {
+      "name": "ALTERNATE",
+      "type": "RS",
+      "section": "VAR",
+      "comment": "Lead pump latch"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "End of a demand (falling edge)",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "DEMAND"
+          },
+          {
+            "id": "n3",
+            "block": "F_TRIG",
+            "instance": "DEMAND_FALL"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "DEMAND_END"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "comment": "Change over to pump 2 when pump 1 was the lead",
+      "logic": {
+        "id": "n4",
+        "series": [
+          {
+            "id": "n5",
+            "contact": "NO",
+            "var": "DEMAND_END"
+          },
+          {
+            "id": "n6",
+            "contact": "NC",
+            "var": "LEAD_2"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o2",
+          "coil": "normal",
+          "var": "SET_2"
+        }
+      ]
+    },
+    {
+      "id": "r3",
+      "comment": "Change back to pump 1 when pump 2 was the lead",
+      "logic": {
+        "id": "n7",
+        "series": [
+          {
+            "id": "n8",
+            "contact": "NO",
+            "var": "DEMAND_END"
+          },
+          {
+            "id": "n9",
+            "contact": "NO",
+            "var": "LEAD_2"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o3",
+          "coil": "normal",
+          "var": "RESET_2"
+        }
+      ]
+    },
+    {
+      "id": "r4",
+      "comment": "Lead pump latch",
+      "logic": {
+        "id": "n10",
+        "series": [
+          {
+            "id": "n11",
+            "contact": "NO",
+            "var": "SET_2"
+          },
+          {
+            "id": "n12",
+            "block": "RS",
+            "instance": "ALTERNATE",
+            "pins": {
+              "R1": "RESET_2"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o4",
+          "coil": "normal",
+          "var": "LEAD_2"
+        }
+      ]
+    },
+    {
+      "id": "r5",
+      "comment": "Pump 1: lead, or standby for a faulty pump 2",
+      "logic": {
+        "id": "n13",
+        "series": [
+          {
+            "id": "n14",
+            "contact": "NO",
+            "var": "DEMAND"
+          },
+          {
+            "id": "n15",
+            "contact": "NC",
+            "var": "FAULT_1"
+          },
+          {
+            "id": "n16",
+            "parallel": [
+              {
+                "id": "n17",
+                "contact": "NC",
+                "var": "LEAD_2"
+              },
+              {
+                "id": "n18",
+                "contact": "NO",
+                "var": "FAULT_2"
+              }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o5",
+          "coil": "normal",
+          "var": "PUMP_1"
+        }
+      ]
+    },
+    {
+      "id": "r6",
+      "comment": "Pump 2: lead, or standby for a faulty pump 1",
+      "logic": {
+        "id": "n19",
+        "series": [
+          {
+            "id": "n20",
+            "contact": "NO",
+            "var": "DEMAND"
+          },
+          {
+            "id": "n21",
+            "contact": "NC",
+            "var": "FAULT_2"
+          },
+          {
+            "id": "n22",
+            "parallel": [
+              {
+                "id": "n23",
+                "contact": "NO",
+                "var": "LEAD_2"
+              },
+              {
+                "id": "n24",
+                "contact": "NO",
+                "var": "FAULT_1"
+              }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o6",
+          "coil": "normal",
+          "var": "PUMP_2"
+        }
+      ]
+    }
+  ]
+}

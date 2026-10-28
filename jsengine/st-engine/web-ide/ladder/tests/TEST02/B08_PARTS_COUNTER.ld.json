@@ -1,0 +1,179 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "B08_PARTS_COUNTER",
+  "comment": "Basic example written for this project (planB-Phase 6, TEST02) on a common PLC course topic. Counters: an up counter (CTU) counts parts and signals a full batch; an up / down counter (CTUD) counts cars in a car park and signals FULL; FREE while places are left. RESET clears both.",
+  "variables": [
+    {
+      "name": "PART",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "Part sensor"
+    },
+    {
+      "name": "RESET",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.1",
+      "comment": "Reset both counters"
+    },
+    {
+      "name": "CAR_IN",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.2",
+      "comment": "Car at the entry"
+    },
+    {
+      "name": "CAR_OUT",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.3",
+      "comment": "Car at the exit"
+    },
+    {
+      "name": "BATCH_SIZE",
+      "type": "INT",
+      "section": "VAR_INPUT",
+      "init": "10",
+      "comment": "Parts per batch"
+    },
+    {
+      "name": "CAPACITY",
+      "type": "INT",
+      "section": "VAR_INPUT",
+      "init": "5",
+      "comment": "Places in the car park"
+    },
+    {
+      "name": "BATCH_DONE",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "comment": "Batch complete"
+    },
+    {
+      "name": "FULL",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.1",
+      "comment": "Car park full"
+    },
+    {
+      "name": "FREE",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.2",
+      "comment": "Places left"
+    },
+    {
+      "name": "PARTS",
+      "type": "INT",
+      "section": "VAR_OUTPUT",
+      "comment": "Parts counted"
+    },
+    {
+      "name": "CARS",
+      "type": "INT",
+      "section": "VAR_OUTPUT",
+      "comment": "Cars inside"
+    },
+    {
+      "name": "C_PARTS",
+      "type": "CTU",
+      "section": "VAR"
+    },
+    {
+      "name": "C_CARS",
+      "type": "CTUD",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "Parts counter: counts the rising edges of PART",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "PART"
+          },
+          {
+            "id": "n3",
+            "block": "CTU",
+            "instance": "C_PARTS",
+            "pins": {
+              "R": "RESET",
+              "PV": "BATCH_SIZE"
+            },
+            "outs": {
+              "CV": "PARTS"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "BATCH_DONE"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "comment": "Car park: up at the entry, down at the exit; QU when CAPACITY is reached",
+      "logic": {
+        "id": "n4",
+        "series": [
+          {
+            "id": "n5",
+            "contact": "NO",
+            "var": "CAR_IN"
+          },
+          {
+            "id": "n6",
+            "block": "CTUD",
+            "instance": "C_CARS",
+            "pins": {
+              "CD": "CAR_OUT",
+              "R": "RESET",
+              "PV": "CAPACITY"
+            },
+            "outs": {
+              "CV": "CARS"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o2",
+          "coil": "normal",
+          "var": "FULL"
+        }
+      ]
+    },
+    {
+      "id": "r3",
+      "comment": "Places left",
+      "logic": {
+        "id": "n7",
+        "compare": "LT",
+        "left": "CARS",
+        "right": "CAPACITY"
+      },
+      "outputs": [
+        {
+          "id": "o3",
+          "coil": "normal",
+          "var": "FREE"
+        }
+      ]
+    }
+  ]
+}

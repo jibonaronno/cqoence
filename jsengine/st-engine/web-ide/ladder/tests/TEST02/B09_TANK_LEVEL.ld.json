@@ -1,0 +1,175 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "B09_TANK_LEVEL",
+  "comment": "Basic example written for this project (planB-Phase 6, TEST02) on a common PLC course topic. Tank level with hysteresis: in AUTO the fill pump starts below LOW_SP and stops above HIGH_SP (an SR latch holds it in between); a high-high level gives an alarm. LEVEL is the raw analog input, 0..4095 (12-bit ADC).",
+  "variables": [
+    {
+      "name": "AUTO",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "Automatic mode"
+    },
+    {
+      "name": "LEVEL",
+      "type": "INT",
+      "section": "VAR_INPUT",
+      "address": "%IW2",
+      "comment": "Tank level, raw 0..4095"
+    },
+    {
+      "name": "LOW_SP",
+      "type": "INT",
+      "section": "VAR_INPUT",
+      "init": "1200",
+      "comment": "Start filling below"
+    },
+    {
+      "name": "HIGH_SP",
+      "type": "INT",
+      "section": "VAR_INPUT",
+      "init": "2900",
+      "comment": "Stop filling above"
+    },
+    {
+      "name": "ALARM_SP",
+      "type": "INT",
+      "section": "VAR_INPUT",
+      "init": "3700",
+      "comment": "High-high alarm at"
+    },
+    {
+      "name": "PUMP",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "comment": "Fill pump"
+    },
+    {
+      "name": "HIGH_ALARM",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.1",
+      "comment": "High-high level"
+    },
+    {
+      "name": "START_REQ",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "STOP_REQ",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "FILL",
+      "type": "SR",
+      "section": "VAR",
+      "comment": "Pump latch"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "Start request: AUTO and level below LOW_SP",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "AUTO"
+          },
+          {
+            "id": "n3",
+            "compare": "LT",
+            "left": "LEVEL",
+            "right": "LOW_SP"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "START_REQ"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "comment": "Stop request: not AUTO, or level above HIGH_SP",
+      "logic": {
+        "id": "n4",
+        "parallel": [
+          {
+            "id": "n5",
+            "contact": "NC",
+            "var": "AUTO"
+          },
+          {
+            "id": "n6",
+            "compare": "GT",
+            "left": "LEVEL",
+            "right": "HIGH_SP"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o2",
+          "coil": "normal",
+          "var": "STOP_REQ"
+        }
+      ]
+    },
+    {
+      "id": "r3",
+      "comment": "Pump latch: set by the start request, reset by the stop request",
+      "logic": {
+        "id": "n7",
+        "series": [
+          {
+            "id": "n8",
+            "contact": "NO",
+            "var": "START_REQ"
+          },
+          {
+            "id": "n9",
+            "block": "SR",
+            "instance": "FILL",
+            "pins": {
+              "R": "STOP_REQ"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o3",
+          "coil": "normal",
+          "var": "PUMP"
+        }
+      ]
+    },
+    {
+      "id": "r4",
+      "comment": "High-high alarm",
+      "logic": {
+        "id": "n10",
+        "compare": "GE",
+        "left": "LEVEL",
+        "right": "ALARM_SP"
+      },
+      "outputs": [
+        {
+          "id": "o4",
+          "coil": "normal",
+          "var": "HIGH_ALARM"
+        }
+      ]
+    }
+  ]
+}

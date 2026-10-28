@@ -1,0 +1,119 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "B05_FLASHER",
+  "comment": "Basic example written for this project (planB-Phase 6, TEST02) on a common PLC course topic. Flasher from two on-delay timers: T_OFF times the dark phase and switches the lamp on, T_ON times the lit phase and restarts T_OFF. ENABLE starts and stops it.",
+  "variables": [
+    {
+      "name": "ENABLE",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "Flashing on"
+    },
+    {
+      "name": "ON_TIME",
+      "type": "TIME",
+      "section": "VAR_INPUT",
+      "init": "T#500ms",
+      "comment": "Lamp on"
+    },
+    {
+      "name": "OFF_TIME",
+      "type": "TIME",
+      "section": "VAR_INPUT",
+      "init": "T#500ms",
+      "comment": "Lamp off"
+    },
+    {
+      "name": "LAMP",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "comment": "Flashing lamp"
+    },
+    {
+      "name": "T_OFF",
+      "type": "TON",
+      "section": "VAR",
+      "comment": "Dark phase"
+    },
+    {
+      "name": "T_ON",
+      "type": "TON",
+      "section": "VAR",
+      "comment": "Lit phase"
+    },
+    {
+      "name": "CYCLE_END",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Lit phase over: restart"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "Dark phase: after OFF_TIME the lamp goes on (until the lit phase ends)",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "ENABLE"
+          },
+          {
+            "id": "n3",
+            "contact": "NC",
+            "var": "T_ON.Q"
+          },
+          {
+            "id": "n4",
+            "block": "TON",
+            "instance": "T_OFF",
+            "pins": {
+              "PT": "OFF_TIME"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "LAMP"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "comment": "Lit phase: after ON_TIME, T_OFF restarts (rung 1 opens for one scan)",
+      "logic": {
+        "id": "n5",
+        "series": [
+          {
+            "id": "n6",
+            "contact": "NO",
+            "var": "LAMP"
+          },
+          {
+            "id": "n7",
+            "block": "TON",
+            "instance": "T_ON",
+            "pins": {
+              "PT": "ON_TIME"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o2",
+          "coil": "normal",
+          "var": "CYCLE_END"
+        }
+      ]
+    }
+  ]
+}

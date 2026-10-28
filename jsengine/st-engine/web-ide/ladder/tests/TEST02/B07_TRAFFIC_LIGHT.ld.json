@@ -1,0 +1,190 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "B07_TRAFFIC_LIGHT",
+  "comment": "Basic example written for this project (planB-Phase 6, TEST02) on a common PLC course topic. Traffic light: one cycle timer (14 s) restarts itself; compare boxes on its elapsed time pick the lamps: red 0-5 s, red and amber 5-7 s, green 7-12 s, amber 12-14 s.",
+  "variables": [
+    {
+      "name": "RUN",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "Traffic light on"
+    },
+    {
+      "name": "RED",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0"
+    },
+    {
+      "name": "AMBER",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.1"
+    },
+    {
+      "name": "GREEN",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.2"
+    },
+    {
+      "name": "T_CYCLE",
+      "type": "TON",
+      "section": "VAR",
+      "comment": "Cycle timer"
+    },
+    {
+      "name": "CYCLE_DONE",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "Cycle over: the timer restarts"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "Cycle timer, restarted for one scan when it runs out",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "RUN"
+          },
+          {
+            "id": "n3",
+            "contact": "NC",
+            "var": "CYCLE_DONE"
+          },
+          {
+            "id": "n4",
+            "block": "TON",
+            "instance": "T_CYCLE",
+            "pins": {
+              "PT": "T#14s"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "CYCLE_DONE"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "comment": "Red: 0 to 7 s (alone, then with amber)",
+      "logic": {
+        "id": "n5",
+        "series": [
+          {
+            "id": "n6",
+            "contact": "NO",
+            "var": "RUN"
+          },
+          {
+            "id": "n7",
+            "compare": "LT",
+            "left": "T_CYCLE.ET",
+            "right": "T#7s"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o2",
+          "coil": "normal",
+          "var": "RED"
+        }
+      ]
+    },
+    {
+      "id": "r3",
+      "comment": "Amber: 5 to 7 s with red, 12 to 14 s alone",
+      "logic": {
+        "id": "n8",
+        "series": [
+          {
+            "id": "n9",
+            "contact": "NO",
+            "var": "RUN"
+          },
+          {
+            "id": "n10",
+            "parallel": [
+              {
+                "id": "n11",
+                "series": [
+                  {
+                    "id": "n12",
+                    "compare": "GE",
+                    "left": "T_CYCLE.ET",
+                    "right": "T#5s"
+                  },
+                  {
+                    "id": "n13",
+                    "compare": "LT",
+                    "left": "T_CYCLE.ET",
+                    "right": "T#7s"
+                  }
+                ]
+              },
+              {
+                "id": "n14",
+                "compare": "GE",
+                "left": "T_CYCLE.ET",
+                "right": "T#12s"
+              }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o3",
+          "coil": "normal",
+          "var": "AMBER"
+        }
+      ]
+    },
+    {
+      "id": "r4",
+      "comment": "Green: 7 to 12 s",
+      "logic": {
+        "id": "n15",
+        "series": [
+          {
+            "id": "n16",
+            "contact": "NO",
+            "var": "RUN"
+          },
+          {
+            "id": "n17",
+            "compare": "GE",
+            "left": "T_CYCLE.ET",
+            "right": "T#7s"
+          },
+          {
+            "id": "n18",
+            "compare": "LT",
+            "left": "T_CYCLE.ET",
+            "right": "T#12s"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o4",
+          "coil": "normal",
+          "var": "GREEN"
+        }
+      ]
+    }
+  ]
+}

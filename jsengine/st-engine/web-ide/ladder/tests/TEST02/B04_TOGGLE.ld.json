@@ -1,0 +1,92 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "B04_TOGGLE",
+  "comment": "Basic example written for this project (planB-Phase 6, TEST02) on a common PLC course topic. One push button toggles a lamp: the rising edge of PB (a P contact) gives a one-scan pulse; the lamp changes state on each pulse (LAMP := PULSE XOR LAMP, drawn as two branches).",
+  "variables": [
+    {
+      "name": "PB",
+      "type": "BOOL",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0",
+      "comment": "Push button"
+    },
+    {
+      "name": "LAMP",
+      "type": "BOOL",
+      "section": "VAR_OUTPUT",
+      "address": "%QX0.0",
+      "comment": "Lamp"
+    },
+    {
+      "name": "PULSE",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "TRUE for one scan when PB is pressed"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "comment": "One-scan pulse on the rising edge of PB",
+      "logic": {
+        "id": "n1",
+        "contact": "P",
+        "var": "PB"
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "PULSE"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "comment": "Toggle: on with a pulse while off, stays on without a pulse",
+      "logic": {
+        "id": "n2",
+        "parallel": [
+          {
+            "id": "n3",
+            "series": [
+              {
+                "id": "n4",
+                "contact": "NO",
+                "var": "PULSE"
+              },
+              {
+                "id": "n5",
+                "contact": "NC",
+                "var": "LAMP"
+              }
+            ]
+          },
+          {
+            "id": "n6",
+            "series": [
+              {
+                "id": "n7",
+                "contact": "NC",
+                "var": "PULSE"
+              },
+              {
+                "id": "n8",
+                "contact": "NO",
+                "var": "LAMP"
+              }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o2",
+          "coil": "normal",
+          "var": "LAMP"
+        }
+      ]
+    }
+  ]
+}
