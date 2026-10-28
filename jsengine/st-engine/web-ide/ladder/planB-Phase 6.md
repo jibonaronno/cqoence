@@ -1,0 +1,74 @@
+# Plan B, Phase 6: hardening and docs, then freeze format v2 and move to v1.1
+
+Status: **plan, waiting for answers and "proceed"** (2026-10-28).
+Replaces `planB.md` items 25–26. Left out on purpose (user, 2026-10-28): the two open live view
+limits (one-scan pulses, array elements above 99) and FUNCTION_BLOCK bodies drawn in ladder.
+
+## Where we are
+
+- 166 Node tests. TEST01 (IEC 61131-3 Annex F, 20 files) opens, compiles and behaves as the
+  standard's code says.
+- Thin spots found while planning (files of `test/ld-*.test.js` naming them): `F_TRIG`, `CTD`,
+  `CTUD`, `SR` in one file each; `negated` coils, `move` and `func` outputs in one file each. Most
+  are checked for "compiles", few for behaviour.
+- There is no `ladder/README.md` for developers; the knowledge is spread over plans and summaries.
+- `FORMAT-v2.md` says "draft until the IEC example programs have been tested" (they have, TEST01).
+
+## CODESYS examples: what is possible
+
+- CODESYS examples are on CODESYS Forge (`forge.codesys.com`), mostly under the Unlicense.
+- **This session cannot reach them:** `forge.codesys.com`, `store.codesys.com` and
+  `content.helpme-codesys.com` are refused by the session's network policy.
+- Even when reachable, the examples are CODESYS project archives (`.project`,
+  `.projectarchive`): binary files that need the CODESYS IDE to open. Their ladder networks cannot be
+  read as text. The readable route is PLCopen XML: in CODESYS, *Project → Export PLCopenXML*.
+- So, proposed (question 1): **TEST02 = 12 basic examples written here**, on the classic topics
+  that CODESYS tutorials and most PLC courses use, with no CODESYS code copied. Each file says it is
+  an original example on a common topic.
+
+## Steps
+
+| Step | Content | Checked by |
+|---|---|---|
+| **6a** | **TEST02:** 12 basic examples as `.ld.json` files in `tests/TEST02/`, a README with what each shows and how to run it, a builder `tools/ladder-test02.js` (like TEST01's) | Node: every file opens, round-trips, compiles, and **behaves** (VM scans with expected outputs over time) |
+| **6b** | **Element coverage:** a behaviour test for every contact kind, coil kind, output kind, compare operator, every standard block (TON, TOF, TP, R_TRIG, F_TRIG, CTU, CTD, CTUD, SR, RS), function boxes with EN / ENO, nested series / parallel 3 levels deep, blocks inside parallels; validator refusals for each rule in FORMAT-v2 §7 | Node |
+| **6c** | **Two independent answers must agree:** random rung trees (contacts, branches, compares; fixed seed) run in the VM, and the live view's own power evaluation (`ld-live.evaluate`) on the same values must give the same coil results; layout must place every element without overlap | Node (property tests, 500 random rungs) |
+| **6d** | **`ladder/README.md`** for developers: the file map, the data flow (file → schema → validate → codegen → ST → engine; layout → render → editor; stsync, live, help), and **how to extend each part**: a new logic or output node kind, a standard block or function, a palette entry, a property field, a description in `ld-help.js`, a format change after the freeze, adding tests and examples | review |
+| **6e** | **Freeze format v2:** `FORMAT-v2.md` status *frozen*; the rule for later changes (anything that makes a v2 file invalid or changes its meaning needs version 3); golden tests that pin the generated ST of the examples, TEST01 and TEST02 | Node |
+| **6f** | **v1.1:** see question 4; the session summary | n/a |
+
+## TEST02: the 12 examples (proposed)
+
+| # | File | Shows |
+|---|---|---|
+| 1 | `B01_START_STOP` | Motor start / stop with seal-in and overload trip (NO, NC, parallel) |
+| 2 | `B02_FWD_REV_INTERLOCK` | Forward / reverse with electrical interlock and stop |
+| 3 | `B03_STAR_DELTA` | Star-delta starter: star, timed change-over (TON), delta, interlock |
+| 4 | `B04_TOGGLE` | One push button toggles a lamp (R_TRIG / P contact, set / reset coils) |
+| 5 | `B05_FLASHER` | Flashing lamp from two TONs, enable input |
+| 6 | `B06_STAIRWAY_LIGHT` | Stairway light, off after a delay (TOF), re-trigger |
+| 7 | `B07_TRAFFIC_LIGHT` | Traffic light sequence (red, red-amber, green, amber) with TONs |
+| 8 | `B08_PARTS_COUNTER` | Parts counter with batch done and reset (CTU), up / down car park (CTUD) |
+| 9 | `B09_TANK_LEVEL` | Tank fill / drain with hysteresis (compare boxes, SR latch), high alarm |
+| 10 | `B10_PUMP_ALTERNATION` | Duty / standby pump alternation on each start (F_TRIG, RS) |
+| 11 | `B11_ALARM_ACK` | Alarm: flash until acknowledged, steady while active, clear when gone |
+| 12 | `B12_ANALOG_SCALING` | 0–27648 raw input scaled to 0–100.0 % (function boxes INT_TO_REAL, MUL, DIV, LIMIT), low / high limit alarms |
+
+All use located I/O (`%IX…`, `%QX…`, `%IW…`) from the default I/O profile, so they can be run in the
+simulator with the I/O panel and the live view.
+
+## Questions
+
+1. **Examples:** (a) the 12 above, written here (proposed); (b) you export some CODESYS Forge
+   examples as PLCopen XML and add them to the repo, and I convert them by hand; (c) both. For (b)
+   the session also needs `forge.codesys.com` allowed in the network settings if I am to look at
+   them myself.
+2. **The list:** keep the 12, or change / add topics?
+3. **Freeze:** freeze v2 as it is after 6a–6e pass? Things not in v2 today (jumps and labels,
+   TYPE / STRUCT, `VAR RETAIN`, SFC, arrays of FB instances, FUNCTION_BLOCK bodies in ladder) would
+   then need version 3.
+4. **v1.1:** what should "move the project to v1.1" change? (a) version numbers only:
+   `package.json` 1.1.0, the IDE shows "v1.1", a `CHANGELOG.md` entry (proposed); (b) also a git tag
+   `v1.1` on this branch; (c) also a new branch for the hardware integration work. Tags and new
+   branches need your explicit go.
+5. **Property tests (6c):** include them (proposed), or skip?
