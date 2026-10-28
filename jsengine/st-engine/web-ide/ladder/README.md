@@ -123,6 +123,7 @@ node tools/ladder-st.js web-ide/ladder/tests/TEST03/refused/H01_UNDECLARED_VARIA
 | `examples/index.js` | `npm run bundle` (from `examples/*.ld.json`) |
 | `../st-runtime.js` (the engine for the browser) | `npm run bundle` |
 | `tests/TEST03/**` | `node tools/ladder-basic-export.js` |
+| `docs/ESP32S3-Wroom-1-devkitC-1-HLPD-v1-pinout.md` | `node tools/ladder-pinout.js` (from the default I/O profile) |
 
 ### Tools (`jsengine/st-engine/tools/`)
 
@@ -133,6 +134,7 @@ node tools/ladder-st.js web-ide/ladder/tests/TEST03/refused/H01_UNDECLARED_VARIA
 | `node tools/ladder-test02.js` | Rewrite the TEST02 files. |
 | `node tools/ladder-basic-export.js` | Write the 100 basic tests as files (TEST03). |
 | `node tools/ladder-examples.js` | Rewrite `examples/index.js` (part of `npm run bundle`). |
+| `node tools/ladder-pinout.js` | Rewrite the HLPD v1 pinout page from the default I/O profile. |
 
 ---
 
@@ -345,6 +347,8 @@ old files working:
 2. Add a `<script src="ladder/io-profiles/…js">` line in `web-ide/index.html` after the existing
    one.
 3. In the IDE: Ladder tab → I/O → choose the profile. Then `node --test test/ld-ioprofile.test.js`.
+4. If you changed the **default** profile (`esp32s3-devkitc-1.js`), rewrite its pinout page:
+   `node tools/ladder-pinout.js`. The test above fails until you do.
 
 ### 4.9 Add an example or a test file
 

@@ -96,3 +96,10 @@ test("check() reports broken profiles", () => {
   ]);
   assert.throws(() => P.register(bad), /I\/O profile Bad Id/);
 });
+
+test("the HLPD v1 pinout page matches the profile (run node tools/ladder-pinout.js after changing it)", () => {
+  const fs = require("node:fs");
+  const pinout = require("../tools/ladder-pinout");
+  assert.equal(fs.readFileSync(pinout.OUT, "utf8"), pinout.build(),
+    "docs/ESP32S3-Wroom-1-devkitC-1-HLPD-v1-pinout.md is out of date: run node tools/ladder-pinout.js");
+});
