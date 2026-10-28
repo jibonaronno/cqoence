@@ -150,7 +150,11 @@
         fail = pre === true && out === false;
         for (const key of Object.keys(node.args || {})) values[`in:${upper(key)}`] = read(node.args[key]);
         for (const key of Object.keys(node.outs || {})) values[`out:${upper(key)}`] = read(node.outs[key]);
-        values["out:"] = n && n.result ? path(n.result) : null;
+        // The result pin is labelled with its `out` variable, so it shows that
+        // variable. Without one it shows the result, but only when the box ran: with
+        // EN FALSE the call is skipped and the hidden result reads 0.
+        if (has(node, "out")) values["out:"] = read(node.out);
+        else values["out:"] = n && n.result && out === true ? path(n.result) : null;
       }
       power.set(`out:${node.id}`, out);
       elements.set(node.id, { pin: pre, pout: out, cond, fail, values });

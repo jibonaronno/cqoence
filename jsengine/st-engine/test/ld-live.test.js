@@ -81,9 +81,15 @@ test("F04 STACK_INT: edge contact, function boxes with ENO and results, array el
   assert.equal(e.values["out:"], "0", "ADD result: PTR -1 + 1");
   const store = rungOf(p.project, "PUSH_STK: STK[PTR] := IN");
   assert.equal(res.power.get(`rung:${store.id}`), true);
-  // The next scan: no edge any more.
+  // The next scan: no edge any more. The box does not run (its hidden result reads 0),
+  // but its result pin is labelled PTR, so it shows PTR, still 0 after the push.
   const after = p.scan().live();
   assert.equal(after.power.get(`rung:${inc.id}`), false);
+  p.set({ PUSH: false }).scan().set({ PUSH: true }).scan().set({ PUSH: false }).scan();
+  const later = p.live().elements.get(add.id);
+  assert.equal(later.pout, false, "ADD did not run in this scan");
+  assert.equal(later.values["in:IN1"], "1");
+  assert.equal(later.values["out:"], "1", "the result pin shows PTR, not the skipped call's 0");
 });
 
 test("every wire key of the layout is one the evaluation knows", () => {
