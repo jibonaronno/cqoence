@@ -1,6 +1,6 @@
 # Plan B, Phase 6: hardening and docs, then freeze format v2 and move to v1.1
 
-Status: **answered, "proceed" (2026-10-28).** Steps 6a, 6b and 6c done; 6d next.
+Status: **answered, "proceed" (2026-10-28).** Steps 6a–6d done; 6e next.
 Replaces `planB.md` items 25–26. Left out on purpose (user, 2026-10-28): the two open live view
 limits (one-scan pulses, array elements above 99) and FUNCTION_BLOCK bodies drawn in ladder.
 
@@ -142,3 +142,17 @@ Order: **6a** TEST02 (12 examples) → **6b** 100 basic tests → **6c** random 
 - Left out on purpose (they are not independent of the engine): edge contacts, blocks, function
   boxes and `expr` boxes, whose live values come from the engine's hidden variables. They are covered
   by the 100 basic tests.
+
+## Step 6d: done
+
+- `ladder/README.md`, the developer guide, in plain words with commands: quick start, the file map
+  (what each file does, which are generated), how a drawing becomes a running program (the load
+  stages, the line map, the hidden `LD_` names, what happens on every edit), nine recipes (standard
+  function, standard block, palette button, new element kind, property field, "What it does", format
+  change, board profile, examples and tests), which test checks what, a browser check script, and
+  the rules to remember.
+- New tool for it: `tools/ladder-st.js FILE [--map] [--run N --set A=TRUE --show Y]`: checks a file
+  like the IDE, prints its ST and line map, runs it for N scans.
+- Checked: recipe 4.1 (HYPOT) was followed on the real files and its test passed, then undone; the
+  Node one-liner and the browser script in the guide were run as written.
+- Linked from the repo `README.md`.

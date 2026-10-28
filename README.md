@@ -640,6 +640,9 @@ function boxes. FUNCTION_BLOCK bodies in ladder will be a third sub-tab.
 - **More room for the diagram:** the property panel, the console / problems area and the side
   panels fold away (▾ / ▸, » / «); the choice is remembered.
 - Try it with the IEC 61131-3 Annex F programs: `web-ide/ladder/tests/TEST01/README.md`, *Run it*.
+- **Developer guide** (the files, how a drawing becomes ST, how to extend each part, with commands):
+  `jsengine/st-engine/web-ide/ladder/README.md`. Tests: TEST02 (12 basic examples), 100 basic tests
+  (`test/ld-basic.test.js`, also as files in TEST03) and 500 random rungs (`test/ld-random.test.js`).
 
 ### Claude : 
 1. First confirm the JSON format to save and load ladder diagram
