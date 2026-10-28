@@ -324,6 +324,12 @@ The generator records the ST line range of every rung, every `execute` / `expr` 
 every POU, including the rungs and nodes of LD FUNCTIONs (paths `pous[i].rungs[j]…`). Compile and
 runtime errors are mapped back through it.
 
+It also returns, for the PROGRAM, the hidden names each node uses (`nodes`: node id →
+`{ trig }` for a P / N contact, `{ cond }` for an `expr`, `{ eno, result }` for a `call`). None of
+this is stored in the file. The editor uses the line map to show PLC compile and runtime errors at
+their rung (when the text running is exactly the generated ST), and `nodes` for the live view
+(`ld-live.js`), which reads those hidden variables from the PLC's values.
+
 ---
 
 ## 7. Validation on load
@@ -699,6 +705,10 @@ Layout is always computed from the tree. Nothing about position is saved.
   box of the rung shows its `@id` text instead.
 
 ---
+
+Live view (Phase 5c): while the PLC runs the diagram, each wire is drawn with the power it carries
+(the layout tags wires with `rail`, `in:<id>`, `out:<id>` or `rung:<id>`), and the layout leaves room
+next to every box pin that names a variable for its current value. Nothing of this is stored.
 
 ## 11. Changes from version 1
 

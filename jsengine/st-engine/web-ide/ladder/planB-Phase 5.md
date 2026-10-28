@@ -1,6 +1,6 @@
 # Plan B, Phase 5: connecting the ladder to ST and the runtime
 
-Status: **answered, "proceed" (2026-10-27): 1a, 2a, 3a, 4a, 5 yes.** Steps 5a, 5b and 5c done; 5d (docs) to come.
+Status: **answered, "proceed" (2026-10-27): 1a, 2a, 3a, 4a, 5 yes.** **Phase 5 done** (5a–5d, 2026-10-28).
 Builds on Phase 4 (files), plan C (EN/ENO), plan D (LD functions) and Phase 4d (TEST01 / Annex F).
 `planB.md` items 21–24 are the original outline; this plan replaces item 21 and the "each tab keeps
 its own source" rule of item 10 with the decisions below.
@@ -232,3 +232,18 @@ expected; this is checked on the device if one is connected, otherwise on the si
   5. ~~Value labels running into the next element~~ **fixed:** room is left for the values while live.
 - Tests: `test/ld-live.test.js` (F03 contacts / FB / coils, F04 edge contact, ADD box ENO and result,
   every layout wire of every TEST01 file has an evaluated power key).
+
+## After 5c (user requests, 2026-10-28)
+
+- **Fix:** a function box's result pin showed its hidden result (0 in a scan where the box did not
+  run) under the name of its `out` variable; it now shows the `out` variable.
+- **"What it does"** in the property panel (`ld-help.js`): operation, inputs and outputs with IEC types,
+  connections and meanings. User POUs use their **Description** (the POU `comment`, now editable).
+  Fixed on the way: function boxes threw `isValue is not defined` before *Result to*.
+- **Collapsible panels** in the Ladder tab: properties, console / problems, side panels.
+
+## Step 5d: done
+
+- Repo `README.md`, *Ladder and ST together (Phase 5)*.
+- `FORMAT-v2.md` §6 (the generator's `nodes` and what the line map is used for), §10 (live view).
+- `tests/TEST01/README.md`, *Run it*, with F04 values checked in the engine.

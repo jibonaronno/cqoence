@@ -90,6 +90,42 @@ Problems found (candidates for Phase 4d), with the example files that show each 
 | 8c | **`VAR RETAIN`** is not in format v2; LEVEL_CTR is an ordinary variable | `F07_GRAVEL.ld.json` |
 | 8d | **SFC** is not in format v2; the steps are drawn as BOOLs in ladder | `F05_MIX_2_BRIX.ld.json`, `F07_GRAVEL.ld.json`, `F08_AGV.ld.json` |
 
+## Run it (live view, Phase 5)
+
+1. Open the IDE (`web-ide/index.html`), choose **Target: Simulator**, and open the Ladder tab.
+2. **Open… → This computer** and pick a file from this folder.
+3. Press **Run** in the Ladder tab. The ST Editor gets the diagram's ST. If it held other ST, choose
+   **Replace ST and run**.
+4. The diagram is now live and read-only (**LIVE · read-only**): green wires carry power, green
+   contacts conduct, green coils are energised, and box pins show `name=value`.
+5. Located inputs (`%IX…`) are switched in the side panel's **I/O** tab: a click toggles an input,
+   Shift + press works as a push button (on while held). Other inputs (such as F04's `IN` and `N`)
+   are set in the **Watch** tab: double-click the value.
+6. Press **Stop** to edit again. To see more of the diagram, fold away the properties, the console /
+   problems and the side panels (▾ / ▸, » / «).
+
+**F04 STACK_INT** (stack of depth `N` = 4):
+
+| Do | You see |
+|---|---|
+| Start | `NI = 128` (its initial value), `PTR = -1` |
+| R1 on and off | Rung 4 runs once: `NI = LIMIT(1, N, 128) = 4`, `PTR = -1`, EMPTY on |
+| `IN` = 10, PUSH on and off | Rung 8 adds 1: `PTR = 0`, `STK[0] = 10`, `OUT = 10`, EMPTY off |
+| Push 20, 30, 40 the same way | `PTR = 3`, `STK[0..3] = 10, 20, 30, 40` |
+| Push 50 | `PTR = 4 = NI`: OFLO on, `OUT = 0`, 50 is not stored |
+| POP on and off, five times | `OUT` = 40, 30, 20, 10, then 0 with EMPTY on and `PTR = -1` |
+
+PUSH and POP are rising-edge contacts, so their rungs are powered for one scan only; the live view
+reads values 4 times a second and usually does not show that scan. The values that rung writes
+(`PTR`, `OUT`, `STK[…]`) stay and are shown.
+
+**F03 FWD_REV_MON:** switch AUTO and AUTO_FWD on. The AUTO_FWD contact turns green, the FWD_MON box
+shows `AUTO=TRUE` and `CMD = TRUE`, and the *Forward command* rung drives FWD_CMD. Then follow
+the F03 checks below (AUTO_REV, ACK, the 5 s alarm).
+
+**F07 GRAVEL:** follow the F07 checks below; the step BOOLs and timers show which part of the
+sequence is active.
+
 ## Quick manual checks
 
 The scan period should match `CYCLE` (100 ms) for the F.6 examples.

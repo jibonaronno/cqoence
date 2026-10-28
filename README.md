@@ -605,6 +605,42 @@ target's flash later through a storage adapter, `platform/STORAGE.md`); see `pla
 **PROGRAM** and **FUNCTIONS** sub-tabs: FUNCTIONS lists the file's functions (ladder or ST) and edits
 their bodies; the palette's **Functions** group drops them (and standard functions) on a rung as
 function boxes. FUNCTION_BLOCK bodies in ladder will be a third sub-tab. 
+
+### Ladder and ST together (Phase 5, `planB-Phase 5.md`)
+- **One program.** The ladder writes the ST it generates into the ST Editor. A flag stored with the ST
+  (`st-ide.source.origin`) says where the ST Editor's text comes from: the untouched **default**
+  example, the **user**'s own program, ST generated from the **ladder**, or generated ST that was
+  **edited**. A bar above the ST Editor shows it.
+  - While the ST Editor holds unedited generated ST, every ladder edit, undo, Open or New rewrites it
+    silently. Only ST that compiles is written: while the diagram has problems, the ST Editor keeps
+    the last good version. The untouched default example is replaced at the first ladder edit.
+  - **One-way:** the first edit of generated ST asks **Edit ST anyway** / **Cancel**, because ST
+    edits are never carried back into the diagram.
+  - **Never lost silently:** a ladder edit while the ST Editor holds your own ST or edited generated
+    ST asks **Replace ST (lose my ST edits)** / **Keep my ST**. The ladder edit always goes through.
+    After *Keep my ST* it does not ask again; the Ladder tab shows *ST Editor not from this diagram*
+    with **Replace ST now**. **Restore previous ST** brings back, once, the text a replacement
+    overwrote.
+- **Compile / Run in the Ladder tab** runs the diagram: its ST is written if needed, or, when the
+  ST Editor holds other ST, a dialog offers **Replace ST and run**, **Keep my ST and run** or
+  **Cancel**. Resume and the ST Editor tab's buttons are never gated. A diagram with problems does
+  not run.
+- **PLC errors back to the rung.** When the PLC runs exactly the diagram's ST, a compile or runtime
+  error (array index, division by zero, …) appears in Problems as *PLC stopped: …* at its rung,
+  element, ST line or POU source, and the rung is selected.
+- **Live view.** While the PLC runs or is paused in the diagram's ST, the PROGRAM is drawn live from
+  the values of the last scan (4 reads a second): powered wires green, conducting contacts and TRUE
+  ST conditions green, energised coils, function boxes with ENO FALSE in red, and `operand=value`
+  next to box pins. The diagram is read-only meanwhile (**LIVE · read-only**). Limits: values are the
+  end of a scan, so a one-scan pulse is usually not seen; LD FUNCTION bodies have no live view; only
+  the first 100 elements of an array are read.
+- **What it does.** The property panel describes the selected element: its operation, and its inputs
+  and outputs with IEC types (generic and, where known, the actual type), connections and meanings.
+  User FUNCTIONs and FUNCTION_BLOCKs use their **Description** (the POU's `comment`).
+- **More room for the diagram:** the property panel, the console / problems area and the side
+  panels fold away (▾ / ▸, » / «); the choice is remembered.
+- Try it with the IEC 61131-3 Annex F programs: `web-ide/ladder/tests/TEST01/README.md`, *Run it*.
+
 ### Claude : 
 1. First confirm the JSON format to save and load ladder diagram
 2. 
