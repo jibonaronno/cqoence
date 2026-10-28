@@ -124,6 +124,7 @@ node tools/ladder-st.js web-ide/ladder/tests/TEST03/refused/H01_UNDECLARED_VARIA
 | `../st-runtime.js` (the engine for the browser) | `npm run bundle` |
 | `tests/TEST03/**` | `node tools/ladder-basic-export.js` |
 | `docs/ESP32S3-Wroom-1-devkitC-1-HLPD-v1-pinout.md` | `node tools/ladder-pinout.js` (from the default I/O profile) |
+| `examples/golden/*.st`, `tests/TEST01/golden/*.st`, `tests/TEST02/golden/*.st` | `node tools/ladder-golden.js` (the ST each file generates) |
 
 ### Tools (`jsengine/st-engine/tools/`)
 
@@ -135,6 +136,7 @@ node tools/ladder-st.js web-ide/ladder/tests/TEST03/refused/H01_UNDECLARED_VARIA
 | `node tools/ladder-basic-export.js` | Write the 100 basic tests as files (TEST03). |
 | `node tools/ladder-examples.js` | Rewrite `examples/index.js` (part of `npm run bundle`). |
 | `node tools/ladder-pinout.js` | Rewrite the HLPD v1 pinout page from the default I/O profile. |
+| `node tools/ladder-golden.js` | Save the ST every example and test file generates now as its golden file (after an intended change to the generated ST). |
 
 ---
 
@@ -333,7 +335,13 @@ old files working:
    `ld-codegen.js`.
 3. If an old file would now mean something else or be refused, it needs an upgrade step in
    `ld-schema.js` `upgrade()`, or a new version number.
-4. Check that every example and test file still opens **and is saved byte for byte the same**:
+4. If the change alters the generated ST on purpose, `test/ld-golden.test.js` fails and shows the
+   first changed line. Save the new ST and look at every change before committing:
+   ```sh
+   node tools/ladder-golden.js
+   git diff -- '*.st'
+   ```
+5. Check that every example and test file still opens **and is saved byte for byte the same**:
    ```sh
    npm test                                   # TEST01, TEST02 and examples are all checked
    node tools/ladder-test01.js && node tools/ladder-test02.js && git diff --stat
@@ -368,6 +376,7 @@ old files working:
 |---|---|
 | `ld-schema.test.js`, `ld-validate.test.js` | the file checks (stages 2–4) and their messages |
 | `ld-codegen.test.js` | the generated ST is exactly as `FORMAT-v2.md` §9 shows, and behaves |
+| `ld-golden.test.js` | the ST of every example, TEST01 and TEST02 file is exactly its saved `golden/*.st` (catches renumbered `LD_` names, moved lines, …) |
 | `ld-basic.test.js` | 100 small programs: every element and block, and 20 refusals |
 | `ld-random.test.js` | 500 random rungs: the engine, the live view and a direct evaluation agree; no overlaps |
 | `ld-test01.test.js`, `ld-test02.test.js` | the IEC Annex F examples and the 12 basic examples, over time |

@@ -1,6 +1,6 @@
 # Plan B, Phase 6: hardening and docs, then freeze format v2 and move to v1.1
 
-Status: **answered, "proceed" (2026-10-28).** Steps 6a–6d done; 6e next.
+Status: **answered, "proceed" (2026-10-28).** Steps 6a–6e done; 6f next.
 Replaces `planB.md` items 25–26. Left out on purpose (user, 2026-10-28): the two open live view
 limits (one-scan pulses, array elements above 99) and FUNCTION_BLOCK bodies drawn in ladder.
 
@@ -156,3 +156,15 @@ Order: **6a** TEST02 (12 examples) → **6b** 100 basic tests → **6c** random 
 - Checked: recipe 4.1 (HYPOT) was followed on the real files and its test passed, then undone; the
   Node one-liner and the browser script in the guide were run as written.
 - Linked from the repo `README.md`.
+
+## Step 6e: done (no freeze)
+
+- `tools/ladder-golden.js` saves the ST that every ladder file in `examples/`, `tests/TEST01/` and
+  `tests/TEST02/` generates as `golden/NAME.st` next to it (37 files).
+- `test/ld-golden.test.js` (37 tests) regenerates the ST and compares it line by line; a difference
+  names the file, the line, the golden and the generated text, and says how to accept it.
+- **Why:** a planted change that only renumbered the hidden `LD_ENO_n` names left all 113 behaviour
+  tests of `ld-basic` and `ld-test02` passing, but failed 7 golden tests at the exact line. The ST
+  text matters for breakpoints, error lines, users reading it in the ST Editor, and the device.
+- The format stays a draft: an intended change is accepted with `node tools/ladder-golden.js` and
+  reviewed with `git diff`. Developer guide updated (tools, recipe 4.7, test table).
