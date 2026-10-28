@@ -1,0 +1,36 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "G04",
+  "comment": "Basic test G04 a variable subscript out of range stops the PLC. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. Run, then set I = 5 (Watch tab): the PLC stops with \"Array index 5 out of bounds [0..2]\".",
+  "variables": [
+    {
+      "name": "V",
+      "type": "ARRAY[0..2] OF INT",
+      "section": "VAR"
+    },
+    {
+      "name": "I",
+      "type": "INT",
+      "section": "VAR"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": null,
+      "outputs": [
+        {
+          "id": "o1",
+          "move": "1",
+          "to": "V[I]"
+        }
+      ]
+    }
+  ]
+}

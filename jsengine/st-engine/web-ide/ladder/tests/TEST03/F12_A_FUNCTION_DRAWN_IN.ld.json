@@ -1,0 +1,97 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "F12",
+  "comment": "Basic test F12 a FUNCTION drawn in ladder, called as a box. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. 1. set A = TRUE, B = FALSE → Y = FALSE 2. set B = TRUE → Y = TRUE",
+  "pous": [
+    {
+      "id": "p1",
+      "name": "BOTH",
+      "kind": "FUNCTION",
+      "language": "LD",
+      "returnType": "BOOL",
+      "variables": [
+        {
+          "name": "X1",
+          "type": "BOOL",
+          "section": "VAR_INPUT"
+        },
+        {
+          "name": "X2",
+          "type": "BOOL",
+          "section": "VAR_INPUT"
+        }
+      ],
+      "rungs": [
+        {
+          "id": "r2",
+          "logic": {
+            "id": "n2",
+            "series": [
+              {
+                "id": "n3",
+                "contact": "NO",
+                "var": "X1"
+              },
+              {
+                "id": "n4",
+                "contact": "NO",
+                "var": "X2"
+              }
+            ]
+          },
+          "outputs": [
+            {
+              "id": "o2",
+              "coil": "normal",
+              "var": "BOTH"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variables": [
+    {
+      "name": "A",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "B",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "Z",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "call": "BOTH",
+        "args": {
+          "X1": "A",
+          "X2": "B"
+        },
+        "out": "Y"
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Z"
+        }
+      ]
+    }
+  ]
+}

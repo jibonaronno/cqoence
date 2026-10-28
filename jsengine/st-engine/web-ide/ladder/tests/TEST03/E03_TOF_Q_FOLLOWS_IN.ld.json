@@ -1,0 +1,53 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "E03",
+  "comment": "Basic test E03 TOF: Q follows IN on at once. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. 1. set A = FALSE → Y = FALSE 2. set A = TRUE → Y = TRUE",
+  "variables": [
+    {
+      "name": "A",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "T1",
+      "type": "TOF",
+      "section": "VAR"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "A"
+          },
+          {
+            "id": "n3",
+            "block": "TOF",
+            "instance": "T1",
+            "pins": {
+              "PT": "T#1s"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    }
+  ]
+}

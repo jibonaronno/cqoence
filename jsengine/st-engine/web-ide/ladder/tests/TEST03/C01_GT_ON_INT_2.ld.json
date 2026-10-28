@@ -1,0 +1,43 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "C01_2",
+  "comment": "Basic test C01 GT on INT (program 2 of 3). Written by tools/ladder-basic-export.js from test/ld-basic.test.js. 1. no change → Y = FALSE",
+  "variables": [
+    {
+      "name": "A",
+      "type": "INT",
+      "section": "VAR",
+      "init": "2"
+    },
+    {
+      "name": "B",
+      "type": "INT",
+      "section": "VAR",
+      "init": "2"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "compare": "GT",
+        "left": "A",
+        "right": "B"
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    }
+  ]
+}

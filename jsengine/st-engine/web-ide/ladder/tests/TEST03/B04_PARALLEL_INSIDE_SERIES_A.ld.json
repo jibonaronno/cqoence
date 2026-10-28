@@ -1,0 +1,65 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "B04",
+  "comment": "Basic test B04 parallel inside series: A AND (B OR NOT C). Written by tools/ladder-basic-export.js from test/ld-basic.test.js. every combination of A, B, C: Y = A AND (B OR NOT C)",
+  "variables": [
+    {
+      "name": "A",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "B",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "C",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "A"
+          },
+          {
+            "id": "n3",
+            "parallel": [
+              {
+                "id": "n4",
+                "contact": "NO",
+                "var": "B"
+              },
+              {
+                "id": "n5",
+                "contact": "NC",
+                "var": "C"
+              }
+            ]
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    }
+  ]
+}

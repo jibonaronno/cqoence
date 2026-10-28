@@ -1,0 +1,50 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "H14",
+  "variables": [
+    {
+      "name": "A",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "T1",
+      "type": "TOF",
+      "section": "VAR"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "A"
+          },
+          {
+            "id": "n3",
+            "block": "TON",
+            "instance": "T1"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    }
+  ],
+  "comment": "Basic test H14 a block instance of another type. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. refused when opened: error at a path matching `instance`, message matching `TOF`"
+}

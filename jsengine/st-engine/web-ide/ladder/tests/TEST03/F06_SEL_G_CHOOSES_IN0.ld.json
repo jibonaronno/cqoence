@@ -1,0 +1,45 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "F06",
+  "comment": "Basic test F06 SEL: G chooses IN0 or IN1. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. 1. set G = FALSE → N = 10 2. set G = TRUE → N = 20",
+  "variables": [
+    {
+      "name": "G",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "N",
+      "type": "INT",
+      "section": "VAR"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "call": "SEL",
+        "args": {
+          "G": "G",
+          "IN0": "10",
+          "IN1": "20"
+        },
+        "out": "N"
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    }
+  ]
+}

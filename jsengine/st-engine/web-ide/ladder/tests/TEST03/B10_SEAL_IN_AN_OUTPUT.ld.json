@@ -1,0 +1,60 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "B10",
+  "comment": "Basic test B10 seal-in: an output's own contact in parallel keeps it on. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. 1. set S = TRUE → Y = TRUE 2. set S = FALSE, run 300 ms → Y = TRUE 3. set X = TRUE → Y = FALSE 4. set X = FALSE → Y = FALSE",
+  "variables": [
+    {
+      "name": "S",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "X",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "parallel": [
+              {
+                "id": "n3",
+                "contact": "NO",
+                "var": "S"
+              },
+              {
+                "id": "n4",
+                "contact": "NO",
+                "var": "Y"
+              }
+            ]
+          },
+          {
+            "id": "n5",
+            "contact": "NC",
+            "var": "X"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    }
+  ]
+}

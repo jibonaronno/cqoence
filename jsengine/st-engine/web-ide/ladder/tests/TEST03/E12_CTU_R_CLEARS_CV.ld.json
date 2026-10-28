@@ -1,0 +1,67 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "E12",
+  "comment": "Basic test E12 CTU: R clears CV and Q. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. 1. set A = TRUE 2. set A = FALSE 3. set A = TRUE 4. set A = FALSE 5. set A = TRUE → N = 3, Y = TRUE 6. set R = TRUE → N = 0, Y = FALSE",
+  "variables": [
+    {
+      "name": "A",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "R",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "C1",
+      "type": "CTU",
+      "section": "VAR"
+    },
+    {
+      "name": "N",
+      "type": "INT",
+      "section": "VAR"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "A"
+          },
+          {
+            "id": "n3",
+            "block": "CTU",
+            "instance": "C1",
+            "pins": {
+              "R": "R",
+              "PV": "3"
+            },
+            "outs": {
+              "CV": "N"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    }
+  ]
+}

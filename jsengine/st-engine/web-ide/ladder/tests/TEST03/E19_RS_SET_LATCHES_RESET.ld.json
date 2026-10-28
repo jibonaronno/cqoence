@@ -1,0 +1,58 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "E19",
+  "comment": "Basic test E19 RS: set latches, reset clears. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. 1. set S = TRUE → Y = TRUE 2. set S = FALSE, run 300 ms → Y = TRUE 3. set R = TRUE → Y = FALSE",
+  "variables": [
+    {
+      "name": "S",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "R",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "L1",
+      "type": "RS",
+      "section": "VAR"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "S"
+          },
+          {
+            "id": "n3",
+            "block": "RS",
+            "instance": "L1",
+            "pins": {
+              "R1": "R"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    }
+  ]
+}

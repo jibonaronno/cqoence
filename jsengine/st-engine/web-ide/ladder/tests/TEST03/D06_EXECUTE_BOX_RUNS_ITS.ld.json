@@ -1,0 +1,39 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "D06",
+  "comment": "Basic test D06 execute box runs its ST statements while powered. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. 1. set E = TRUE, run 300 ms → N = 3, M = 6",
+  "variables": [
+    {
+      "name": "E",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "N",
+      "type": "INT",
+      "section": "VAR"
+    },
+    {
+      "name": "M",
+      "type": "INT",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "contact": "NO",
+        "var": "E"
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "execute": "N := N + 1;\nM := N * 2;"
+        }
+      ]
+    }
+  ]
+}

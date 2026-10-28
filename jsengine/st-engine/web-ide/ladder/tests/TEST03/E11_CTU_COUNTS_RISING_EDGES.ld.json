@@ -1,0 +1,67 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "E11",
+  "comment": "Basic test E11 CTU: counts rising edges only; Q at PV. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. 1. set A = TRUE, run 300 ms → N = 1, Y = FALSE 2. set A = FALSE → N = 1 3. set A = TRUE → N = 2 4. set A = FALSE 5. set A = TRUE → N = 3, Y = TRUE",
+  "variables": [
+    {
+      "name": "A",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "R",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "C1",
+      "type": "CTU",
+      "section": "VAR"
+    },
+    {
+      "name": "N",
+      "type": "INT",
+      "section": "VAR"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "A"
+          },
+          {
+            "id": "n3",
+            "block": "CTU",
+            "instance": "C1",
+            "pins": {
+              "R": "R",
+              "PV": "3"
+            },
+            "outs": {
+              "CV": "N"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    }
+  ]
+}

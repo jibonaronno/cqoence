@@ -118,3 +118,8 @@ Order: **6a** TEST02 (12 examples) → **6b** 100 basic tests → **6c** random 
   another (rungs without logic unpowered) 1 fails. The code was restored.
 - No product bug found; one test pattern was corrected (a duplicate variable is reported at
   `variables[1]`, not `variables[1].name`).
+- **As files (user request):** `node tools/ladder-basic-export.js` writes the programs of the 100
+  tests to `tests/TEST03/` (92 runnable files, 20 refused files in `TEST03/refused/`; some tests use
+  several programs) with a generated README listing what to do and expect for each. The test file
+  stays the reference: the script runs it with `LD_BASIC_EXPORT` set and copies exactly the programs
+  the tests ran; the files are copies and edits to them are not tested.

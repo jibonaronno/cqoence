@@ -1,0 +1,58 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "E18",
+  "comment": "Basic test E18 SR: set wins when both are TRUE. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. 1. set S = TRUE, R = TRUE → Y = TRUE",
+  "variables": [
+    {
+      "name": "S",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "R",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "L1",
+      "type": "SR",
+      "section": "VAR"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "S"
+          },
+          {
+            "id": "n3",
+            "block": "SR",
+            "instance": "L1",
+            "pins": {
+              "R": "R"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    }
+  ]
+}

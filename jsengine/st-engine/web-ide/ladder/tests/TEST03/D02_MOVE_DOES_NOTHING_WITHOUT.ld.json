@@ -1,0 +1,40 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "D02",
+  "comment": "Basic test D02 move does nothing without power: the target keeps its value. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. 1. set A = TRUE, S = 5 → N = 5 2. set A = FALSE, S = 9 → N = 5",
+  "variables": [
+    {
+      "name": "A",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "S",
+      "type": "INT",
+      "section": "VAR"
+    },
+    {
+      "name": "N",
+      "type": "INT",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "contact": "NO",
+        "var": "A"
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "move": "S",
+          "to": "N"
+        }
+      ]
+    }
+  ]
+}

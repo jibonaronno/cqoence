@@ -1,0 +1,52 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "H17",
+  "variables": [
+    {
+      "name": "N",
+      "type": "INT",
+      "section": "VAR"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "f1",
+            "call": "ADD",
+            "args": {
+              "IN1": "@f2",
+              "IN2": "1"
+            }
+          },
+          {
+            "id": "f2",
+            "call": "ADD",
+            "args": {
+              "IN1": "1",
+              "IN2": "2"
+            },
+            "out": "N"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    }
+  ],
+  "comment": "Basic test H17 an @ wire to a box later in the rung. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. refused when opened: error at a path matching `args.IN1$`, message matching `earlier`"
+}

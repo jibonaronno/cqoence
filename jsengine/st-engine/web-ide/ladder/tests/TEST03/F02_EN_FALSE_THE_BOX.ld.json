@@ -1,0 +1,61 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "F02",
+  "comment": "Basic test F02 EN FALSE: the box does not run, out keeps its value, ENO is FALSE. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. 1. set E = FALSE → N = 9, Y = FALSE 2. set E = TRUE → N = 3, Y = TRUE",
+  "variables": [
+    {
+      "name": "E",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "A",
+      "type": "INT",
+      "section": "VAR",
+      "init": "2"
+    },
+    {
+      "name": "N",
+      "type": "INT",
+      "section": "VAR",
+      "init": "9"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "E"
+          },
+          {
+            "id": "n3",
+            "call": "ADD",
+            "args": {
+              "IN1": "A",
+              "IN2": "1"
+            },
+            "out": "N"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    }
+  ]
+}

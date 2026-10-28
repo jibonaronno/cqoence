@@ -1,0 +1,32 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "H09",
+  "variables": [
+    {
+      "name": "T1",
+      "type": "TON",
+      "section": "VAR",
+      "address": "%MW0"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": null,
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    }
+  ],
+  "comment": "Basic test H09 an address on a block instance. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. refused when opened: error at a path matching `variables[0].address`, message matching `block instance`"
+}

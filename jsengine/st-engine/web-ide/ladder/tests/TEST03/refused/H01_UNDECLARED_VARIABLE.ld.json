@@ -1,0 +1,30 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "H01",
+  "variables": [
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "contact": "NO",
+        "var": "A"
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    }
+  ],
+  "comment": "Basic test H01 undeclared variable. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. refused when opened: error at a path matching `logic.var$`, message matching `undeclared`"
+}

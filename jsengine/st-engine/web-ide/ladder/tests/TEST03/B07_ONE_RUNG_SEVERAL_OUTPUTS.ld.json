@@ -1,0 +1,55 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "B07",
+  "comment": "Basic test B07 one rung, several outputs: all get the same power. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. 1. set A = TRUE → Y1 = TRUE, Y2 = FALSE, Y3 = TRUE 2. set A = FALSE → Y1 = FALSE, Y2 = TRUE, Y3 = TRUE",
+  "variables": [
+    {
+      "name": "A",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "Y1",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "Y2",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "Y3",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "contact": "NO",
+        "var": "A"
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y1"
+        },
+        {
+          "id": "o2",
+          "coil": "negated",
+          "var": "Y2"
+        },
+        {
+          "id": "o3",
+          "coil": "set",
+          "var": "Y3"
+        }
+      ]
+    }
+  ]
+}

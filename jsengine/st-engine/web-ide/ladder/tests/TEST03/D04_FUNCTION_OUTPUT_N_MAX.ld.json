@@ -1,0 +1,58 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "D04",
+  "comment": "Basic test D04 function output: N := MAX(A, B, C) when powered. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. 1. set E = FALSE → N = 0 2. set E = TRUE → N = 9",
+  "variables": [
+    {
+      "name": "E",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "A",
+      "type": "INT",
+      "section": "VAR",
+      "init": "3"
+    },
+    {
+      "name": "B",
+      "type": "INT",
+      "section": "VAR",
+      "init": "9"
+    },
+    {
+      "name": "C",
+      "type": "INT",
+      "section": "VAR",
+      "init": "5"
+    },
+    {
+      "name": "N",
+      "type": "INT",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "contact": "NO",
+        "var": "E"
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "func": "MAX",
+          "args": [
+            "A",
+            "B",
+            "C"
+          ],
+          "out": "N"
+        }
+      ]
+    }
+  ]
+}

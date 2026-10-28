@@ -4,7 +4,11 @@
 //   D outputs (8)               E standard blocks (20)     F function boxes (12)
 //   G variables and data (10)   H refusals (20)
 // Run: node --test test/ld-basic.test.js
-const test = require("node:test");
+// The programs can be written out as .ld.json files: node tools/ladder-basic-export.js
+// (tests/TEST03). It runs this file with LD_BASIC_EXPORT set to a file name; each
+// program a test uses is then also appended to that file as one JSON line.
+const nodeTest = require("node:test");
+const fs = require("node:fs");
 const assert = require("node:assert/strict");
 const { VirtualMachine } = require("../engine-js/vm");
 const check = require("../web-ide/ladder/ld-check");
@@ -62,9 +66,20 @@ function program(vars, rungs, extra) {
   return doc;
 }
 
+// ------------------------------------------------------------------ export hook
+
+const EXPORT = process.env.LD_BASIC_EXPORT;
+let current = "";
+const test = (name, fn) => nodeTest(name, () => { current = name; return fn(); });
+function record(entry) {
+  if (EXPORT) fs.appendFileSync(EXPORT, JSON.stringify(Object.assign({ test: current }, entry)) + "\n");
+}
+
 // ------------------------------------------------------------------ running them
 
-function plc(doc) {
+// info: what the test does with the program (for the export only).
+function plc(doc, info) {
+  record(Object.assign({ doc }, info || {}));
   const r = check.checkObject(JSON.parse(JSON.stringify(doc)));
   assert.equal(r.ok, true, check.formatErrors(r.errors || []));
   assert.equal(r.runnable, true, JSON.stringify(r.compile.errors));
@@ -92,7 +107,7 @@ function plc(doc) {
 
 // steps: [inputs, ms, expected] or [inputs, expected] (one scan). Checks after each step.
 function behaves(doc, steps) {
-  const p = plc(doc);
+  const p = plc(doc, { steps });
   steps.forEach((step, i) => {
     const [inputs, ms, expected] = step.length === 2 ? [step[0], 100, step[1]] : step;
     p.run(ms, inputs);
@@ -111,7 +126,7 @@ function behaves(doc, steps) {
 
 // Every combination of the BOOL inputs: the coil must equal fn(values).
 function truthTable(doc, inputs, output, fn) {
-  const p = plc(doc);
+  const p = plc(doc, { table: { inputs, output, fn: fn.toString() } });
   for (let bits = 0; bits < 1 << inputs.length; bits++) {
     const values = {};
     inputs.forEach((name, i) => { values[name] = Boolean(bits & (1 << i)); });
@@ -123,6 +138,7 @@ function truthTable(doc, inputs, output, fn) {
 // The load checks refuse the document with an error at a path matching `path`
 // (and a message matching `message`), or the generated ST does not compile.
 function refused(doc, path, message) {
+  record({ doc, refused: { path: path.source, message: message ? message.source : null } });
   const r = check.checkObject(JSON.parse(JSON.stringify(doc)));
   const errors = r.ok ? (r.runnable ? [] : r.compile.errors) : r.errors;
   assert.ok(errors.length > 0, "expected a refusal, the file was accepted");
@@ -348,7 +364,8 @@ test("G03 array element with a variable subscript, read by compare", () =>
   behaves(program(["V:ARRAY[0..2] OF INT=[10, 20, 30]", "I:INT", "Y:BOOL"], [rung(cmp("EQ", "V[I]", "20"), coil("Y"))]),
     [[{ I: 0 }, { Y: F }], [{ I: 1 }, { Y: T }]]));
 test("G04 a variable subscript out of range stops the PLC", () => {
-  const p = plc(program(["V:ARRAY[0..2] OF INT", "I:INT", "Y:BOOL"], [rung(null, move("1", "V[I]"))]));
+  const p = plc(program(["V:ARRAY[0..2] OF INT", "I:INT", "Y:BOOL"], [rung(null, move("1", "V[I]"))]),
+    { note: "Run, then set I = 5 (Watch tab): the PLC stops with \"Array index 5 out of bounds [0..2]\"." });
   p.run(100);
   p.set({ I: 5 });
   assert.throws(() => p.run(100), /out of bounds/);

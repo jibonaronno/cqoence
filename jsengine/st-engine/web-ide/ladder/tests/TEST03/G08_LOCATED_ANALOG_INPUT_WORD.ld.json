@@ -1,0 +1,37 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "G08",
+  "comment": "Basic test G08 located analog input word read by a compare. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. 1. set AI = 1000 → Y = FALSE 2. set AI = 3000 → Y = TRUE",
+  "variables": [
+    {
+      "name": "AI",
+      "type": "INT",
+      "section": "VAR_INPUT",
+      "address": "%IW2"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "compare": "GT",
+        "left": "AI",
+        "right": "2000"
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    }
+  ]
+}

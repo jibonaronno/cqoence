@@ -1,0 +1,32 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "H08",
+  "variables": [
+    {
+      "name": "N",
+      "type": "INT",
+      "section": "VAR_INPUT",
+      "address": "%IX0.0"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": null,
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    }
+  ],
+  "comment": "Basic test H08 an address that cannot hold the type. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. refused when opened: error at a path matching `address`, message matching `cannot hold`"
+}

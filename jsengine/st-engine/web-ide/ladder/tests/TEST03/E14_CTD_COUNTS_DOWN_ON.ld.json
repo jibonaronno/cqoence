@@ -1,0 +1,67 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "E14",
+  "comment": "Basic test E14 CTD: counts down on rising edges; Q at 0. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. 1. set L = TRUE 2. set L = FALSE 3. set A = TRUE → N = 1, Y = FALSE 4. set A = FALSE 5. set A = TRUE → N = 0, Y = TRUE",
+  "variables": [
+    {
+      "name": "A",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "L",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "C1",
+      "type": "CTD",
+      "section": "VAR"
+    },
+    {
+      "name": "N",
+      "type": "INT",
+      "section": "VAR"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "A"
+          },
+          {
+            "id": "n3",
+            "block": "CTD",
+            "instance": "C1",
+            "pins": {
+              "LD": "L",
+              "PV": "2"
+            },
+            "outs": {
+              "CV": "N"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    }
+  ]
+}

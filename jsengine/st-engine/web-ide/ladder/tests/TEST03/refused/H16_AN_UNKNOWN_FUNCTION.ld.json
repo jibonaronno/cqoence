@@ -1,0 +1,32 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "H16",
+  "variables": [
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "call": "NOPE",
+        "args": {
+          "IN": "1"
+        }
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    }
+  ],
+  "comment": "Basic test H16 an unknown function. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. refused when opened: error at a path matching `call$`, message matching `unknown function`"
+}

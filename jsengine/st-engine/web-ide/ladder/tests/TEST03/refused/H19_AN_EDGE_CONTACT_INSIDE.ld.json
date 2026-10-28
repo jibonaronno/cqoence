@@ -1,0 +1,71 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "H19",
+  "variables": [
+    {
+      "name": "A",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "call": "F1",
+        "args": {
+          "X": "A"
+        },
+        "out": "Y"
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    }
+  ],
+  "pous": [
+    {
+      "id": "p1",
+      "name": "F1",
+      "kind": "FUNCTION",
+      "language": "LD",
+      "returnType": "BOOL",
+      "variables": [
+        {
+          "name": "X",
+          "type": "BOOL",
+          "section": "VAR_INPUT"
+        }
+      ],
+      "rungs": [
+        {
+          "id": "r2",
+          "logic": {
+            "id": "n2",
+            "contact": "P",
+            "var": "X"
+          },
+          "outputs": [
+            {
+              "id": "o2",
+              "coil": "normal",
+              "var": "F1"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "comment": "Basic test H19 an edge contact inside a FUNCTION (no memory). Written by tools/ladder-basic-export.js from test/ld-basic.test.js. refused when opened: error at a path matching `pous[0].rungs[0].logic.contact$`, message matching `edge contacts`"
+}

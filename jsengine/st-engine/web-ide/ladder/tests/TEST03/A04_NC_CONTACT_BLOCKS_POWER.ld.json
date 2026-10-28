@@ -1,0 +1,35 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "A04",
+  "comment": "Basic test A04 NC contact blocks power when its variable is TRUE. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. 1. set A = TRUE → Y = FALSE",
+  "variables": [
+    {
+      "name": "A",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "contact": "NC",
+        "var": "A"
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "A10",
+  "comment": "Basic test A10 set coil latches TRUE and keeps it without power. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. 1. set A = FALSE → Y = FALSE 2. set A = TRUE → Y = TRUE 3. set A = FALSE, run 500 ms → Y = TRUE",
+  "variables": [
+    {
+      "name": "A",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "contact": "NO",
+        "var": "A"
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "set",
+          "var": "Y"
+        }
+      ]
+    }
+  ]
+}

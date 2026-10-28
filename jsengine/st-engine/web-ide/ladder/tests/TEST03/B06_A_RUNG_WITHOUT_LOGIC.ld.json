@@ -1,0 +1,36 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "B06",
+  "comment": "Basic test B06 a rung without logic is always powered. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. 1. no change → Y = TRUE, N = 7",
+  "variables": [
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "N",
+      "type": "INT",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": null,
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        },
+        {
+          "id": "o2",
+          "move": "7",
+          "to": "N"
+        }
+      ]
+    }
+  ]
+}

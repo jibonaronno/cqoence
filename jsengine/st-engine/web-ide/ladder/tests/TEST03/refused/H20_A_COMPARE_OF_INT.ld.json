@@ -1,0 +1,41 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "H20",
+  "variables": [
+    {
+      "name": "N",
+      "type": "INT",
+      "section": "VAR"
+    },
+    {
+      "name": "D",
+      "type": "TIME",
+      "section": "VAR"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "compare": "GT",
+        "left": "N",
+        "right": "D"
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    }
+  ],
+  "comment": "Basic test H20 a compare of INT with TIME. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. refused when opened: error at a path matching `logic`, message matching `cannot compare`"
+}

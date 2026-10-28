@@ -1,0 +1,31 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "H07",
+  "variables": [
+    {
+      "name": "A",
+      "type": "FOO",
+      "section": "VAR"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": null,
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    }
+  ],
+  "comment": "Basic test H07 an unknown type. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. refused when opened: error at a path matching `variables[0].type`, message matching `unknown type`"
+}

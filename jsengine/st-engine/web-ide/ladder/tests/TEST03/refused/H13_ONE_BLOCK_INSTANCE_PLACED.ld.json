@@ -1,0 +1,86 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "H13",
+  "variables": [
+    {
+      "name": "A",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "T1",
+      "type": "TON",
+      "section": "VAR"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "Z",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "series": [
+          {
+            "id": "n2",
+            "contact": "NO",
+            "var": "A"
+          },
+          {
+            "id": "n3",
+            "block": "TON",
+            "instance": "T1",
+            "pins": {
+              "PT": "T#1s"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "Y"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "logic": {
+        "id": "n4",
+        "series": [
+          {
+            "id": "n5",
+            "contact": "NO",
+            "var": "A"
+          },
+          {
+            "id": "n6",
+            "block": "TON",
+            "instance": "T1",
+            "pins": {
+              "PT": "T#1s"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o2",
+          "coil": "normal",
+          "var": "Z"
+        }
+      ]
+    }
+  ],
+  "comment": "Basic test H13 one block instance placed twice. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. refused when opened: error at a path matching `instance`, message matching `already placed`"
+}

@@ -1,0 +1,31 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "G02",
+  "comment": "Basic test G02 array element with a literal subscript, written by move. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. 1. no change → V[2] = 5, V[1] = 0",
+  "variables": [
+    {
+      "name": "V",
+      "type": "ARRAY[1..3] OF INT",
+      "section": "VAR"
+    },
+    {
+      "name": "Y",
+      "type": "BOOL",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": null,
+      "outputs": [
+        {
+          "id": "o1",
+          "move": "5",
+          "to": "V[2]"
+        }
+      ]
+    }
+  ]
+}

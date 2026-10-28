@@ -1,0 +1,34 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "D07",
+  "comment": "Basic test D07 execute box does not run without power. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. 1. set E = FALSE, run 500 ms → N = 0",
+  "variables": [
+    {
+      "name": "E",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "N",
+      "type": "INT",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n1",
+        "contact": "NO",
+        "var": "E"
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "execute": "N := N + 1;"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "D03",
+  "comment": "Basic test D03 move copies a variable to a variable of another type that fits. Written by tools/ladder-basic-export.js from test/ld-basic.test.js. 1. no change → N = 7",
+  "variables": [
+    {
+      "name": "S",
+      "type": "INT",
+      "section": "VAR",
+      "init": "7"
+    },
+    {
+      "name": "N",
+      "type": "DINT",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": null,
+      "outputs": [
+        {
+          "id": "o1",
+          "move": "S",
+          "to": "N"
+        }
+      ]
+    }
+  ]
+}
