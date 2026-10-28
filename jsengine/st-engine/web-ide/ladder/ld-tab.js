@@ -24,6 +24,7 @@
   const VIEW_KEY = "st-ide.ladder.view";            // "program" | "functions"
   const FUNCTION_KEY = "st-ide.ladder.function";    // id of the FUNCTION shown in FUNCTIONS
   const POLL_MS = 250;
+  const COLLAPSE_KEY = "st-ide.ladder.collapsed";   // { props, bottom, side }: panels folded away
 
   const $ = id => document.getElementById(id);
 
@@ -70,7 +71,9 @@
       this.props = new LD.PropertyPanel($("ldProps"), this.editorContext());
       this.pous = new LD.PouPanel($("ldPous"), this.fileContext());
 
+      this.collapsed = this.loadCollapsed();
       this.setupPanes();
+      this.setupCollapse();
       this.revalidate();
       this.projectText = model.toJSON(this.project);
       this.stlink = new LD.StLink(app, {
@@ -490,6 +493,8 @@
         get project() { return tab.scopeProject(); },
         get problems() { return tab.scopedProblems(); },
         get problemsById() { return tab.problemsById; },
+        get collapsed() { return tab.collapsed.props; },
+        toggleCollapsed: () => tab.toggleCollapsed("props"),
         get live() { return tab.liveLayout(); },
         header: bar => tab.functionHeader(bar),
         get selection() { return tab.selection; },
@@ -643,6 +648,61 @@
         side.append(watch, consolePanel);
         side.hidden = false;
       }
+    }
+
+    // --------------------------------------------------- collapsible panels
+
+    loadCollapsed() {
+      let saved = null;
+      try {
+        saved = JSON.parse(storage(COLLAPSE_KEY) || "null");
+      } catch (_error) {
+        saved = null;
+      }
+      return Object.assign({ props: false, bottom: false, side: false }, saved || {});
+    }
+
+    toggleCollapsed(name) {
+      this.collapsed[name] = !this.collapsed[name];
+      storage(COLLAPSE_KEY, JSON.stringify(this.collapsed));
+      this.applyCollapse();
+    }
+
+    // Buttons: ▾ / ▸ in the Console and Problems headers (the bottom area, both
+    // together) and » / « at the top of the side panels. The property panel draws
+    // its own (ld-props.js). The canvas takes the freed room.
+    setupCollapse() {
+      const button = (name, cls) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `ld-collapse ${cls || ""}`;
+        b.dataset.collapse = name;
+        b.addEventListener("click", () => this.toggleCollapsed(name));
+        return b;
+      };
+      document.querySelector(".panel.console h2").prepend(button("bottom", "ld-only"));
+      document.querySelector(".ld-bottom .problems h2").prepend(button("bottom"));
+      $("ldSideTabs").prepend(button("side", "ld-sidetoggle"));
+      this.applyCollapse();
+    }
+
+    applyCollapse() {
+      const c = this.collapsed;
+      document.querySelector(".ld-bottom").classList.toggle("collapsed", c.bottom);
+      document.querySelector(".ld-side").classList.toggle("collapsed", c.side);
+      $("ldProps").classList.toggle("collapsed", c.props);
+      const labels = {
+        bottom: [c.bottom ? "▸" : "▾", c.bottom ? "Show the console and problems" : "Hide the console and problems (more room for the diagram)"],
+        side: [c.side ? "«" : "»", c.side ? "Show the side panels" : "Hide the side panels (more room for the diagram)"]
+      };
+      for (const b of document.querySelectorAll("button.ld-collapse[data-collapse]")) {
+        const [text, title] = labels[b.dataset.collapse];
+        b.textContent = text;
+        b.title = title;
+        b.setAttribute("aria-label", title);
+        b.setAttribute("aria-expanded", String(!c[b.dataset.collapse]));
+      }
+      if (this.props) this.props.render();
     }
 
     setupPanes() {

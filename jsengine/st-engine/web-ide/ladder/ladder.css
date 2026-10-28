@@ -347,3 +347,18 @@ svg.plc { width: 100%; height: auto; display: block; font-family: system-ui, san
 .ld-pins td.note { color: var(--muted); font-family: inherit; white-space: normal; }
 .ld-poudesc { display: flex; align-items: center; gap: 6px; margin: 4px 0; font-size: 12px; color: var(--muted); }
 .ld-poudesc input { flex: 1; min-width: 220px; font-size: 12px; }
+
+/* Collapsible panels: properties, bottom (console + problems), side panels */
+.ld-collapse { border: 0; background: transparent; color: var(--muted); padding: 0 4px; font-size: 12px; line-height: 1; cursor: pointer; }
+.ld-collapse:hover { color: var(--text); }
+body:not([data-tab="ladder"]) .ld-collapse.ld-only { display: none; }
+.ld-propshead { display: flex; align-items: center; gap: 4px; }
+.ld-propshead h3 { margin: 2px 0; }
+.ld-props.collapsed { padding-bottom: 4px; }
+.ld-props.collapsed > :not(.ld-propshead) { display: none; }
+.ld-bottom.collapsed { height: auto; }
+.ld-bottom.collapsed .scroll { display: none; }
+.ld-side.collapsed { width: 30px; }
+.ld-side.collapsed .ld-pane, .ld-side.collapsed .ld-sidetabs > [data-pane] { display: none !important; }
+.ld-side.collapsed .ld-sidetabs { flex: 1; border-bottom: 0; align-items: flex-start; justify-content: center; }
+.ld-sidetabs .ld-sidetoggle { flex: none; padding: 6px 8px; font-size: 14px; }

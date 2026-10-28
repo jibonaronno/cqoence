@@ -58,6 +58,16 @@
       this.uid = 0;
     }
 
+    // ▾ / ▸: hides everything below the title (ctx.collapsed / ctx.toggleCollapsed).
+    collapseButton() {
+      const collapsed = Boolean(this.ctx.collapsed);
+      const b = el("button", { type: "button", className: "ld-collapse", "aria-expanded": String(!collapsed),
+        "aria-controls": this.container.id, title: collapsed ? "Show the properties" : "Hide the properties (more room for the diagram)",
+        text: collapsed ? "▸" : "▾" });
+      b.addEventListener("click", () => this.ctx.toggleCollapsed());
+      return b;
+    }
+
     focusFirst() {
       const field = this.container.querySelector("input:not([disabled]), select, textarea");
       if (field) {
@@ -74,7 +84,10 @@
       const at = sel ? edit.where(project, sel.id) : null;
 
       this.container.textContent = "";
+      const head = el("div", { className: "ld-propshead" });
+      this.container.append(head);
       if (!at) {
+        head.append(this.collapseButton(), el("h3", { text: "Properties" }));
         this.container.append(el("p", { className: "ld-help", text:
           "Select a rung or element to edit it. The palette inserts at the selection (After / Before / Branch); with nothing selected it starts a new rung." }));
         return;
@@ -83,6 +96,8 @@
       this.container.append(this.form);
       if (at.kind === "rung") this.rungForm(at.rung);
       else this.nodeForm(at.node, at);
+      // The title goes into the header, next to the collapse button.
+      head.append(this.collapseButton(), this.form.querySelector("h3"));
 
       const messages = this.problemsFor(at.id);
       if (messages.length) {
