@@ -10,6 +10,9 @@
 
   const CONTACTS = [["NO", "NO  normally open"], ["NC", "NC  normally closed"], ["P", "P  rising edge"], ["N", "N  falling edge"]];
   const COILS = [["normal", "( )  coil"], ["negated", "(/)  negated coil"], ["set", "(S)  set"], ["reset", "(R)  reset"]];
+  // Variables that can hold a value (not a block instance): for value fields.
+  const isValue = v => catalog.isElementaryType(v.type);
+  const ABOUT_KEY = "st-ide.ladder.about";        // "What it does" open ("1") or closed ("0")
   const COMPARES = Object.keys(catalog.COMPARE_OPS).map(k => [k, `${k}  ${catalog.COMPARE_OPS[k]}`]);
   const COMMON_FUNCTIONS = ["ADD", "SUB", "MUL", "DIV", "MOD", "MIN", "MAX", "LIMIT", "SEL", "MUX", "ABS", "SQRT",
     "MOVE", "SHL", "SHR", "AND", "OR", "XOR", "NOT", "INT_TO_REAL", "REAL_TO_INT", "TRUNC", "LEN", "CONCAT"];
@@ -216,12 +219,12 @@
     nodeForm(node, at) {
       const vars = this.ctx.project.variables;
       const isBool = v => catalog.canonicalType(v.type) === "BOOL";
-      const isValue = v => catalog.isElementaryType(v.type);
       const kind = Object.keys(catalog.LOGIC_KINDS).concat(Object.keys(catalog.OUTPUT_KINDS)).find(k => k in node);
       const titles = { series: "Series group", parallel: "Parallel group", contact: "Contact", compare: "Compare",
         expr: "ST condition", block: "Function block", call: "Function box", coil: "Coil", move: "Move", func: "Function",
         execute: "ST statements" };
       this.form.append(el("h3", { text: `${titles[kind] || kind}  (${node.id})` }));
+      this.about(node);
 
       switch (kind) {
         case "series":
@@ -284,6 +287,34 @@
       if (at.kind === "output" && at.rung.logic === null) {
         this.form.append(el("p", { className: "ld-help", text: "This rung has no logic, so the output runs every scan." }));
       }
+    }
+
+    // "What it does" (ld-help.js): the operation, and the inputs and outputs with
+    // their types and connections. Collapsible; the choice is remembered.
+    about(node) {
+      const project = this.ctx.project;
+      const d = LD.help.describe(node, { variables: project.variables, file: project.$root || project });
+      const box = el("details", { className: "ld-about" });
+      let open = "1";
+      try { open = localStorage.getItem(ABOUT_KEY) || "1"; } catch (_error) { /* default open */ }
+      box.open = open === "1";
+      box.addEventListener("toggle", () => { try { localStorage.setItem(ABOUT_KEY, box.open ? "1" : "0"); } catch (_error) { /* ignore */ } });
+      box.append(el("summary", { text: "What it does" }), el("p", { className: "ld-about-op", text: d.operation }));
+      const table = (title, pins) => el("table", { className: "ld-pins" }, [
+        el("caption", { text: title }),
+        el("thead", {}, [el("tr", {}, ["Name", "Type", "Connected to", ""].map(t => el("th", { text: t })))]),
+        el("tbody", {}, pins.map(p => el("tr", {}, [
+          el("td", { className: "name", text: p.name }),
+          el("td", { className: "type", text: p.type }),
+          el("td", { className: p.connected === "rung" ? "rung" : "", text: p.connected === "rung" ? "rung power" : p.connected || "—" }),
+          el("td", { className: "note", text: p.note })])))
+      ]);
+      const tables = [];
+      if (d.inputs.length) tables.push(table("Inputs", d.inputs));
+      if (d.outputs.length) tables.push(table("Outputs", d.outputs));
+      if (tables.length) box.append(el("div", { className: "ld-pintables" }, tables));
+      for (const n of d.notes) box.append(el("p", { className: "ld-help", text: n }));
+      this.form.append(box);
     }
 
     varField(node, key, label, filter, declare, hint, reads) {
@@ -374,7 +405,6 @@
         this.update(node, "change function", changes);
       });
       this.form.append(el("p", { className: "ld-help", text:
-        "Rung power goes into EN and the rung continues from ENO (FALSE when the box is off or fails). " +
         "An input may be wired from an earlier box of this rung: @<box id>." }));
       if (!fn) {
         this.form.append(el("p", { className: "ld-help", text: "Unknown function: its inputs cannot be listed." }));

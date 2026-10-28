@@ -67,7 +67,7 @@ A POU's body is ST text (`"language": "ST"`, the default) or, in v2, a ladder di
 | `returnType` | string | LD only, optional | elementary result type; leave out for a function without result |
 | `variables` | array | LD: yes; ST: not allowed | the function's variables (§2.1) |
 | `rungs` | array | LD: yes; ST: not allowed | the function body, same shape as the program's `rungs` (§4) |
-| `comment` | string | no | |
+| `comment` | string | no | the POU's **Description**: what it does. The editor shows it, with the pins and their types, when one of its boxes is selected; without it, the first `(* … *)` comment of an ST `source` is used |
 
 Rules:
 - `name` must not clash with `program`, a variable, a standard block (`FB_DEFS`),

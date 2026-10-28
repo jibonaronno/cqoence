@@ -128,6 +128,7 @@
       const out = [
         el("div", { className: "ld-canvasbar" }, [el("label", { className: "ld-progname" }, ["FUNCTION", name]),
           el("span", { className: "ld-help", text: `ST · ${pins} · Ctrl+Enter applies` })]),
+        LD.descriptionField(pou, index, (label, fn) => this.ctx.change(label, fn)),
         text
       ];
       if (problems.length) out.push(el("ul", { className: "ld-propproblems" }, problems.map(p => el("li", { text: `${p.path}: ${p.message}` }))));

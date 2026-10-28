@@ -42,6 +42,19 @@
     return node;
   }
 
+  // The POU's Description (its `comment`, FORMAT-v2 §2): shown when one of its
+  // boxes is selected (ld-help.js). Empty removes it.
+  function descriptionField(pou, index, change) {
+    const input = el("input", { value: pou.comment || "", spellcheck: "true", placeholder: "what it does (shown when its box is selected)" });
+    input.setAttribute("aria-label", `${pou.name} description`);
+    input.dataset.key = `${index}.comment`;
+    input.addEventListener("change", () => change(`describe ${pou.name}`, p => {
+      if (input.value.trim()) p.pous[index].comment = input.value.trim();
+      else delete p.pous[index].comment;
+    }));
+    return el("label", { className: "ld-poudesc" }, ["Description", input]);
+  }
+
   class PouPanel {
     // ctx: { project, problems, change(label, fn), log(text, level) }
     constructor(container, ctx) {
@@ -97,6 +110,7 @@
         button("✕", `Delete ${pou.name}`, () => this.remove(pou))
       ]);
       const card = el("section", { className: "ld-pou", "data-index": String(i) }, [head,
+        descriptionField(pou, i, (label, fn) => this.ctx.change(label, fn)),
         el("div", { className: "ld-help", text: pins }), source]);
       if (problems.length) card.append(el("ul", { className: "ld-propproblems" }, problems.map(p => el("li", { text: `${p.path}: ${p.message}` }))));
       if (problems.some(p => p.path === `pous[${i}].name`)) name.classList.add("bad");
@@ -172,4 +186,5 @@
   }
 
   LD.PouPanel = PouPanel;
+  LD.descriptionField = descriptionField;
 })(typeof self !== "undefined" ? self : this);

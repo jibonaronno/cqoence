@@ -383,7 +383,7 @@
         else delete p.pous[index].returnType;
       }, null, true));
       label.append(name, " : ", type);
-      bar.append(label);
+      bar.append(label, LD.descriptionField(pou, index, (l, fn) => this.change(l, fn, null, true)));
       const sep = el("span", { className: "sep" });
       bar.append(sep);
       return true;

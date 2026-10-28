@@ -332,3 +332,18 @@ svg.plc { width: 100%; height: auto; display: block; font-family: system-ui, san
 .ld-diagram.live .ld-el.fail > .box { stroke: #e5534b; fill: #e5534b22; }
 .ld-diagram.live .ld-liveval { fill: #ffd866; }
 .ld-diagram.live .ld-el.cond-on > .box { stroke: #4ec96b; }
+
+/* "What it does" in the property panel (ld-help.js) */
+.ld-about { flex-basis: 100%; margin: 0 0 4px; padding: 4px 8px 6px; border: 1px solid var(--border); border-radius: 6px; background: #26282c; }
+.ld-about summary { cursor: pointer; font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+.ld-about-op { margin: 6px 0 4px; font-size: 13px; color: var(--text); }
+.ld-pintables { display: flex; flex-wrap: wrap; gap: 6px 24px; align-items: flex-start; }
+.ld-pins { border-collapse: collapse; font-size: 12px; }
+.ld-pins caption { text-align: left; font-size: 11px; color: var(--muted); font-weight: 600; padding: 2px 0; }
+.ld-pins th { text-align: left; font-weight: 400; color: var(--muted); padding: 1px 10px 1px 0; border-bottom: 1px solid var(--border); }
+.ld-pins td { padding: 1px 10px 1px 0; font-family: ui-monospace, Consolas, monospace; white-space: nowrap; }
+.ld-pins td.type { color: #4ec9b0; }
+.ld-pins td.rung { color: var(--muted); font-family: inherit; }
+.ld-pins td.note { color: var(--muted); font-family: inherit; white-space: normal; }
+.ld-poudesc { display: flex; align-items: center; gap: 6px; margin: 4px 0; font-size: 12px; color: var(--muted); }
+.ld-poudesc input { flex: 1; min-width: 220px; font-size: 12px; }
