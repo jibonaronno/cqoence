@@ -1,6 +1,6 @@
 {
   "name": "st-engine",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "IEC 61131-3 Structured Text compiler and VM, portable to JerryScript",
   "main": "engine-js/index.js",
   "scripts": {

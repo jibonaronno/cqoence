@@ -4,6 +4,9 @@
 "use strict";
 
 (function () {
+  // The IDE's version, shown next to the name; test/version.test.js keeps it
+  // equal to package.json (major.minor). See CHANGELOG.md at the repo root.
+  const IDE_VERSION = "1.1";
   const STORAGE_KEY = "st-ide.source";
   const BP_KEY = "st-ide.breakpoints";
   const VARS_POLL_MS = 250;
@@ -824,6 +827,12 @@
   window.addEventListener("DOMContentLoaded", () => {
     const app = new App();
     window.ideApp = app;
+    const version = $("ideVersion");
+    if (version) {
+      version.textContent = `v${IDE_VERSION}`;
+      version.title = `ST PLC IDE version ${IDE_VERSION}`;
+    }
+    app.version = IDE_VERSION;
     window.App = app;
     window.dispatchEvent(new CustomEvent("ide:ready", { detail: app }));
   });

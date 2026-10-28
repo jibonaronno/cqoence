@@ -1,0 +1,61 @@
+# Changelog
+
+Versions of the CQOENCE HLPD software: the IEC 61131-3 ST engine, the web IDE (ST Editor and Ladder
+tabs) and their tests. The version is in `jsengine/st-engine/package.json` and is shown in the
+IDE's toolbar; `test/version.test.js` keeps the three equal. The board itself is the
+"Qoence HLPD v1.0" hardware model, which has its own numbering.
+
+## v1.1 (2026-10-28)
+
+The base for the hardware integration work. Ladder format v2 stays a **draft** (not frozen).
+
+### Ladder and ST together (Phase 5)
+
+- The ladder writes its ST into the ST Editor. A flag records where the ST Editor's text comes from
+  (default example, your own, generated, edited); editing generated ST asks first (one-way), and
+  your own ST is never replaced without **Replace ST / Keep my ST**; **Restore previous ST** once.
+- **Compile / Run in the Ladder tab** runs the diagram.
+- **PLC errors back to the rung:** compile and runtime errors are shown at their rung and element.
+- **Live view:** power flow, conducting contacts, energised coils, ST condition results, failing
+  function boxes and box values, from the running PLC; the diagram is read-only meanwhile.
+
+### Ladder editor
+
+- **What it does:** the property panel describes the selected element, with its inputs and outputs
+  and their IEC types; user FUNCTIONs and FUNCTION_BLOCKs get a **Description** field.
+- **Collapsible panels:** properties, console / problems and side panels fold away.
+- The variable list follows a newly opened ladder file (it is loaded when the PLC is stopped), and
+  says when it belongs to the program still loaded in the PLC.
+- Open and Save as start in the folder of the last ladder file.
+- Fixed: function boxes threw an error before showing *Result to*; a function box's result pin
+  showed 0 in scans where the box did not run.
+
+### Ladder format v2 (draft) and engine (Phase 4d)
+
+- Block outputs on rungs (`T1.Q`, `FWD_MON.CMD`), read only (IEC 61131-3 Table 32).
+- ARRAY variables and elements (`STK[PTR]`), whole arrays on array pins.
+- A function box may store its result in one of its own inputs (`PTR := ADD(PTR, 1)`).
+- ST condition boxes store their result in a hidden `LD_C_n` (for the live view).
+- Engine: BOOL literals `0` / `1` where a BOOL is expected; `MOD(a, b)` as a function call.
+
+### Tests and documentation (Phase 6)
+
+- TEST01: the IEC 61131-3 Annex F examples drawn in ladder (20 files).
+- TEST02: 12 basic examples (start / stop, star-delta, traffic light, counters, …) with behaviour
+  tests.
+- 100 basic tests (`test/ld-basic.test.js`), also exported as files (TEST03).
+- 500 random rungs checked three ways (engine, live view, direct evaluation).
+- Golden ST files: the exact ST of every example and test file is pinned.
+- Developer guide `jsengine/st-engine/web-ide/ladder/README.md`, tools `ladder-st.js`,
+  `ladder-golden.js`, `ladder-pinout.js`, and the pinout page of the HLPD v1 on the
+  ESP32-S3-WROOM-1 DevKitC-1 (information only: the layout may change).
+- 319 Node tests.
+
+## v1.0
+
+The version before this changelog was kept. It contained the ST compiler and virtual machine
+(portable to JerryScript), the web IDE with the ST Editor, the simulator, debugging (breakpoints,
+stepping, watch and forcing), the ESP32-S3 firmware with the USB-NCM link, and the Ladder tab up to
+Phase 4 of `planB.md`: the file format (v1, then v2 with EN / ENO and FUNCTIONs drawn in ladder),
+the rung editor, the Variables, I/O and POUs panels, and opening and saving files on the computer
+and on the PLC.

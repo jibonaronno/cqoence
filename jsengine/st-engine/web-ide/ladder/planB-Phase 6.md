@@ -1,6 +1,6 @@
 # Plan B, Phase 6: hardening and docs, then freeze format v2 and move to v1.1
 
-Status: **answered, "proceed" (2026-10-28).** Steps 6a–6e done; 6f next.
+Status: **answered, "proceed" (2026-10-28).** **Phase 6 done** (6a–6f, 2026-10-28).
 Replaces `planB.md` items 25–26. Left out on purpose (user, 2026-10-28): the two open live view
 limits (one-scan pulses, array elements above 99) and FUNCTION_BLOCK bodies drawn in ladder.
 
@@ -168,3 +168,10 @@ Order: **6a** TEST02 (12 examples) → **6b** 100 basic tests → **6c** random 
   text matters for breakpoints, error lines, users reading it in the ST Editor, and the device.
 - The format stays a draft: an intended change is accepted with `node tools/ladder-golden.js` and
   reviewed with `git diff`. Developer guide updated (tools, recipe 4.7, test table).
+
+## Step 6f: done
+
+- `package.json` 1.1.0; the IDE toolbar shows "ST PLC v1.1" (`IDE_VERSION` in `web-ide/ide.js`);
+  `CHANGELOG.md` at the repo root (v1.1, and what v1.0 was); `test/version.test.js` keeps the three
+  equal. No tag and no new branch (answer 4a).
+- `11.Session Summary 2026-10-28.md`: the handoff for the next session (hardware integration).
