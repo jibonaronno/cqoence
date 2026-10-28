@@ -1,6 +1,6 @@
 # Plan B, Phase 6: hardening and docs, then freeze format v2 and move to v1.1
 
-Status: **answered, "proceed" (2026-10-28).** Step 6a done; 6b next.
+Status: **answered, "proceed" (2026-10-28).** Steps 6a and 6b done; 6c next.
 Replaces `planB.md` items 25–26. Left out on purpose (user, 2026-10-28): the two open live view
 limits (one-scan pulses, array elements above 99) and FUNCTION_BLOCK bodies drawn in ladder.
 
@@ -97,3 +97,24 @@ Order: **6a** TEST02 (12 examples) → **6b** 100 basic tests → **6c** random 
   XOR drawn as two branches (no set / reset coils; B11 has those).
 - Browser: each file opened in the IDE, ran in the simulator with the live view, every element
   selected (property panel and "What it does"): no page errors.
+
+## Step 6b: done
+
+- `test/ld-basic.test.js`: **100 tests**, one small program each, built in the test from a short
+  spec, run in the engine with 100 ms scans (or refused by the load checks):
+
+| Group | Tests | Covers |
+|---|---|---|
+| A contacts and coils | 12 | NO, NC, P, N; normal, negated, set, reset coils; set / reset order |
+| B series / parallel | 10 | AND / OR truth tables, nesting 3 levels (all 32 input combinations), rungs without logic, several outputs, rung order within a scan, seal-in |
+| C compare | 8 | GT, GE, EQ, NE, LT, LE on INT; REAL; TIME (`T1.ET`) |
+| D outputs | 8 | move, function output, execute, ST condition, each with and without power |
+| E standard blocks | 20 | TON, TOF, TP, R_TRIG, F_TRIG, CTU, CTD, CTUD, SR, RS: two behaviours each |
+| F function boxes | 12 | EN / ENO, out kept when EN is FALSE, result into its own input, `@` chains, extensible ADD, SEL, LIMIT, MUX, conversion, SHL, ST and LD FUNCTIONs |
+| G variables and data | 10 | `T1.Q`, array elements (literal and variable subscripts, out of range stops), initial values, located I/O and analog words, VAR_GLOBAL, block outputs copied |
+| H refusals | 20 | undeclared, wrong type, duplicate ids and names, `LD_` names, keywords, unknown type, address checks, bad initial values, writing a block output, an instance placed twice or of another type, unknown block / function, `@` wire to a later box, statements in an ST condition, edge contact in a FUNCTION, INT compared with TIME |
+
+- **The tests can fail:** with a planted bug (NC contacts generated as NO) 6 of them fail; with
+  another (rungs without logic unpowered) 1 fails. The code was restored.
+- No product bug found; one test pattern was corrected (a duplicate variable is reported at
+  `variables[1]`, not `variables[1].name`).
