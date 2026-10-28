@@ -1,6 +1,6 @@
 # Plan B, Phase 6: hardening and docs, then freeze format v2 and move to v1.1
 
-Status: **answered, "proceed" (2026-10-28).** Steps 6a and 6b done; 6c next.
+Status: **answered, "proceed" (2026-10-28).** Steps 6a, 6b and 6c done; 6d next.
 Replaces `planB.md` items 25–26. Left out on purpose (user, 2026-10-28): the two open live view
 limits (one-scan pulses, array elements above 99) and FUNCTION_BLOCK bodies drawn in ladder.
 
@@ -123,3 +123,22 @@ Order: **6a** TEST02 (12 examples) → **6b** 100 basic tests → **6c** random 
   several programs) with a generated README listing what to do and expect for each. The test file
   stays the reference: the script runs it with `LD_BASIC_EXPORT` set and copies exactly the programs
   the tests ran; the files are copies and edits to them are not tested.
+
+## Step 6c: done
+
+- `test/ld-random.test.js`: 500 random rungs (252 programs of 1–3 rungs, fixed seed 20261028),
+  each run with 6 random input combinations (1512 runs). Pieces: NO / NC contacts on six BOOLs,
+  compare boxes (all six operators, INT variables and literals), series of 2–4 and parallel of 2–3,
+  nested up to 3 levels (91 rungs reach 3 levels), rungs without logic, normal and negated coils.
+- Three answers must agree on every coil: the engine running the generated ST, the live view's own
+  power (`ld-live.evaluate`), and a direct evaluation of the tree in the test. The layout must place
+  every element of a rung without overlap, and every wire must carry a power key.
+- Runs in under half a second. A failure prints the program, the rung, the values and which answer
+  differed.
+- **The test can fail:** each of three planted bugs made it fail: AND written without brackets in
+  the code generator, a parallel evaluated as AND in the live view, series neighbours drawn 20 px
+  into each other. The code was restored.
+- No product bug found.
+- Left out on purpose (they are not independent of the engine): edge contacts, blocks, function
+  boxes and `expr` boxes, whose live values come from the engine's hidden variables. They are covered
+  by the 100 basic tests.
