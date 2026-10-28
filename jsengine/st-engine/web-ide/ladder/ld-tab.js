@@ -78,10 +78,14 @@
       this.projectText = model.toJSON(this.project);
       this.stlink = new LD.StLink(app, {
         generated: () => this.generatedSt(),
-        fileName: () => this.file.name
+        fileName: () => this.file.name,
+        written: () => this.loadIfIdle()
       });
       // Compile / Run in the Ladder tab runs the diagram (5.4).
-      app.compileGate = (cmd, go) => (this.visible ? this.stlink.beforeRun(go) : go());
+      app.compileGate = (cmd, go) => {
+        this.loadAfterOpen = false;                  // Compile / Run loads anyway
+        return this.visible ? this.stlink.beforeRun(go) : go();
+      };
       this.renderAll();
 
       app.on(message => this.onDevice(message));
@@ -139,8 +143,26 @@
       this.autosave.saveProject(project);
       this.revalidate();
       this.setFile(file);
+      this.loadAfterOpen = true;
       this.projectChanged(model.toJSON(project));
+      this.loadIfIdle();
       this.renderAll();
+    }
+
+    // After Open / New: when the ST Editor now holds this diagram's ST and the
+    // PLC is not running it, load it, so the variable list (which comes from
+    // the loaded program) shows this file's variables. A running or paused PLC
+    // is left alone; the list then says it belongs to the loaded program.
+    // loadAfterOpen: set by Open / New, cleared by the next ladder edit, so the
+    // ST Editor's later rewrites (one per edit) do not reload the PLC.
+    loadIfIdle() {
+      if (!this.loadAfterOpen) return;
+      const st = this.generatedSt();
+      const idle = this.ide.connected && this.ide.state !== "running" && this.ide.state !== "paused";
+      if (!idle || st === null || this.app.editor.value !== st || !this.app.dirty) return;
+      this.loadAfterOpen = false;
+      this.app.console.log(`Ladder: loading ${this.file.name} into the PLC (stopped), so the variable list matches it.`, "");
+      this.app.compile(null);
     }
 
     // The ST of the diagram for the ST Editor: only when it compiles, so the ST
@@ -163,6 +185,7 @@
     // `whole` is set (POUs, functions list).
     change(label, fn, after, whole) {
       if (this.refuseWhileLive()) return;
+      this.loadAfterOpen = false;
       const before = model.toJSON(this.project);
       try {
         fn(whole ? this.project : this.scopeProject(), model);

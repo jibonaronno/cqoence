@@ -642,6 +642,16 @@
         this.errors.clear();
         this.editor.setMarkers({ errors: this.errors });
       }
+      this.watchNote();
+    }
+
+    // The variable list comes from the program loaded in the PLC. When the ST
+    // Editor holds something else, say so (and dim the list) until the next Compile.
+    watchNote() {
+      const stale = this.loaded && this.dirty;
+      const note = $("watchStale");
+      note.hidden = !stale;
+      $("watch").classList.toggle("stale", stale);
     }
 
     // Replaces the ST Editor's text from another tab (planB-Phase 5.md). The
@@ -746,6 +756,7 @@
       }
       this.loaded = true;
       this.dirty = false;
+      this.watchNote();
       this.editor.setMarkers({ errors: this.errors });
       this.console.log(`Compiled: ${message.pous.length} POU(s), ${message.tasks.length} task(s), ` +
         `${message.lines.length} statement lines`, "ok");

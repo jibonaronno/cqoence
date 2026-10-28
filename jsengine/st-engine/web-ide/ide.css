@@ -119,3 +119,7 @@ tr.group td.name { color: var(--text); }
 .status.offline { background: #6e4a00; }
 .status.error { background: #a1260d; }
 .status.paused { background: #8a6d00; }
+
+/* The variable list belongs to the loaded program; dimmed while the editor holds another one. */
+.watch-stale { padding: 4px 10px; font-size: 12px; color: #d7ba7d; background: #d7ba7d1a; border-bottom: 1px solid var(--border); }
+#watch.stale { opacity: 0.5; }

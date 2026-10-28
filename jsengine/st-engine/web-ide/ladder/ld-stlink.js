@@ -3,7 +3,7 @@
 // ld-stsync.js decides; this file asks the user and moves the text.
 //
 //   ctx: { generated() -> ST text or null while the diagram has problems,
-//          fileName() -> the ladder file's name }
+//          fileName() -> the ladder file's name, written() after the ST Editor got the ST }
 "use strict";
 
 (function (root) {
@@ -90,6 +90,7 @@
       const state = S.replace(this.state, this.text, generated, this.ctx.fileName());
       this.app.setSource(generated, { caret: first ? 0 : undefined });
       this.set(state);
+      if (this.ctx.written) this.ctx.written();
       if (first) this.log(`ST Editor: now holds the ST generated from the ladder diagram ${this.ctx.fileName()}.`, "ok");
     }
 
