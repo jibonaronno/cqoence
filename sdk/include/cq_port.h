@@ -129,9 +129,11 @@ cq_err_t cq_port_transport_send(const char *text, size_t len);
 /* ================================================= required: digital I/O */
 
 /*
- * Called by the core for every DI / DO row of the board table, once per
- * scan (inputs before the program, outputs after it). Return the electrical
- * level: the core applies CQ_CH_INVERT itself.
+ * Called by the core for every DI / DO row of the board table with
+ * expander 0 (an on-chip pin), once per scan (inputs before the program, outputs after
+ * it). Return the electrical level: the core applies CQ_CH_INVERT itself.
+ * Rows on an I/O expander never reach the port: the SDK's expander driver
+ * refreshes them in an I/O task between scans, through cq_port_i2c / spi.
  */
 cq_err_t cq_port_di_read(const cq_channel_t *ch, bool *level);
 cq_err_t cq_port_do_write(const cq_channel_t *ch, bool level);

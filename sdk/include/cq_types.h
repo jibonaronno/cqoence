@@ -74,7 +74,10 @@ typedef struct {
     int32_t     raw_min;    /* analog: raw range from board.json "raw": [min, max] */
     int32_t     raw_max;
     uint16_t    index;      /* position of this row in cq_board_t.channels */
-    uint16_t    reserved;
+    uint16_t    expander;   /* 0: an on-chip pin, read / driven by the port.
+                               n > 0: the pin is pin `pin` of the I/O expander in row n - 1 of
+                               cq_board_t.periphs (a CQ_PERIPH_IOEXP row), handled by the SDK's
+                               expander driver (sdk/drivers), so the port never sees it. */
     const char *name;       /* "DI0", "AI3": for diagnostics and the IDE */
 } cq_channel_t;
 
@@ -84,8 +87,23 @@ typedef enum {
     CQ_PERIPH_UART = 1,
     CQ_PERIPH_I2C  = 2,
     CQ_PERIPH_SPI  = 3,
-    CQ_PERIPH_CAN  = 4
+    CQ_PERIPH_CAN  = 4,
+    CQ_PERIPH_IOEXP = 5     /* digital I/O expander on I2C or SPI (DI / DO rows point to it) */
 } cq_periph_kind_t;
+
+/* External chips the SDK has drivers for (cq_periph_t.chip). 0 = on-chip unit. */
+typedef enum {
+    CQ_CHIP_NONE      = 0,
+    CQ_CHIP_TCA9555   = 1,  /* I2C, 16 I/O (also PCA9555 / PCA9535) */
+    CQ_CHIP_MCP23017  = 2,  /* I2C, 16 I/O */
+    CQ_CHIP_MCP23S17  = 3,  /* SPI, 16 I/O */
+    CQ_CHIP_74HC165   = 4,  /* SPI shift register, 8 inputs per chip, chainable */
+    CQ_CHIP_74HC595   = 5,  /* SPI shift register, 8 outputs per chip, chainable */
+    CQ_CHIP_MCP2518FD = 6,  /* SPI CAN FD controller (a CQ_PERIPH_CAN row) */
+    CQ_CHIP_W5500     = 7,  /* SPI Ethernet (a board.json "network" entry) */
+    CQ_CHIP_RV3028    = 8,  /* I2C battery-backed RTC */
+    CQ_CHIP_DS3231    = 9   /* I2C battery-backed RTC */
+} cq_chip_t;
 
 /* Pin slots of a peripheral, by kind (CQ_PIN_NONE if not wired):
  *   UART: [0] TX, [1] RX, [2] RTS or RS-485 DE/RE, [3] CTS
@@ -111,6 +129,8 @@ typedef struct {
     uint32_t    default_rate;           /* UART baud, CAN bit rate, SPI / I2C clock in Hz */
     uint16_t    flags;                  /* CQ_PERIPH_* */
     uint16_t    bus;                    /* index of the SPI / I2C row this device sits on, or 0xFFFF */
+    uint16_t    chip;                   /* cq_chip_t; CQ_CHIP_NONE for an on-chip unit */
+    uint16_t    address;                /* I2C address of the chip, or chips in an SPI chain */
     const char *name;                   /* "COM1", "RS485_1", "CAN1" */
 } cq_periph_t;
 
