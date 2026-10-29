@@ -1,10 +1,19 @@
 # SPDX-FileCopyrightText: 2026 The CQOENCE Authors
 # SPDX-License-Identifier: Apache-2.0
 
-idf_component_register(SRCS "tusb_ncm_main.c" "web_server.c" "js_runtime.c" "js_bindings.c" "js_hal_bindings.c" "device_settings.c"
+# With CONFIG_ST_RUNTIME_SDK the PLC runs on the CQOENCE SDK (component cq_sdk);
+# otherwise on the older runtime below (js_runtime.c and its bindings).
+set(main_srcs "tusb_ncm_main.c" "web_server.c" "device_settings.c")
+set(main_embed "")
+if(NOT CONFIG_ST_RUNTIME_SDK)
+    list(APPEND main_srcs "js_runtime.c" "js_bindings.c" "js_hal_bindings.c")
+    set(main_embed "js/host.js")
+endif()
+
+idf_component_register(SRCS ${main_srcs}
                        INCLUDE_DIRS ""
-                       PRIV_REQUIRES esp_http_server esp_netif esp_timer jerryscript nvs_flash
-                       EMBED_TXTFILES "js/host.js"
+                       PRIV_REQUIRES esp_http_server esp_netif esp_timer jerryscript nvs_flash cq_sdk
+                       EMBED_TXTFILES ${main_embed}
                        )
 
 # The www LittleFS image is assembled in the build directory on every build:

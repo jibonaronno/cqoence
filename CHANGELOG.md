@@ -28,6 +28,11 @@ IDE's toolbar; `test/version.test.js` keeps the three equal. The board itself is
   scan I/O on the board table), `sdk/os` (pthreads, BSD sockets), `sdk/ports/posix` (a CQOENCE PLC
   on a Linux PC emulating HLPD-V1 or V2, with the IDE at `http://localhost:8080/ide/`), and the
   port conformance kit `sdk/tools/cq-port-test.js`.
+- **SDK step S4 (written, first board build pending): the ESP32-S3 port.** `espusbncm` runs the
+  PLC on the SDK by default (menuconfig, with the older runtime as fallback): the chosen model's
+  board table drives the GPIOs, ADC1 and, for HLPD-V2, the TCA9555 I/O expanders
+  (`sdk/drivers/cq_ioexp.c`); PLC files on a new 1 MB `plc` LittleFS partition; NVRAM in NVS; the
+  task watchdog guards the scan. `sdk/os/cq_os_freertos.c` for every FreeRTOS port.
 - **The device reports its hardware model** (`info` command): the IDE selects it on connect and
   locks the Model list while connected; older firmware is handled quietly.
 - **Fixed: long non-ASCII text from the device was cut.** JerryScript 3.0.0's UTF-8 copy returns

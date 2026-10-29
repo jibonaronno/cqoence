@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+# SPDX-License-Identifier: Apache-2.0
+
+menu "CQOENCE SDK (ESP32-S3 port)"
+    depends on ST_RUNTIME_SDK
+
+    choice CQ_BOARD
+        prompt "Hardware model"
+        default CQ_BOARD_HLPD_V1
+        help
+            The board table compiled into the firmware (sdk/boards/<model>/board.c).
+            The device reports this model to the IDE, which selects it.
+
+        config CQ_BOARD_HLPD_V1
+            bool "cQoence HLPD-V1 (ESP32-S3, I/O only)"
+        config CQ_BOARD_HLPD_V2
+            bool "cQoence HLPD-V2 (DI / DO on TCA9555 expanders, RS-485, CAN, Ethernet)"
+    endchoice
+
+endmenu

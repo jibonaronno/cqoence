@@ -1,4 +1,21 @@
+# SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+# SPDX-License-Identifier: Apache-2.0
+
 menu "ST PLC runtime"
+
+    config ST_RUNTIME_SDK
+        bool "Run the PLC on the CQOENCE SDK"
+        default y
+        help
+            The PLC runs on the SDK's C core (sdk/core, sdk/ports/esp32s3/cq_sdk):
+            the board table of the chosen hardware model drives the GPIOs, the
+            ADC and the I/O expanders around every scan, PLC files live on the
+            "plc" LittleFS partition, the task watchdog guards the scan, and the
+            device reports its model to the IDE. Menu "CQOENCE SDK" chooses the
+            model.
+
+            Off: the older runtime of this folder (js_runtime.c), which runs the
+            engine without hardware I/O; kept as a fallback during the move.
 
     config ST_JS_BUNDLE_PATH
         string "ST engine bundle path"
@@ -26,6 +43,7 @@ menu "ST PLC runtime"
 
     config ST_RUNTIME_SELFTEST
         bool "Run engine self-tests at boot"
+        depends on !ST_RUNTIME_SDK
         default n
         help
             Copies the engine test bundles to /littlefs/selftest/, runs them

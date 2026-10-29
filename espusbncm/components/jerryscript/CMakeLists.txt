@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+# SPDX-License-Identifier: Apache-2.0
+
 # JerryScript engine (jerry-core only) compiled directly with the ESP-IDF toolchain.
 #
 # The pinned upstream release is downloaded once into this directory (like
@@ -41,8 +44,15 @@ endif()
 set(JERRY_CORE "${JERRY_ROOT}/jerry-core")
 file(GLOB_RECURSE JERRY_CORE_SRCS "${JERRY_CORE}/*.c")
 
+# The JerryScript port API: the SDK core has its own (sdk/core/cq_jerry_port.c)
+# when CONFIG_ST_RUNTIME_SDK is on; the older runtime uses port/jerry_port_esp.c.
+set(JERRY_PORT_SRCS "")
+if(NOT CONFIG_ST_RUNTIME_SDK)
+    set(JERRY_PORT_SRCS "port/jerry_port_esp.c")
+endif()
+
 idf_component_register(
-    SRCS ${JERRY_CORE_SRCS} "port/jerry_port_esp.c"
+    SRCS ${JERRY_CORE_SRCS} ${JERRY_PORT_SRCS}
     INCLUDE_DIRS "${JERRY_CORE}/include" "port/include"
     PRIV_INCLUDE_DIRS
         "${JERRY_CORE}"

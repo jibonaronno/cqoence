@@ -14,6 +14,21 @@ The firmware also runs the IEC 61131-3 ST engine (`../jsengine/st-engine`) insid
 
 Target: ESP32-S3 with octal PSRAM (N16R8). The JavaScript heap lives in PSRAM.
 
+## The PLC runtime: CQOENCE SDK (default) or the older runtime
+
+By default (menuconfig **ST PLC runtime → Run the PLC on the CQOENCE SDK**) the PLC runs on the
+SDK's C core through the ESP32-S3 port in `../sdk/ports/esp32s3/cq_sdk` (added to the build by
+`EXTRA_COMPONENT_DIRS` in `CMakeLists.txt`): the board table of the chosen hardware model
+(**Component config → CQOENCE SDK → Hardware model**: cQoence HLPD-V1 or HLPD-V2) drives the GPIOs,
+the ADC and the I/O expanders around every scan, PLC files live on the `plc` partition, the task
+watchdog guards the scan, and the device reports its model to the IDE. Build, flash and test steps:
+`../sdk/ports/esp32s3/README.md`.
+
+With that option off, the older runtime of this folder runs instead (`main/js_runtime.c`,
+`js_bindings.c`, `js_hal_bindings.c`, `main/js/host.js`, `components/jerryscript/port/`): the
+engine without hardware I/O. It stays as a fallback during the move; the sections below describe
+it where they name those files.
+
 ## Licence
 
 Apache-2.0 (root `LICENSE`); CQOENCE is a trademark (root `TRADEMARKS.md`). New files start with

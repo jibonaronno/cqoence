@@ -9,10 +9,11 @@ The SDK lets you build a CQOENCE PLC on your own hardware. You write a **port** 
 microcontroller family and a **board file** for your PCB; the ST / ladder engine, the web IDE and
 the protocol stay exactly the same on every target.
 
-Status: **steps S0–S3 of `../19.PLC SDK Plan.md`**: the C interfaces (drafts for review), the
+Status: **steps S0–S4 of `../19.PLC SDK Plan.md`**: the C interfaces (drafts for review), the
 JavaScript glue (`js/`), the hardware models (`boards/`, `tools/cq-board.js`), the C core
-(`core/`, `os/`) and the **PC port** (`ports/posix`) work and are tested; the ESP32-S3 port, the
-porting guide and the other ports come in steps S4–S6.
+(`core/`, `os/`), the I/O expander driver (`drivers/`) and the **PC port** (`ports/posix`) work and
+are tested; the **ESP32-S3 port** (`ports/esp32s3`) is written and waits for its first build on
+real ESP-IDF; peripheral function blocks, the porting guide and the other ports come in S5–S6.
 
 Try it on a PC (Linux, `gcc`, `make`, Node.js 22):
 
@@ -83,7 +84,9 @@ continues from there.
 | `os/cq_os_posix.c`, `os/cq_net_bsd.c` | `cq_os.h` on pthreads, `cq_net.h` on BSD sockets | S3 |
 | `ports/posix/` | the PC port: any model with simulated pins, the IDE over HTTP / WebSocket (`ports/posix/README.md`) | S3 |
 | `tools/cq-port-test.js` | the port conformance kit: checks a device over the IDE protocol | S3 |
-| `ports/esp32s3/` | the ESP32-S3 port (today's `espusbncm` firmware moves onto it) | S4 |
+| `drivers/cq_ioexp.c` | I/O expanders (TCA9555, MCP23017) for every port, through `cq_port_i2c_*`; tested against simulated chips (`drivers/test/`) | S4 |
+| `os/cq_os_freertos.c` | `cq_os.h` on FreeRTOS (ESP-IDF, STM32, RP2350) | S4 |
+| `ports/esp32s3/` | the ESP32-S3 port, an ESP-IDF component used by `espusbncm` (`ports/esp32s3/README.md`) | S4 |
 | `ports/template/`, `PORTING.md`, `ports/stm32/`, `ports/rp2350/` | porting guide, template, outlines | S6 |
 | `services/` | communication: Modbus TCP / RTU, CAN / CANopen, OPC UA, DNP3 | S7 |
 

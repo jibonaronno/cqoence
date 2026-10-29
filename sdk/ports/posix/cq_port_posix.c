@@ -11,8 +11,8 @@
  * live in a directory, NVRAM in a file, calendar time from the system clock.
  *
  * Optional groups not offered here (UART, CAN, SPI, I2C, IP interfaces,
- * restart) are left out of cq_port_caps(); their functions are not defined,
- * since the core only calls them through those capabilities' users.
+ * restart) are left out of cq_port_caps(); the I2C functions exist only as
+ * stubs for the expander driver, which an emulator never starts.
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -413,4 +413,20 @@ cq_err_t cq_port_random(void *buf, size_t len)
     size_t n = fread(buf, 1, len, f);
     fclose(f);
     return n == len ? CQ_OK : CQ_EIO;
+}
+
+/* ------------------------------------------------- I2C (not on the PC) */
+
+cq_err_t cq_port_i2c_open(const cq_periph_t *p, uint32_t clock_hz)
+{
+    (void)p;
+    (void)clock_hz;
+    return CQ_ENOTSUP;
+}
+
+cq_err_t cq_port_i2c_transfer(const cq_periph_t *p, uint8_t addr, const uint8_t *tx, uint32_t tx_len,
+                              uint8_t *rx, uint32_t rx_len, uint32_t timeout_ms)
+{
+    (void)p; (void)addr; (void)tx; (void)tx_len; (void)rx; (void)rx_len; (void)timeout_ms;
+    return CQ_ENOTSUP;
 }

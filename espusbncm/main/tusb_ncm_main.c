@@ -27,8 +27,14 @@
 #include "tinyusb_net.h"
 
 #include "device_settings.h"
-#include "js_runtime.h"
+#include "sdkconfig.h"
 #include "web_server.h"
+#if CONFIG_ST_RUNTIME_SDK
+#include "cq_port.h"
+#include "cq_port_esp32s3.h"
+#else
+#include "js_runtime.h"
+#endif
 
 static const char *TAG = "USB_NCM";
 
@@ -138,6 +144,15 @@ static esp_err_t mount_web_filesystem(void)
     return ESP_OK;
 }
 
+#if CONFIG_ST_RUNTIME_SDK
+// /ws messages to the SDK core's inbox (it copies the text).
+static esp_err_t ws_to_core(const char *data, size_t len)
+{
+    cq_core_receive(data, len);
+    return ESP_OK;
+}
+#endif
+
 static esp_err_t start_usb_network(void)
 {
     esp_err_t ret;
@@ -217,6 +232,18 @@ void app_main(void)
         return;
     }
 
+#if CONFIG_ST_RUNTIME_SDK
+    // The PLC on the CQOENCE SDK: the board table drives the I/O, the IDE
+    // link is the web server's /ws broadcast.
+    cq_esp32s3_set_transport(web_server_broadcast);
+    cq_err_t cq_err = cq_core_start(&cq_board);
+    if (cq_err != CQ_OK) {
+        ESP_LOGE(TAG, "PLC start failed: %s", cq_err_name(cq_err));
+    } else {
+        ESP_LOGI(TAG, "PLC: %s (%s)", cq_board.model, cq_board.name);
+    }
+    web_server_ws_receiver_t ws_receiver = ws_to_core;
+#else
     const js_runtime_config_t js_config = {
         .bundle_path = CONFIG_ST_JS_BUNDLE_PATH,
         .send = web_server_broadcast,
@@ -225,6 +252,8 @@ void app_main(void)
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "JS runtime start failed: %s", esp_err_to_name(ret));
     }
+    web_server_ws_receiver_t ws_receiver = js_runtime_post;
+#endif
 
     ret = start_usb_network();
     if (ret != ESP_OK) {
@@ -232,7 +261,7 @@ void app_main(void)
         return;
     }
 
-    ret = web_server_start(WEB_MOUNT_POINT, js_runtime_post);
+    ret = web_server_start(WEB_MOUNT_POINT, ws_receiver);
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "Web server start failed: %s", esp_err_to_name(ret));
         return;

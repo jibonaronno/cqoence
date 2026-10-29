@@ -63,6 +63,9 @@ cq_err_t cq_os_task_create(cq_os_task_t *task, const char *name, cq_os_task_fn f
 void cq_os_task_delete(cq_os_task_t task);
 
 void cq_os_sleep_ms(uint32_t ms);
+
+/* Let lower-priority tasks run for a moment (on FreeRTOS one tick, so the idle
+ * task and its watchdog run during long JavaScript work). */
 void cq_os_yield(void);
 
 /* --------------------------------------------------------------- queues */

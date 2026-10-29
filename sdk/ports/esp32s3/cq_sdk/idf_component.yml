@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+# SPDX-License-Identifier: Apache-2.0
+# IDF Component Manager manifest
+dependencies:
+  joltwallet/littlefs:
+    version: "^1.22.3"

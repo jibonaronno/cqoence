@@ -11,10 +11,12 @@
  * The image is little-endian, like the engine's (engine-js/image.js): %IW2 is
  * bytes 4 (low) and 5 (high). CQ_CH_INVERT is applied here, so the port only
  * ever sees electrical levels. Rows on an I/O expander go to the expander
- * driver (sdk/drivers, not written yet) unless the port is an emulator.
+ * driver (sdk/drivers/cq_ioexp.c) unless the port is an emulator, which
+ * simulates every channel itself.
  */
 
 #include "cq_core_internal.h"
+#include "cq_ioexp.h"
 
 static const cq_board_t *s_board;
 static bool s_emulator;
@@ -41,14 +43,18 @@ void cq_io_init(const cq_board_t *board, bool emulator)
     s_board = board;
     s_emulator = emulator;
     s_errors = 0;
-    unsigned skipped = 0;
-    for (uint16_t i = 0; i < board->channel_count; i++) {
-        skipped += on_port(&board->channels[i]) ? 0 : 1;
+    if (!emulator) {
+        cq_err_t err = cq_ioexp_init(board);
+        if (err != CQ_OK) {
+            cq_core_log("I/O expanders: %s", cq_err_name(err));
+        }
     }
-    if (skipped > 0) {
-        cq_core_log("%u channels sit on I/O expanders: not driven yet (the expander drivers come with "
-                    "the ESP32-S3 port)", skipped);
-    }
+}
+
+/* Expander row of a channel (its `expander` field is row + 1). */
+static uint16_t expander_row(const cq_channel_t *c)
+{
+    return (uint16_t)(c->expander - 1u);
 }
 
 static int32_t get_word(const uint8_t *image, const cq_channel_t *c)
@@ -80,12 +86,17 @@ void cq_io_scan_in(uint8_t *image, size_t len)
     }
     for (uint16_t i = 0; i < s_board->channel_count; i++) {
         const cq_channel_t *c = &s_board->channels[i];
-        if (c->area != CQ_AREA_I || !on_port(c) || (size_t)c->byte + c->bytes > len) {
+        if (c->area != CQ_AREA_I || (size_t)c->byte + c->bytes > len) {
             continue;
         }
         if (c->kind == CQ_CH_DI) {
             bool level = false;
-            cq_err_t err = cq_port_di_read(c, &level);
+            cq_err_t err = CQ_OK;
+            if (on_port(c)) {
+                err = cq_port_di_read(c, &level);
+            } else {
+                level = cq_ioexp_get(expander_row(c), (uint8_t)c->pin);
+            }
             count_error(err, c, "read");
             if (err != CQ_OK) {
                 continue;
@@ -96,7 +107,7 @@ void cq_io_scan_in(uint8_t *image, size_t len)
             } else {
                 image[c->byte] = (uint8_t)(image[c->byte] & ~(1u << c->bit));
             }
-        } else if (c->kind == CQ_CH_AI) {
+        } else if (c->kind == CQ_CH_AI && on_port(c)) {
             int32_t raw = 0;
             cq_err_t err = cq_port_ai_read(c, &raw);
             count_error(err, c, "read");
@@ -114,16 +125,22 @@ void cq_io_scan_out(const uint8_t *image, size_t len)
     }
     for (uint16_t i = 0; i < s_board->channel_count; i++) {
         const cq_channel_t *c = &s_board->channels[i];
-        if (c->area != CQ_AREA_Q || !on_port(c) || (size_t)c->byte + c->bytes > len) {
+        if (c->area != CQ_AREA_Q || (size_t)c->byte + c->bytes > len) {
             continue;
         }
         if (c->kind == CQ_CH_DO) {
             bool on = (image[c->byte] >> c->bit) & 1u;
-            count_error(cq_port_do_write(c, (c->flags & CQ_CH_INVERT) ? !on : on), c, "write");
-        } else if (c->kind == CQ_CH_AO) {
+            bool level = (c->flags & CQ_CH_INVERT) ? !on : on;
+            if (on_port(c)) {
+                count_error(cq_port_do_write(c, level), c, "write");
+            } else {
+                cq_ioexp_set(expander_row(c), (uint8_t)c->pin, level);
+            }
+        } else if (c->kind == CQ_CH_AO && on_port(c)) {
             count_error(cq_port_ao_write(c, get_word(image, c)), c, "write");
         }
     }
+    cq_ioexp_kick();                 /* the expanders follow right after the scan */
 }
 
 void cq_io_safe(void)
@@ -133,14 +150,17 @@ void cq_io_safe(void)
     }
     for (uint16_t i = 0; i < s_board->channel_count; i++) {
         const cq_channel_t *c = &s_board->channels[i];
-        if (!on_port(c)) {
-            continue;
-        }
         if (c->kind == CQ_CH_DO) {
             bool on = c->safe != 0;
-            count_error(cq_port_do_write(c, (c->flags & CQ_CH_INVERT) ? !on : on), c, "safe");
-        } else if (c->kind == CQ_CH_AO) {
+            bool level = (c->flags & CQ_CH_INVERT) ? !on : on;
+            if (on_port(c)) {
+                count_error(cq_port_do_write(c, level), c, "safe");
+            } else {
+                cq_ioexp_set(expander_row(c), (uint8_t)c->pin, level);
+            }
+        } else if (c->kind == CQ_CH_AO && on_port(c)) {
             count_error(cq_port_ao_write(c, c->safe), c, "safe");
         }
     }
+    cq_ioexp_kick();
 }
