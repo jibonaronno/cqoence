@@ -36,8 +36,10 @@ dies (`CQ_CAP_POWER_FAIL`).
 | OPC UA security (sign / encrypt) | hardware random source; spare RAM for TLS | `CQ_CAP_RANDOM` |
 | DNP3 events, OPC UA time stamps, `DT` / `TOD` | calendar clock; battery-backed recommended, else SNTP | `CQ_CAP_RTC` (`CQ_CAP_RTC_BATTERY`) |
 
-Notes by family: the ESP32-S3 has no Ethernet MAC (use SPI Ethernet or Wi-Fi) and its TWAI CAN
-controller is classic CAN only (no CAN FD). The RP2350 has no CAN controller (use one on SPI).
+Notes by family: the ESP32-S3 has no Ethernet MAC (use SPI Ethernet or Wi-Fi) and has a single
+TWAI CAN controller, classic CAN only (no CAN FD); a second CAN channel or CAN FD needs a controller
+on SPI. CAN FD is per channel: the board marks a channel `"fd": true` only when its controller and
+transceiver both support it. The RP2350 has no CAN controller (use one on SPI).
 OPC UA and DNP3 are heavy: possible on an ESP32-S3 with small profiles, comfortable on Linux.
 
 ## Supported microcontroller families

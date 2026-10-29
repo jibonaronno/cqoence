@@ -100,6 +100,8 @@ typedef enum {
 #define CQ_PERIPH_RS485     0x0001u   /* UART wired to an RS-485 transceiver */
 #define CQ_PERIPH_TERM      0x0002u   /* bus termination resistor switchable by pin (board-specific) */
 #define CQ_PERIPH_ISOLATED  0x0004u   /* galvanically isolated transceiver (information for the IDE) */
+#define CQ_PERIPH_CAN_FD    0x0008u   /* this CAN channel is wired for CAN FD (controller and transceiver);
+                                         the board author sets it, the port must offer CQ_CAP_CAN_FD */
 
 typedef struct {
     uint8_t     kind;                   /* cq_periph_kind_t */
