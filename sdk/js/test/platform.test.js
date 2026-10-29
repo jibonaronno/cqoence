@@ -184,3 +184,21 @@ test("st-runtime.js + cq-sdk.js + host.js run in a bare context (as in JerryScri
   assert.equal(out.pins.out, 2);
   assert.equal(out.safe, 1);
 });
+
+test("the info command reports the device and its hardware model (M3)", () => {
+  const cq = fakeCq();
+  cq.board = { profile: "hlpd-v2", title: "cQoence HLPD-V2" };
+  const platform = createPlatform(engine, cq, { cycleTimeMs: 10 });
+  command(platform, "info");
+  const info = cq.sent.find(e => e.evt === "info");
+  assert.deepEqual(info.board, { profile: "hlpd-v2", title: "cQoence HLPD-V2" });
+  assert.equal(info.device.abi, 1);
+  assert.equal(info.device.chipId, "0011AABBCCDD");
+
+  // The IDE's simulator (a Runtime without the platform) answers too, with no device.
+  const sent = [];
+  const runtime = new engine.Runtime({ clock: () => 0 });
+  const protocol = new engine.Protocol(runtime, text => sent.push(JSON.parse(text)));
+  protocol.handle(JSON.stringify({ cmd: "info" }));
+  assert.deepEqual(sent, [{ evt: "info", device: null, board: null }]);
+});

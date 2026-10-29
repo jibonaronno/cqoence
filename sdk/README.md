@@ -9,9 +9,18 @@ The SDK lets you build a CQOENCE PLC on your own hardware. You write a **port** 
 microcontroller family and a **board file** for your PCB; the ST / ladder engine, the web IDE and
 the protocol stay exactly the same on every target.
 
-Status: **steps S0–S2 of `../19.PLC SDK Plan.md`**: the C interfaces are drafted for review, the
-JavaScript glue (`js/`) works and is tested, and the hardware models are board files with their
-generator (`boards/`, `tools/cq-board.js`); the C core and the ports come in steps S3–S6.
+Status: **steps S0–S3 of `../19.PLC SDK Plan.md`**: the C interfaces (drafts for review), the
+JavaScript glue (`js/`), the hardware models (`boards/`, `tools/cq-board.js`), the C core
+(`core/`, `os/`) and the **PC port** (`ports/posix`) work and are tested; the ESP32-S3 port, the
+porting guide and the other ports come in steps S4–S6.
+
+Try it on a PC (Linux, `gcc`, `make`, Node.js 22):
+
+```bash
+cd sdk/ports/posix && make && ./build/hlpd-v1/cq-plc
+```
+
+Then open http://localhost:8080/ide/ (details in `ports/posix/README.md`).
 
 ## The layers
 
@@ -70,7 +79,10 @@ continues from there.
 | `boards/<id>/board.json` | one hardware model each: cQoence HLPD-V1 … V5 (format: `boards/README.md`) | S2 |
 | `boards/<id>/board.c`, `PINOUT.md` | generated: the firmware's board table, the pinout page | S2 |
 | `tools/cq-board.js` | checks the board files and generates the files above and the IDE's model list | S2 |
-| `core/`, `os/`, `ports/posix/` | the C core, the OS layers, the PC port | S3 |
+| `core/` | the C core: start-up and PLC task (`cq_core.c`), the `cq` object (`cq_bindings.c`), scan I/O on the board table (`cq_io.c`), the JerryScript port API (`cq_jerry_port.c`) | S3 |
+| `os/cq_os_posix.c`, `os/cq_net_bsd.c` | `cq_os.h` on pthreads, `cq_net.h` on BSD sockets | S3 |
+| `ports/posix/` | the PC port: any model with simulated pins, the IDE over HTTP / WebSocket (`ports/posix/README.md`) | S3 |
+| `tools/cq-port-test.js` | the port conformance kit: checks a device over the IDE protocol | S3 |
 | `ports/esp32s3/` | the ESP32-S3 port (today's `espusbncm` firmware moves onto it) | S4 |
 | `ports/template/`, `PORTING.md`, `ports/stm32/`, `ports/rp2350/` | porting guide, template, outlines | S6 |
 | `services/` | communication: Modbus TCP / RTU, CAN / CANopen, OPC UA, DNP3 | S7 |
@@ -91,8 +103,8 @@ The ST program uses them two ways:
 
 1. Check your board against `REQUIREMENTS.md`.
 2. Copy `ports/template/` to `ports/<your-mcu>/`.
-3. Implement the required functions of `cq_port.h`: init, info, clock, heap, transport, digital
-   I/O, watchdog. Link `os/cq_os_freertos.c` (or write `cq_os_<rtos>.c`).
+3. Implement the required functions of `cq_port.h`: init, info, clock, heap, the three scripts
+   (`cq_port_script_load`), transport, digital I/O, watchdog. `ports/posix` is a complete example. Link `os/cq_os_freertos.c` (or write `cq_os_<rtos>.c`).
 4. Write `boards/<your-board>/board.json` and generate its table with `tools/cq-board.js`.
 5. Call `cq_core_start(&cq_board)` from your `main`.
 6. Add optional groups when you need them: analog, file store, NVRAM, UART. Announce each one in

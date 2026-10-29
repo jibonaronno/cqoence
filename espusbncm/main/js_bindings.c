@@ -1,9 +1,13 @@
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
 /*
  * Native functions exposed to JavaScript (see js_bindings.h).
  */
 
 #include "js_bindings.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -14,13 +18,39 @@
 
 static js_bindings_send_fn s_send;
 
+// CESU-8 -> UTF-8 in place (the output is never longer): only characters
+// outside the BMP differ, written by CESU-8 as two 3-byte surrogates.
+static size_t cesu8_to_utf8(unsigned char *s, size_t n)
+{
+    size_t out = 0;
+    for (size_t i = 0; i < n;) {
+        if (i + 5 < n && s[i] == 0xED && (s[i + 1] & 0xF0) == 0xA0 && s[i + 3] == 0xED && (s[i + 4] & 0xF0) == 0xB0) {
+            uint32_t hi = 0xD000u | ((uint32_t)(s[i + 1] & 0x3F) << 6) | (s[i + 2] & 0x3F);
+            uint32_t lo = 0xD000u | ((uint32_t)(s[i + 4] & 0x3F) << 6) | (s[i + 5] & 0x3F);
+            uint32_t cp = 0x10000u + ((hi - 0xD800u) << 10) + (lo - 0xDC00u);
+            s[out++] = (unsigned char)(0xF0 | (cp >> 18));
+            s[out++] = (unsigned char)(0x80 | ((cp >> 12) & 0x3F));
+            s[out++] = (unsigned char)(0x80 | ((cp >> 6) & 0x3F));
+            s[out++] = (unsigned char)(0x80 | (cp & 0x3F));
+            i += 6;
+        } else {
+            s[out++] = s[i++];
+        }
+    }
+    return out;
+}
+
 // Copies a string value to a new UTF-8 buffer (PSRAM preferred). Caller frees.
+// Copied as CESU-8 and converted here: JerryScript 3.0.0's own UTF-8 copy
+// returns its size cast to one byte, so a non-ASCII string over 255 bytes
+// (an event with a non-English comment, a file) came out cut to size % 256.
 static char *string_to_utf8(jerry_value_t value, jerry_size_t *out_size)
 {
-    jerry_size_t size = jerry_string_size(value, JERRY_ENCODING_UTF8);
+    jerry_size_t size = jerry_string_size(value, JERRY_ENCODING_CESU8);
     char *buffer = heap_caps_malloc_prefer(size + 1, 2, MALLOC_CAP_SPIRAM, MALLOC_CAP_DEFAULT);
     if (buffer != NULL) {
-        size = jerry_string_to_buffer(value, JERRY_ENCODING_UTF8, (jerry_char_t *)buffer, size);
+        size = jerry_string_to_buffer(value, JERRY_ENCODING_CESU8, (jerry_char_t *)buffer, size);
+        size = (jerry_size_t)cesu8_to_utf8((unsigned char *)buffer, size);
         buffer[size] = '\0';
         *out_size = size;
     }

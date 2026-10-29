@@ -1,0 +1,4 @@
+# SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+# SPDX-License-Identifier: Apache-2.0
+build/
+cq-plc-data/

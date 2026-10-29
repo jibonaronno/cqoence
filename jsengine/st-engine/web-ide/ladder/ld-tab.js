@@ -171,6 +171,10 @@
       this.profile = next;
       storage(PROFILE_KEY, next.profile);
       if (select) select.value = next.profile;
+      if (record && this.deviceModel && next.profile !== this.deviceModel) {
+        if (select) select.value = this.deviceModel;
+        return;
+      }
       const meta = this.project.meta || {};
       if (record && meta.hardware !== next.profile) {
         this.change("set the hardware model", project => {
@@ -183,6 +187,46 @@
       }
     }
 
+    // The connected device says which model it is (M3): select it and lock
+    // the list while connected; warn if the open file was set to another one.
+    onDeviceInfo(info) {
+      if (this.ide.target !== "ws") return;
+      const board = info.board;
+      if (!board || !board.profile) return;
+      const p = ioprofile.find(board.profile);
+      const name = board.title || board.profile;
+      if (!p) {
+        this.app.console.log(`The device is a ${name}, a model this IDE does not know yet; keeping ${this.profile.title}.`, "warn");
+        return;
+      }
+      if (!ioprofile.isAvailable(p)) {
+        this.app.console.log(`The device is a ${p.title}, listed here as planned; keeping ${this.profile.title}.`, "warn");
+        return;
+      }
+      this.selectModel(p.profile, false);
+      this.deviceModel = p.profile;
+      const select = $("hwModel");
+      if (select) {
+        select.disabled = true;
+        select.title = `Set by the connected device (${p.title})`;
+      }
+      const fileModel = this.project.meta && this.project.meta.hardware;
+      const fileProfile = fileModel ? ioprofile.find(fileModel) : null;
+      if (fileProfile && fileProfile.profile !== p.profile) {
+        this.app.console.log(`Ladder: ${this.file.name} is set to ${fileProfile.title}, but the device is a ${p.title}. ` +
+          "The addresses are checked against the device's model.", "warn");
+      }
+    }
+
+    unlockModel() {
+      this.deviceModel = null;
+      const select = $("hwModel");
+      if (select) {
+        select.disabled = false;
+        select.title = "Hardware model: the I/O, addresses and simulator panel follow it";
+      }
+    }
+
     // A file that names its model (meta.hardware) selects it on open.
     applyFileModel(project) {
       const id = project.meta && project.meta.hardware;
@@ -192,6 +236,8 @@
         this.app.console.log(`Ladder: the file is for hardware model "${id}", which this IDE does not know; keeping ${this.profile.title}.`, "warn");
       } else if (!ioprofile.isAvailable(p)) {
         this.app.console.log(`Ladder: the file is for ${p.title}, which is only planned; keeping ${this.profile.title}.`, "warn");
+      } else if (this.deviceModel && p.profile !== this.deviceModel) {
+        this.app.console.log(`Ladder: the file is for ${p.title}; the connected device is a ${this.profile.title}, so that model stays.`, "warn");
       } else {
         this.selectModel(p.profile, false);
       }
@@ -658,6 +704,7 @@
         case "ide-state": {
           const targetChanged = message.target !== this.ide.target;
           this.ide = message;
+          if (this.deviceModel && (!message.connected || message.target !== "ws")) this.unlockModel();
           if (targetChanged) {
             this.image = {};
             this.inputs = {};
@@ -674,6 +721,9 @@
           return;
         case "ide-load":
           this.onLoad(message.src);
+          return;
+        case "info":
+          this.onDeviceInfo(message);
           return;
         case "running":
           if (this.runProblems.length) this.setRunProblems([]);

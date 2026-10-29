@@ -46,7 +46,7 @@ module.exports = {
 //   cq.millis()            monotonic milliseconds
 //   cq.send(text)          one JSON message to the IDE
 //   cq.info()              { port, chip, chipId, cpuMhz, psramBytes, flashBytes }
-//   cq.board               the board.json object of this hardware model
+//   cq.board               this hardware model's IDE profile (from its board table)
 //   cq.io.scanIn(bytes)    fill the %I bytes (Uint8Array) from the inputs: one call per scan
 //   cq.io.scanOut(bytes)   drive the outputs from the %Q bytes: one call per scan
 //   cq.io.safe()           every output to its `safe` value from board.json
@@ -115,10 +115,19 @@ function createPlatform(engine, cq, options) {
   const runtimeOptions = {
     clock: cq.millis,
     storage: cq.fs || null,
-    binding
+    binding,
+    // The "info" command: what this device is and its hardware model, so the
+    // IDE selects the model by itself (20.Hardware Models Plan.md, M3).
+    info: () => {
+      const i = typeof cq.info === "function" ? cq.info() : {};
+      return {
+        device: { abi: cq.abi, port: i.port, chip: i.chip, chipId: i.chipId, emulator: Boolean(i.emulator) },
+        board: cq.board || null
+      };
+    }
   };
   for (const key of Object.keys(DEFAULTS)) runtimeOptions[key] = DEFAULTS[key];
-  for (const key of Object.keys(opts)) if (key !== "send") runtimeOptions[key] = opts[key];
+  for (const key of Object.keys(opts)) if (key !== "send" && key !== "info") runtimeOptions[key] = opts[key];
 
   runtime = new engine.Runtime(runtimeOptions);
   const protocol = new engine.Protocol(runtime, send);

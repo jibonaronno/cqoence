@@ -14,7 +14,8 @@ const { FileService } = require("./files");
 class Runtime {
   // options: clock (required), binding | io, cycleTimeMs, budget, watchdogSteps,
   //          statsIntervalMs, onEvent, image | imageSize (words per area, default 4000),
-  //          storage (file adapter of the target, see files.js; without it fs* answer ENODEV)
+  //          storage (file adapter of the target, see files.js; without it fs* answer ENODEV),
+  //          info (function returning what the "info" command reports, see protocol.js)
   constructor(options = {}) {
     this.options = options;
     this.onEvent = options.onEvent || null;
@@ -195,6 +196,11 @@ class Runtime {
     const pending = this.pendingImage;
     this.pendingImage = [];
     for (const w of pending) this.image.writeWords(w.area, w.start, w.words);
+  }
+
+  info() {
+    const reported = typeof this.options.info === "function" ? this.options.info() : null;
+    return reported || { device: null, board: null };
   }
 
   getState() {

@@ -24,6 +24,15 @@ IDE's toolbar; `test/version.test.js` keeps the three equal. The board itself is
   checks them and generates the firmware's board table, the pinout pages and the IDE's model list.
   The IDE has a **Model** list in the toolbar (planned models greyed); a ladder file remembers its
   model in `meta.hardware`. Replaces `io-profiles/esp32s3-devkitc-1.js` and `tools/ladder-pinout.js`.
+- **SDK step S3: the C core and the PC port.** `sdk/core` (start-up, PLC task, the `cq` object,
+  scan I/O on the board table), `sdk/os` (pthreads, BSD sockets), `sdk/ports/posix` (a CQOENCE PLC
+  on a Linux PC emulating HLPD-V1 or V2, with the IDE at `http://localhost:8080/ide/`), and the
+  port conformance kit `sdk/tools/cq-port-test.js`.
+- **The device reports its hardware model** (`info` command): the IDE selects it on connect and
+  locks the Model list while connected; older firmware is handled quietly.
+- **Fixed: long non-ASCII text from the device was cut.** JerryScript 3.0.0's UTF-8 copy returns
+  its size as one byte, so an event or file over 255 bytes with non-ASCII text arrived cut to
+  `size % 256`. The ESP32-S3 firmware (`js_bindings.c`) and the SDK core now convert themselves.
 - **Timers pause while the PLC is STOPPED** (and while it is in error): TON / TOF / TP and task
   intervals continue on RUN from where they stopped. While paused in the debugger, time runs on.
 - Licence: Apache-2.0 (software), CERN-OHL-P-2.0 (hardware), CQOENCE trademark.

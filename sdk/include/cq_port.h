@@ -86,6 +86,9 @@ typedef struct {
     uint32_t    cpu_mhz;
     uint32_t    psram_bytes;    /* external RAM, 0 if none */
     uint32_t    flash_bytes;
+    uint8_t     emulator;       /* 1: a simulator (the PC port) that runs any board table: the core
+                                   then skips the board/port match and hands every channel, also
+                                   those on I/O expanders, to the port */
 } cq_port_info_t;
 
 /*
@@ -104,10 +107,20 @@ uint64_t cq_port_millis(void);
 /*
  * Memory for the JavaScript heap and engine context (about 1 MB with the
  * default heap; up to several MB). On MCUs this must come from PSRAM.
- * Called before cq_port_init. NULL if not enough memory.
+ * Called by the PLC task when the engine starts. NULL if not enough memory.
  */
 void *cq_port_heap_alloc(size_t bytes);
 void  cq_port_heap_free(void *block);
+
+/*
+ * The three scripts the PLC task runs, by name: "st-runtime.js" (the engine),
+ * "cq-sdk.js" (the SDK bundle) and "host.js" (sdk/js/host.js). The port
+ * returns the whole text, from flash, a file system or linked into the
+ * image; *text must stay valid until cq_port_script_free(*text). Called from
+ * the PLC task at start-up. CQ_ENOENT if a script is missing.
+ */
+cq_err_t cq_port_script_load(const char *name, const char **text, size_t *len);
+void     cq_port_script_free(const char *text);
 
 /* ===================================================== required: transport */
 
@@ -367,9 +380,11 @@ cq_err_t cq_port_restart(void);
 
 /*
  * cq_core_start: the port's entry point (app_main, main) calls this once.
- * It checks the board table against the port, allocates the JS heap, calls
- * cq_port_init, drives all outputs safe, loads the engine, starts the PLC
- * task, the watchdog and the transport. Returns only on a start-up error.
+ * It checks the board table against the port, calls cq_port_init, drives all
+ * outputs safe and starts the PLC task, which loads the scripts, starts the
+ * transport and the watchdog and then runs the scan. Returns CQ_OK once the
+ * PLC task runs (the caller's task may then end or do other work), or an
+ * error if the start failed.
  */
 cq_err_t cq_core_start(const cq_board_t *board);
 

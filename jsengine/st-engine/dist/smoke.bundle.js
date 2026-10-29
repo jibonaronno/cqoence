@@ -5305,7 +5305,8 @@ const { FileService } = require("./files");
 class Runtime {
   // options: clock (required), binding | io, cycleTimeMs, budget, watchdogSteps,
   //          statsIntervalMs, onEvent, image | imageSize (words per area, default 4000),
-  //          storage (file adapter of the target, see files.js; without it fs* answer ENODEV)
+  //          storage (file adapter of the target, see files.js; without it fs* answer ENODEV),
+  //          info (function returning what the "info" command reports, see protocol.js)
   constructor(options = {}) {
     this.options = options;
     this.onEvent = options.onEvent || null;
@@ -5486,6 +5487,11 @@ class Runtime {
     const pending = this.pendingImage;
     this.pendingImage = [];
     for (const w of pending) this.image.writeWords(w.area, w.start, w.words);
+  }
+
+  info() {
+    const reported = typeof this.options.info === "function" ? this.options.info() : null;
+    return reported || { device: null, board: null };
   }
 
   getState() {
@@ -5724,6 +5730,9 @@ module.exports = { FileService, createMemoryStorage, validName, byteLength, CHUN
 
   }, {"./limits":8}] /* engine-js/files.js */,
   [function (module, exports, require) {
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
 // JSON message protocol between the Web IDE and the runtime (see spec §4).
 // Transport-agnostic: the host passes incoming text to handle() and supplies
 // send(text) for outgoing messages (WebSocket on device, direct call in a
@@ -5759,6 +5768,13 @@ const COMMANDS = {
   write(runtime, message) {
     if (typeof message.var !== "string") throw new Error("write needs a var name");
     runtime.write(message.var, message.value);
+  },
+  // What the host is: { device: { port, chip, chipId, ... }, board: <its
+  // hardware model's IDE profile> } on an SDK target, { device: null } in the
+  // IDE's simulator. The IDE asks once per connection (20.Hardware Models
+  // Plan.md, M3).
+  info(runtime) {
+    runtime.emit(Object.assign({ evt: "info" }, runtime.info()));
   },
   state(runtime) {
     runtime.emit(Object.assign({ evt: "state" }, runtime.getState()));

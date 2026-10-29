@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
 // JSON message protocol between the Web IDE and the runtime (see spec §4).
 // Transport-agnostic: the host passes incoming text to handle() and supplies
 // send(text) for outgoing messages (WebSocket on device, direct call in a
@@ -33,6 +36,13 @@ const COMMANDS = {
   write(runtime, message) {
     if (typeof message.var !== "string") throw new Error("write needs a var name");
     runtime.write(message.var, message.value);
+  },
+  // What the host is: { device: { port, chip, chipId, ... }, board: <its
+  // hardware model's IDE profile> } on an SDK target, { device: null } in the
+  // IDE's simulator. The IDE asks once per connection (20.Hardware Models
+  // Plan.md, M3).
+  info(runtime) {
+    runtime.emit(Object.assign({ evt: "info" }, runtime.info()));
   },
   state(runtime) {
     runtime.emit(Object.assign({ evt: "state" }, runtime.getState()));

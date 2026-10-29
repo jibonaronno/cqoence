@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
 // ST PLC Web IDE. Talks to a device through a DeviceClient using the JSON
 // protocol of engine-js/protocol.js; the simulator runs the same engine
 // (st-runtime.js) in the page, so the UI cannot tell the two apart.
@@ -507,8 +510,10 @@
     setupTarget() {
       const target = $("target");
       const url = $("deviceUrl");
+      // Served by a PLC: from its address, or under /ide/ (also the SDK's PC
+      // port on localhost).
       const servedByDevice = location.protocol.startsWith("http") &&
-        !/^(localhost|127\.|\[::1\])/.test(location.hostname);
+        (!/^(localhost|127\.|\[::1\])/.test(location.hostname) || location.pathname.startsWith("/ide/"));
       url.value = servedByDevice ? `ws://${location.host}/ws` : "ws://192.168.20.1/ws";
       target.value = servedByDevice ? "ws" : "sim";
       target.addEventListener("change", () => this.connect());
@@ -535,6 +540,10 @@
           this.dirty = true;
           this.state = "empty";
           this.send({ cmd: "bp", lines: Array.from(this.breakpoints) });
+          // Which device and hardware model is this (M3)? Older firmware
+          // answers "Unknown command"; receive() handles that quietly.
+          this.infoPending = true;
+          this.send({ cmd: "info" });
         }
         this.refresh();
       };
@@ -715,7 +724,21 @@
             `cycle ${message.n}  ${message.timeMs.toFixed(2)} ms (max ${message.maxMs.toFixed(2)})` +
             (message.overruns ? `  overruns ${message.overruns}` : "");
           return;
+        case "info":
+          this.infoPending = false;
+          if (message.board && message.device) {
+            const d = message.device;
+            this.console.log(`Device: ${message.board.title || message.board.profile}` +
+              `${d.port ? ` (port ${d.port}${d.chip ? `, ${d.chip}` : ""}${d.chipId ? `, id ${d.chipId}` : ""})` : ""}` +
+              `${d.emulator ? ", emulated on a PC" : ""}.`, "ok");
+          }
+          return;
         case "error":
+          if (this.infoPending && !message.cmd && message.msg === "Unknown command") {
+            this.infoPending = false;
+            this.console.log("The device does not report its hardware model (older firmware): choose it in the toolbar.", "");
+            return;
+          }
           if (message.cmd === "imgRead" && this.imageRequests > 0) this.imageRequests--;
           if (message.cmd) {
             this.console.log(`${message.cmd}: ${message.msg}`, "error");
