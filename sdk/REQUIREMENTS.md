@@ -26,6 +26,20 @@ from the device, programs stored on the device. A board below these minimums is 
 Recommended: a supply-drop signal (power-fail input), so RETAIN data is saved before the supply
 dies (`CQ_CAP_POWER_FAIL`).
 
+## Communication hardware (optional, per protocol)
+
+| Protocol | Needs | Port capability |
+|---|---|---|
+| Modbus RTU, DNP3 serial | UART + RS-485 transceiver, DE/RE driven by the port | `CQ_CAP_UART`, `CQ_CAP_UART_RS485` |
+| Modbus TCP, OPC UA, DNP3 over IP | an IP interface (Ethernet MAC + PHY, SPI Ethernet such as W5500, Wi-Fi) | `CQ_CAP_NET` (sockets through `cq_net.h`) |
+| CAN, CANopen | a CAN controller (on-chip, or on SPI such as MCP2518FD) + transceiver | `CQ_CAP_CAN` (`CQ_CAP_CAN_FD`) |
+| OPC UA security (sign / encrypt) | hardware random source; spare RAM for TLS | `CQ_CAP_RANDOM` |
+| DNP3 events, OPC UA time stamps, `DT` / `TOD` | calendar clock; battery-backed recommended, else SNTP | `CQ_CAP_RTC` (`CQ_CAP_RTC_BATTERY`) |
+
+Notes by family: the ESP32-S3 has no Ethernet MAC (use SPI Ethernet or Wi-Fi) and its TWAI CAN
+controller is classic CAN only (no CAN FD). The RP2350 has no CAN controller (use one on SPI).
+OPC UA and DNP3 are heavy: possible on an ESP32-S3 with small profiles, comfortable on Linux.
+
 ## Supported microcontroller families
 
 | Family | Status | Notes |

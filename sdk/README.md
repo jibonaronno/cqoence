@@ -17,11 +17,14 @@ the JavaScript glue, the tools and the ports come in steps S1–S6.
 ```
 SOFT LAYER   IDE · compiler · VM · Runtime · Protocol · stdlib      jsengine/st-engine (unchanged)
 GLUE (JS)    host.js · platform.js · peripheral FBs                  sdk/js         (S1)
+SERVICES     Modbus TCP/RTU · CAN/CANopen · OPC UA · DNP3 (C tasks)   sdk/services   (S7)
 ════════════ globalThis.cq  (one fixed JavaScript API)
 GLUE (C)     JerryScript task · bindings · scan I/O · board table    sdk/core       (S3)
 ════════════ cq_port.h      (one fixed C interface, CQ_PORT_ABI 1)   sdk/include    (S0, draft)
              cq_os.h        (FreeRTOS / pthreads, written once)      sdk/os         (S3, S4)
+             cq_net.h       (sockets on BSD / lwIP, written once)    sdk/os         (S3, S4)
 PORT         clock · link to the IDE · pins · ADC · flash · UART      sdk/ports/<mcu> (S3, S4, S6)
+             RS-485 · CAN · SPI · I2C · IP interfaces · RTC · random
 BOARD        board.json: which pin is DI0, which ADC channel is AI0  sdk/boards/<name> (S2)
 ```
 
@@ -56,12 +59,26 @@ continues from there.
 | `include/cq_port.h` | the functions a port implements, and the three the core gives the port | S0 (draft) |
 | `include/cq_types.h` | the board table: `cq_channel_t`, `cq_periph_t`, `cq_board_t` | S0 (draft) |
 | `include/cq_os.h` | tasks, queues, mutexes, sleep: the only OS services the core uses | S0 (draft) |
+| `include/cq_net.h` | TCP / UDP sockets for the protocol services (non-blocking) | S0 (draft) |
 | `include/cq_err.h` | error codes; the same numbers reach ST through the FBs' `ERR` output | S0 (draft) |
 | `js/` | `host.js`, `platform.js`, peripheral function blocks | S1 |
 | `boards/`, `tools/cq-board.js` | board files and their generator | S2 |
 | `core/`, `os/`, `ports/posix/` | the C core, the OS layers, the PC port | S3 |
 | `ports/esp32s3/` | the ESP32-S3 port (today's `espusbncm` firmware moves onto it) | S4 |
 | `ports/template/`, `PORTING.md`, `ports/stm32/`, `ports/rp2350/` | porting guide, template, outlines | S6 |
+| `services/` | communication: Modbus TCP / RTU, CAN / CANopen, OPC UA, DNP3 | S7 |
+
+## Communication
+
+The port gives only the physical link (RS-485, CAN, IP interfaces, sockets through `cq_net.h`).
+The protocol stacks live once in `services/` and run in their own tasks, never inside the scan.
+The ST program uses them two ways:
+
+- **Function blocks** for what the program starts: Modbus master reads and writes, CANopen SDO,
+  OPC UA client calls.
+- **Mapping tables** for data others read and write at any time: Modbus slave registers ↔ `%MW`,
+  CANopen PDOs ↔ `%I` / `%Q`, OPC UA server variables, DNP3 points. The core exchanges this data
+  between scans, so the program sees a consistent image within one scan.
 
 ## Porting in brief (full guide in S6)
 

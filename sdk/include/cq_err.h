@@ -21,17 +21,21 @@ extern "C" {
 #endif
 
 typedef enum {
-    CQ_OK        = 0,   /* success */
-    CQ_EINVAL    = 1,   /* bad argument: unknown channel, length out of range, bad name */
-    CQ_ENOTSUP   = 2,   /* not supported by this port or board (see cq_port_caps) */
-    CQ_EIO       = 3,   /* hardware or driver error */
-    CQ_EBUSY     = 4,   /* the resource is in use; try again later */
-    CQ_ETIMEOUT  = 5,   /* an operation did not finish in time */
-    CQ_ENOENT    = 6,   /* no such file or entry */
-    CQ_ENOSPC    = 7,   /* storage or NVRAM full */
-    CQ_ENOMEM    = 8,   /* out of memory */
-    CQ_ERANGE    = 9,   /* value outside the channel's range */
-    CQ_EAGAIN    = 10   /* nothing available now (non-blocking read, full queue) */
+    CQ_OK           = 0,  /* success */
+    CQ_EINVAL       = 1,  /* bad argument: unknown channel, length out of range, bad name */
+    CQ_ENOTSUP      = 2,  /* not supported by this port or board (see cq_port_caps) */
+    CQ_EIO          = 3,  /* hardware or driver error */
+    CQ_EBUSY        = 4,  /* the resource is in use; try again later */
+    CQ_ETIMEOUT     = 5,  /* an operation did not finish in time */
+    CQ_ENOENT       = 6,  /* no such file or entry */
+    CQ_ENOSPC       = 7,  /* storage or NVRAM full */
+    CQ_ENOMEM       = 8,  /* out of memory */
+    CQ_ERANGE       = 9,  /* value outside the channel's range */
+    CQ_EAGAIN       = 10, /* nothing available now (non-blocking read, full queue) */
+    CQ_ENOTCONN     = 11, /* socket not connected, or the peer closed it */
+    CQ_ECONNREFUSED = 12, /* connection refused or unreachable */
+    CQ_EBUSOFF      = 13, /* CAN controller is bus-off */
+    CQ_EPROTO       = 14  /* malformed or unexpected data from the other side */
 } cq_err_t;
 
 /* "OK", "EINVAL", ... ; "EUNKNOWN" for a value not listed above. */

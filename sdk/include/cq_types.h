@@ -82,23 +82,34 @@ typedef struct {
 
 typedef enum {
     CQ_PERIPH_UART = 1,
-    CQ_PERIPH_I2C  = 2,     /* reserved for a later ABI version */
-    CQ_PERIPH_SPI  = 3      /* reserved for a later ABI version */
+    CQ_PERIPH_I2C  = 2,
+    CQ_PERIPH_SPI  = 3,
+    CQ_PERIPH_CAN  = 4
 } cq_periph_kind_t;
 
-/* Pin slots of a peripheral, by kind:
- *   UART: [0] TX, [1] RX, [2] RTS, [3] CTS (CQ_PIN_NONE if not wired)
+/* Pin slots of a peripheral, by kind (CQ_PIN_NONE if not wired):
+ *   UART: [0] TX, [1] RX, [2] RTS or RS-485 DE/RE, [3] CTS
  *   I2C:  [0] SDA, [1] SCL
- *   SPI:  [0] SCK, [1] MOSI, [2] MISO, [3] CS                         */
+ *   SPI:  [0] SCK, [1] MOSI, [2] MISO, [3] CS
+ *   CAN:  [0] TX, [1] RX, [2] transceiver standby (STB / S), [3] unused
+ * A CAN controller on SPI (no on-chip CAN) uses `bus` to name the SPI row
+ * and pins [3] for its interrupt line.                                    */
 #define CQ_PERIPH_PINS 4
+
+/* Peripheral flags. */
+#define CQ_PERIPH_RS485     0x0001u   /* UART wired to an RS-485 transceiver */
+#define CQ_PERIPH_TERM      0x0002u   /* bus termination resistor switchable by pin (board-specific) */
+#define CQ_PERIPH_ISOLATED  0x0004u   /* galvanically isolated transceiver (information for the IDE) */
 
 typedef struct {
     uint8_t     kind;                   /* cq_periph_kind_t */
-    uint8_t     unit;                   /* hardware unit: UART1 -> 1 */
+    uint8_t     unit;                   /* hardware unit: UART1 -> 1, TWAI0 -> 0 */
     uint16_t    index;                  /* position in cq_board_t.periphs; the ST FBs use it (PORT input) */
     cq_pin_t    pins[CQ_PERIPH_PINS];
-    uint32_t    default_baud;           /* UART: board default, e.g. 115200 */
-    const char *name;                   /* "COM1" */
+    uint32_t    default_rate;           /* UART baud, CAN bit rate, SPI / I2C clock in Hz */
+    uint16_t    flags;                  /* CQ_PERIPH_* */
+    uint16_t    bus;                    /* index of the SPI / I2C row this device sits on, or 0xFFFF */
+    const char *name;                   /* "COM1", "RS485_1", "CAN1" */
 } cq_periph_t;
 
 /* -------------------------------------------------------------------- board */
@@ -112,6 +123,7 @@ typedef struct {
     uint16_t            channel_count;
     const cq_periph_t  *periphs;
     uint16_t            periph_count;
+    uint8_t             net_count;      /* IP interfaces of board.json "network" (cq_port_net_*) */
     uint16_t            image_i_bytes;  /* highest %I byte used + 1 */
     uint16_t            image_q_bytes;  /* highest %Q byte used + 1 */
     const char         *json;           /* the board.json text, sent to the IDE (cq.board) */
