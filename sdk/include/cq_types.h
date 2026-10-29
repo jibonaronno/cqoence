@@ -1,0 +1,125 @@
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
+/*
+ * cq_types.h: the board table and the other data shared by the CQ core and a
+ * port.
+ *
+ * The board table (cq_board_t) is generated from boards/<name>/board.json by
+ * tools/cq-board.js and compiled into the firmware: never write it by hand.
+ * It is the only place where a process image address (%IX0.0, %QX0.3, %IW2)
+ * meets a physical pin. The core walks it every scan; the port receives one
+ * row (cq_channel_t) per call and only has to read or drive that pin.
+ *
+ * Example: the board.json entry
+ *   { "name": "DI0", "address": "%IX0.0", "pin": "GPIO8" }
+ * becomes the row
+ *   { .kind = CQ_CH_DI, .area = CQ_AREA_I, .byte = 0, .bit = 0, .bytes = 1,
+ *     .pin = 8, .index = 0, .name = "DI0" }
+ */
+
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* ------------------------------------------------------------------ channels */
+
+typedef enum {
+    CQ_CH_DI = 1,       /* digital input   -> one bit in %I */
+    CQ_CH_DO = 2,       /* digital output  <- one bit in %Q */
+    CQ_CH_AI = 3,       /* analog input    -> a word / double word in %I (raw ADC counts) */
+    CQ_CH_AO = 4        /* analog output   <- a word / double word in %Q (raw DAC counts or PWM duty) */
+} cq_channel_kind_t;
+
+typedef enum {
+    CQ_AREA_I = 0,      /* %I: inputs, written by the core before each scan */
+    CQ_AREA_Q = 1       /* %Q: outputs, read by the core after each scan */
+} cq_area_t;
+
+/* Channel flags. */
+#define CQ_CH_INVERT    0x0001u   /* digital: the core inverts the value (active-low wiring) */
+#define CQ_CH_SIGNED    0x0002u   /* analog: the raw value is signed (INT / DINT in the image) */
+
+/*
+ * Pin numbers are port-defined. tools/cq-board.js turns the pin name of
+ * board.json into this number with the port's rule, e.g.
+ *   ESP32-S3 / RP2350  "GPIO8" -> 8
+ *   STM32              "PA3"   -> CQ_PIN_STM32('A', 3) = 3
+ *   Linux              "gpiochip0/17" -> (0 << 8) | 17
+ */
+typedef uint16_t cq_pin_t;
+#define CQ_PIN_NONE         0xFFFFu
+#define CQ_PIN_STM32(port, n)   ((cq_pin_t)((((port) - 'A') << 4) | ((n) & 0x0F)))
+
+typedef struct {
+    uint8_t     kind;       /* cq_channel_kind_t */
+    uint8_t     area;       /* cq_area_t */
+    uint16_t    byte;       /* first byte of the channel in its area (%IW2 -> 4) */
+    uint8_t     bit;        /* bit number 0..7 for DI / DO, 0 for analog */
+    uint8_t     bytes;      /* 1 for DI / DO (one bit of that byte), 2 or 4 for analog */
+    cq_pin_t    pin;        /* physical pin (see above) */
+    uint8_t     unit;       /* analog: ADC / DAC / PWM unit number; 0 if unused */
+    uint8_t     unit_ch;    /* analog: channel inside that unit (ADC1_CH3 -> unit 1, ch 3) */
+    uint16_t    flags;      /* CQ_CH_* */
+    uint16_t    filter_ms;  /* digital input filter asked for by the board (0 = none); the port
+                               applies it if it can (CQ_CAP_DI_FILTER), otherwise it is ignored */
+    int32_t     safe;       /* value driven on STOP, PLC error and power-up: 0/1 for DO,
+                               raw counts for AO; ignored for inputs */
+    int32_t     raw_min;    /* analog: raw range from board.json "raw": [min, max] */
+    int32_t     raw_max;
+    uint16_t    index;      /* position of this row in cq_board_t.channels */
+    uint16_t    reserved;
+    const char *name;       /* "DI0", "AI3": for diagnostics and the IDE */
+} cq_channel_t;
+
+/* -------------------------------------------------------------- peripherals */
+
+typedef enum {
+    CQ_PERIPH_UART = 1,
+    CQ_PERIPH_I2C  = 2,     /* reserved for a later ABI version */
+    CQ_PERIPH_SPI  = 3      /* reserved for a later ABI version */
+} cq_periph_kind_t;
+
+/* Pin slots of a peripheral, by kind:
+ *   UART: [0] TX, [1] RX, [2] RTS, [3] CTS (CQ_PIN_NONE if not wired)
+ *   I2C:  [0] SDA, [1] SCL
+ *   SPI:  [0] SCK, [1] MOSI, [2] MISO, [3] CS                         */
+#define CQ_PERIPH_PINS 4
+
+typedef struct {
+    uint8_t     kind;                   /* cq_periph_kind_t */
+    uint8_t     unit;                   /* hardware unit: UART1 -> 1 */
+    uint16_t    index;                  /* position in cq_board_t.periphs; the ST FBs use it (PORT input) */
+    cq_pin_t    pins[CQ_PERIPH_PINS];
+    uint32_t    default_baud;           /* UART: board default, e.g. 115200 */
+    const char *name;                   /* "COM1" */
+} cq_periph_t;
+
+/* -------------------------------------------------------------------- board */
+
+typedef struct {
+    uint16_t            abi;            /* CQ_PORT_ABI the table was generated for */
+    const char         *name;           /* "hlpd-v1-esp32s3" */
+    const char         *model;          /* "Qoence HLPD v1.0" */
+    const char         *port;           /* "esp32s3": must match the port it is linked with */
+    const cq_channel_t *channels;
+    uint16_t            channel_count;
+    const cq_periph_t  *periphs;
+    uint16_t            periph_count;
+    uint16_t            image_i_bytes;  /* highest %I byte used + 1 */
+    uint16_t            image_q_bytes;  /* highest %Q byte used + 1 */
+    const char         *json;           /* the board.json text, sent to the IDE (cq.board) */
+} cq_board_t;
+
+/* The generated board file defines this object. */
+extern const cq_board_t cq_board;
+
+#ifdef __cplusplus
+}
+#endif
