@@ -9,6 +9,12 @@ The firmware also runs the IEC 61131-3 ST engine (`../jsengine/st-engine`) insid
 
 Target: ESP32-S3 with octal PSRAM (N16R8). The JavaScript heap lives in PSRAM.
 
+## Licence
+
+Apache-2.0 (root `LICENSE`); CQOENCE is a trademark (root `TRADEMARKS.md`). New files start with
+an SPDX header (`SPDX-FileCopyrightText: 2026 The CQOENCE Authors`,
+`SPDX-License-Identifier: Apache-2.0`); the rules are in the root `CLAUDE.md`.
+
 ## Source Layout
 
 | File | Role |

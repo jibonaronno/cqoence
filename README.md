@@ -6,6 +6,31 @@ microcontroller; a browser Web IDE talks to it over USB NCM (virtual Ethernet).
 The engine is platform-agnostic: it runs unchanged in Node.js, in a browser and
 under the JerryScript CLI.
 
+## Licence
+
+CQOENCE is open source:
+
+| Part | Licence | File |
+|---|---|---|
+| Software: engine, Web IDE, firmware, SDK, tools, tests, documentation | Apache-2.0 | `LICENSE` |
+| Hardware: schematics, PCB, BOM, fabrication files (`hardware/`) | CERN-OHL-P-2.0 | `hardware/LICENSE` |
+| The name and logo **CQOENCE** | trademark, not licensed | `TRADEMARKS.md` |
+
+Anyone may use, modify, port, build and sell it, for personal and commercial use; keep the
+licence and `NOTICE` files. Third-party parts (JerryScript, ESP-IDF components) keep their own
+licences, listed in `NOTICE`.
+
+**For contributors (people and coding assistants):** every new file starts with an SPDX header,
+e.g. for JavaScript and C:
+
+```
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+```
+
+The full rules (comment form per file type, generated files, third-party code, files in
+`hardware/`) are in `CLAUDE.md`, section "Licensing and file headers".
+
 ## 1. Status
 
 | Step | Content | State |

@@ -1,0 +1,20 @@
+CQOENCE
+Copyright 2026 The CQOENCE Authors
+
+This product includes software developed by The CQOENCE Authors, licensed
+under the Apache License, Version 2.0 (see LICENSE).
+
+Hardware design files in the hardware/ folder are licensed under the
+CERN Open Hardware Licence Version 2 - Permissive (CERN-OHL-P-2.0,
+see hardware/LICENSE).
+
+CQOENCE is a trademark of the CQOENCE project owner. The licences above do
+not grant permission to use the CQOENCE name or logo; see TRADEMARKS.md.
+
+------------------------------------------------------------------------
+Third-party components (each keeps its own licence):
+
+- JerryScript 3.0.0 (espusbncm/components/jerryscript/jerryscript-3.0.0)
+  Copyright JS Foundation and other contributors. Apache License 2.0.
+- ESP-IDF and its components (esp_tinyusb, joltwallet/littlefs), fetched
+  at build time by the ESP-IDF component manager. See their own licences.

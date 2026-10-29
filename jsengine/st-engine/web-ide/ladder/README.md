@@ -20,6 +20,12 @@ Other documents to know:
 
 ---
 
+## Licence
+
+Apache-2.0 (root `LICENSE`); CQOENCE is a trademark (root `TRADEMARKS.md`). New files start with
+an SPDX header (`SPDX-FileCopyrightText: 2026 The CQOENCE Authors`,
+`SPDX-License-Identifier: Apache-2.0`); the rules are in the root `CLAUDE.md`.
+
 ## 1. Quick start
 
 **Run all the tests** (about 280 tests, a few seconds):
