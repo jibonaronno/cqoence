@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Changelog
 
 Versions of the CQOENCE HLPD software: the IEC 61131-3 ST engine, the web IDE (ST Editor and Ladder

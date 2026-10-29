@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # CQOENCE HLPD 1.0.1
 
 IEC 61131-3 Structured Text (ST) PLC for the ESP32-S3. A JavaScript compiler and

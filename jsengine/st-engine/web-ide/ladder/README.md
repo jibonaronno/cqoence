@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Ladder editor: developer guide
 
 This folder is the **Ladder tab** of the web IDE: a ladder diagram (LD) editor that turns your

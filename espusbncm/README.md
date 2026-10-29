@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+SPDX-License-Identifier: Apache-2.0
+-->
+
 | Supported Targets | ESP32-S2 | ESP32-S3 |
 | ----------------- | -------- | -------- |
 
