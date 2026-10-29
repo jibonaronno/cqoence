@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
 // I/O view of the Ladder tab: an SVG drawing of a DIN-rail PLC built from the
 // active I/O profile (terminals, channel LEDs, analog bars, status LEDs) and a
 // channel table below it. ld-tab.js feeds it values from the process image;
@@ -88,13 +91,13 @@
       const ai = channels.filter(c => c.kind === "AI");
       const dout = channels.filter(c => c.kind === "DO");
 
-      const select = el("select", { "aria-label": "I/O profile" });
-      for (const p of ioprofile.list()) select.append(el("option", { value: p.profile, text: p.title, selected: p === profile }));
-      select.addEventListener("change", () => this.ctx.selectProfile(select.value));
+      // The model is chosen in the IDE toolbar; this only names it.
+      const name = el("span", { className: "ld-iomodel", text: profile.title,
+        title: [profile.summary, profile.processor].filter(Boolean).join(" · ") });
       const help = el("span", { className: "ld-help", text: this.ctx.isSim()
         ? "Simulator: click an input to toggle it, Shift+click for a push button, drag an analog bar."
         : "Device: inputs show the real pins." });
-      this.container.append(el("div", { className: "ld-iohead" }, [select, help]));
+      this.container.append(el("div", { className: "ld-iohead" }, [name, help]));
 
       this.container.append(this.drawing(profile, di, ai, dout));
       this.container.append(this.table(di, ai, dout));
@@ -165,7 +168,8 @@
 
     tooltip(ch) {
       const vars = this.ctx.variablesAt(ch);
-      const pin = ch.gpio !== undefined ? ` · GPIO${ch.gpio}` : "";
+      const label = ioprofile.pinLabel(ch);
+      const pin = label ? ` · ${label}` : "";
       const adc = ch.adc ? ` (${ch.adc})` : "";
       return `${ch.name} · ${ch.address}${pin}${adc}${vars.length ? ` · ${vars.join(", ")}` : ""}`;
     }
@@ -248,14 +252,14 @@
     }
 
     table(di, ai, dout) {
-      const head = el("tr", {}, ["Ch", "Address", "GPIO", "Variable", "Value"].map(t => el("th", { text: t })));
+      const head = el("tr", {}, ["Ch", "Address", "Pin", "Variable", "Value"].map(t => el("th", { text: t })));
       const body = el("tbody");
       for (const ch of di.concat(ai, dout)) {
         const vars = this.ctx.variablesAt(ch);
         const tr = el("tr", { className: `k-${ch.kind.toLowerCase()}` }, [
           el("td", { text: ch.name }),
           el("td", { text: ch.address }),
-          el("td", { text: ch.gpio !== undefined ? String(ch.gpio) : "" }),
+          el("td", { text: ioprofile.pinLabel(ch) }),
           el("td", { className: vars.length ? "" : "muted", text: vars.length ? vars.join(", ") : "—" })
         ]);
         const cell = el("td", { className: "v" });

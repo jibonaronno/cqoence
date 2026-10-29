@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+   SPDX-License-Identifier: Apache-2.0 */
+
 /* Ladder tab (web-ide/ladder). Builds on the tokens in ide.css. */
 :root {
   --ld-ok: #7ee787;
@@ -249,6 +252,7 @@ tr.ld-empty td { color: var(--muted); font-style: italic; padding: 6px; }
 /* ----------------------------------------------------------------- I/O view */
 .ld-iohead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0 8px; }
 .ld-iohead select { max-width: 240px; }
+.ld-iohead .ld-iomodel { font-weight: 600; }
 .plc-wrap { width: 100%; }
 svg.plc { width: 100%; height: auto; display: block; font-family: system-ui, sans-serif; user-select: none; }
 .plc-body { fill: var(--plc-body); stroke: var(--plc-body-edge); stroke-width: 1.5; }

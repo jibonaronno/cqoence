@@ -320,7 +320,7 @@ cq_err_t cq_port_i2c_transfer(const cq_periph_t *p, uint8_t addr, const uint8_t 
  * Wi-Fi, USB-NCM. CQ_CAP_NET. The port brings the interfaces up; sockets
  * are then used through cq_net.h, which the SDK implements once on the BSD
  * socket API (lwIP on the MCUs, the kernel on Linux).
- * Interfaces are numbered 0..n-1 in the order of board.json "network".
+ * Interfaces are numbered 0..n-1: the CQ_PERIPH_NET rows of the board table, in order.
  */
 typedef struct {
     char     name[8];           /* "ETH0", "WLAN0", "USB0" (board.json name) */

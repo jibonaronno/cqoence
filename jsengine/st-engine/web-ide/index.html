@@ -24,6 +24,9 @@ SPDX-License-Identifier: Apache-2.0
     <button data-cmd="stop" title="Stop (Shift+F5)">&#9632; Stop</button>
     <button data-cmd="reset" title="Cold restart">Reset</button>
     <span class="spacer"></span>
+    <label title="Hardware model: the I/O, addresses and simulator panel follow it">Model
+      <select id="hwModel"></select>
+    </label>
     <label>Target
       <select id="target">
         <option value="sim">Simulator</option>
@@ -126,7 +129,7 @@ SPDX-License-Identifier: Apache-2.0
   <script src="ladder/ld-stsync.js"></script>
   <script src="ladder/ld-io.js"></script>
   <script src="ladder/ld-ioprofile.js"></script>
-  <script src="ladder/io-profiles/esp32s3-devkitc-1.js"></script>
+  <script src="ladder/io-profiles/hardware-models.js"></script>
   <script src="ladder/ld-layout.js"></script>
   <script src="ladder/ld-render.js"></script>
   <script src="ladder/ld-live.js"></script>

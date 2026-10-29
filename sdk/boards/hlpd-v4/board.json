@@ -1,0 +1,19 @@
+{
+  "format": "cq-board",
+  "version": 1,
+  "board": "hlpd-v4",
+  "model": "cQoence HLPD-V4",
+  "summary": "RP2350 (planned)",
+  "status": "planned",
+  "port": "rp2350",
+  "processor": "RP2350 with QSPI PSRAM and ≥ 8 MB QSPI flash (RP2350B recommended: 48 GPIO)",
+  "notes": [
+    "Planned: the I/O and the pin map are not decided yet. The RP2350 has no CAN controller: CAN would use an MCP2518FD on SPI."
+  ],
+  "digitalInputs": [],
+  "digitalOutputs": [],
+  "analogInputs": [],
+  "analogOutputs": [],
+  "peripherals": [],
+  "network": []
+}

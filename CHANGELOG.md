@@ -19,6 +19,11 @@ IDE's toolbar; `test/version.test.js` keeps the three equal. The board itself is
   `%Q` to the outputs after it, outputs safe at start-up, on STOP and on a PLC error), the generic
   `host.js`, and the SDK function block library. **`FB_MOCK_PERIPH_CHIPID` moved out of the engine**
   into the SDK (`dist/cq-sdk.js`, `web-ide/cq-sdk.js`); the engine gained `stdlib.register()`.
+- **SDK step S2: hardware models.** One board file per model (`sdk/boards/<id>/board.json`):
+  cQoence HLPD-V1, HLPD-V2 (pin map proposed), HLPD-V3 / V4 / V5 planned. `sdk/tools/cq-board.js`
+  checks them and generates the firmware's board table, the pinout pages and the IDE's model list.
+  The IDE has a **Model** list in the toolbar (planned models greyed); a ladder file remembers its
+  model in `meta.hardware`. Replaces `io-profiles/esp32s3-devkitc-1.js` and `tools/ladder-pinout.js`.
 - **Timers pause while the PLC is STOPPED** (and while it is in error): TON / TOF / TP and task
   intervals continue on RUN from where they stopped. While paused in the debugger, time runs on.
 - Licence: Apache-2.0 (software), CERN-OHL-P-2.0 (hardware), CQOENCE trademark.

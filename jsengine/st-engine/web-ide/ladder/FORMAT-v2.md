@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # Ladder file format, version 2
 
 Status: **draft** (2026-10-23). It will be frozen once the IEC 61131-3 example programs
@@ -40,7 +45,7 @@ File extension: `.ld.json`. Encoding: UTF-8. MIME: `application/json`.
 | `pous` | array | no (default `[]`) | user FUNCTION_BLOCKs / FUNCTIONs in ST (§2) |
 | `variables` | array | yes (may be empty) | §3 |
 | `rungs` | array | yes (may be empty) | §4, kept in execution order |
-| `meta` | object | no | free-form; the only place unknown keys are allowed (editor version, UI state, …) |
+| `meta` | object | no | free-form; the only place unknown keys are allowed (editor version, UI state, …). The IDE writes `meta.hardware`, the id of the hardware model the file was set to (e.g. `"hlpd-v2"`); opening the file selects that model. |
 
 **Unknown keys anywhere else are an error** (catches typos such as `"contakt"`).
 

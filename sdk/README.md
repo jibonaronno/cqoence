@@ -9,9 +9,9 @@ The SDK lets you build a CQOENCE PLC on your own hardware. You write a **port** 
 microcontroller family and a **board file** for your PCB; the ST / ladder engine, the web IDE and
 the protocol stay exactly the same on every target.
 
-Status: **steps S0 and S1 of `../19.PLC SDK Plan.md`**: the C interfaces are drafted for review
-and the JavaScript glue (`js/`) works and is tested; the C core, the tools and the ports come in
-steps S2–S6.
+Status: **steps S0–S2 of `../19.PLC SDK Plan.md`**: the C interfaces are drafted for review, the
+JavaScript glue (`js/`) works and is tested, and the hardware models are board files with their
+generator (`boards/`, `tools/cq-board.js`); the C core and the ports come in steps S3–S6.
 
 ## The layers
 
@@ -67,7 +67,9 @@ continues from there.
 | `js/fb/` | the SDK's function blocks (`FB_MOCK_PERIPH_CHIPID` so far), registered with `stdlib.register` | S1 |
 | `js/errors.js` | the codes of `cq_err.h` for JavaScript (a test keeps both equal) | S1 |
 | `js/test/` | tests, run by `npm test` in `jsengine/st-engine` | S1 |
-| `boards/`, `tools/cq-board.js` | board files and their generator | S2 |
+| `boards/<id>/board.json` | one hardware model each: cQoence HLPD-V1 … V5 (format: `boards/README.md`) | S2 |
+| `boards/<id>/board.c`, `PINOUT.md` | generated: the firmware's board table, the pinout page | S2 |
+| `tools/cq-board.js` | checks the board files and generates the files above and the IDE's model list | S2 |
 | `core/`, `os/`, `ports/posix/` | the C core, the OS layers, the PC port | S3 |
 | `ports/esp32s3/` | the ESP32-S3 port (today's `espusbncm` firmware moves onto it) | S4 |
 | `ports/template/`, `PORTING.md`, `ports/stm32/`, `ports/rp2350/` | porting guide, template, outlines | S6 |

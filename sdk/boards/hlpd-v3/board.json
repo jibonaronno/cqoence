@@ -1,0 +1,19 @@
+{
+  "format": "cq-board",
+  "version": 1,
+  "board": "hlpd-v3",
+  "model": "cQoence HLPD-V3",
+  "summary": "STM32 (planned)",
+  "status": "planned",
+  "port": "stm32",
+  "processor": "STM32 with OCTOSPI / QSPI PSRAM (part to be chosen, e.g. STM32H723 / H743 or U5)",
+  "notes": [
+    "Planned: the part, the I/O and the pin map are not decided yet."
+  ],
+  "digitalInputs": [],
+  "digitalOutputs": [],
+  "analogInputs": [],
+  "analogOutputs": [],
+  "peripherals": [],
+  "network": []
+}

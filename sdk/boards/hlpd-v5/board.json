@@ -1,0 +1,19 @@
+{
+  "format": "cq-board",
+  "version": 1,
+  "board": "hlpd-v5",
+  "model": "cQoence HLPD-V5",
+  "summary": "Linux SBC (planned)",
+  "status": "planned",
+  "port": "posix",
+  "processor": "Linux single-board computer (board to be chosen, e.g. Raspberry Pi CM4 / CM5 or BeagleBone)",
+  "notes": [
+    "Planned: the only model with the OPC UA server, the DNP3 outstation and the CANopen master."
+  ],
+  "digitalInputs": [],
+  "digitalOutputs": [],
+  "analogInputs": [],
+  "analogOutputs": [],
+  "peripherals": [],
+  "network": []
+}

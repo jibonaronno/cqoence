@@ -115,7 +115,7 @@ node tools/ladder-st.js web-ide/ladder/tests/TEST03/refused/H01_UNDECLARED_VARIA
 | `ld-functions.js` | The PROGRAM / FUNCTIONS sub-tabs and the ST FUNCTION editor. |
 | `ld-files.js` | The file bar: New, Open, Save, Save as, the PLC's files, examples, drag and drop. |
 | `ld-ioview.js` | The I/O panel: the drawing of the PLC with its terminals and LEDs. |
-| `ld-ioprofile.js`, `io-profiles/*.js` | Board descriptions: which inputs and outputs exist and at which address. |
+| `ld-ioprofile.js`, `io-profiles/hardware-models.js` | The hardware models (cQoence HLPD-V1 … V5): which inputs and outputs exist, at which address and pin. The profiles are generated from `sdk/boards/*/board.json`; the model is chosen in the IDE toolbar. |
 | `ladder.css` | The styles. |
 
 **Ladder and ST together, live view, help** (the decision parts run in Node too):
@@ -134,7 +134,7 @@ node tools/ladder-st.js web-ide/ladder/tests/TEST03/refused/H01_UNDECLARED_VARIA
 | `examples/index.js` | `npm run bundle` (from `examples/*.ld.json`) |
 | `../st-runtime.js` (the engine for the browser) | `npm run bundle` |
 | `tests/TEST03/**` | `node tools/ladder-basic-export.js` |
-| `docs/ESP32S3-Wroom-1-devkitC-1-HLPD-v1-pinout.md` | `node tools/ladder-pinout.js` (from the default I/O profile) |
+| `io-profiles/hardware-models.js`, and each model's `sdk/boards/<id>/PINOUT.md` and `board.c` | `node sdk/tools/cq-board.js` (from the repository root; from `sdk/boards/*/board.json`) |
 | `examples/golden/*.st`, `tests/TEST01/golden/*.st`, `tests/TEST02/golden/*.st` | `node tools/ladder-golden.js` (the ST each file generates) |
 
 ### Tools (`jsengine/st-engine/tools/`)
@@ -146,7 +146,6 @@ node tools/ladder-st.js web-ide/ladder/tests/TEST03/refused/H01_UNDECLARED_VARIA
 | `node tools/ladder-test02.js` | Rewrite the TEST02 files. |
 | `node tools/ladder-basic-export.js` | Write the 100 basic tests as files (TEST03). |
 | `node tools/ladder-examples.js` | Rewrite `examples/index.js` (part of `npm run bundle`). |
-| `node tools/ladder-pinout.js` | Rewrite the HLPD v1 pinout page from the default I/O profile. |
 | `node tools/ladder-golden.js` | Save the ST every example and test file generates now as its golden file (after an intended change to the generated ST). |
 
 ---
@@ -359,15 +358,21 @@ old files working:
    ```
    If the tools rewrite files, `git diff` shows exactly what your change did to them.
 
-### 4.8 Add a board (I/O profile)
+### 4.8 Add or change a hardware model
 
-1. Copy `io-profiles/esp32s3-devkitc-1.js` to a new file and change the channels (name, address,
-   pin, and for analog inputs the `raw` range).
-2. Add a `<script src="ladder/io-profiles/…js">` line in `web-ide/index.html` after the existing
-   one.
-3. In the IDE: Ladder tab → I/O → choose the profile. Then `node --test test/ld-ioprofile.test.js`.
-4. If you changed the **default** profile (`esp32s3-devkitc-1.js`), rewrite its pinout page:
-   `node tools/ladder-pinout.js`. The test above fails until you do.
+The models are the SDK's board files, one per model: `sdk/boards/<id>/board.json` (format in
+`sdk/boards/README.md`). The IDE never holds its own copy.
+
+1. Edit a board file, or copy one to `sdk/boards/<new-id>/board.json` and change it (set
+   `"status": "planned"` while it has no pins yet: it is listed greyed).
+2. From the repository root: `node sdk/tools/cq-board.js`. It checks the file (pins used twice,
+   reserved pins, overlapping addresses, ADC channel ↔ pin, buses and expanders) and rewrites
+   `io-profiles/hardware-models.js`, the model's `PINOUT.md` and its C table `board.c`.
+3. In the IDE: choose the model in the toolbar (**Model**). `npm test` fails while a generated
+   file is out of date.
+
+A ladder file remembers the model it was last set to in `meta.hardware`; opening it selects that
+model (FORMAT-v2 §1, `meta`).
 
 ### 4.9 Add an example or a test file
 

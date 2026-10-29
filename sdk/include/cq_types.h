@@ -88,8 +88,17 @@ typedef enum {
     CQ_PERIPH_I2C  = 2,
     CQ_PERIPH_SPI  = 3,
     CQ_PERIPH_CAN  = 4,
-    CQ_PERIPH_IOEXP = 5     /* digital I/O expander on I2C or SPI (DI / DO rows point to it) */
+    CQ_PERIPH_IOEXP = 5,    /* digital I/O expander on I2C or SPI (DI / DO rows point to it) */
+    CQ_PERIPH_RTC  = 6,     /* calendar clock chip on I2C (cq_port_rtc_*) */
+    CQ_PERIPH_NET  = 7      /* IP interface (cq_port_net_*); `unit` is a cq_net_link_t */
 } cq_periph_kind_t;
+
+/* Link type of a CQ_PERIPH_NET row (in its `unit` field). */
+typedef enum {
+    CQ_NET_ETHERNET = 1,    /* on-chip MAC + PHY, or an SPI chip (`chip`, `bus`) */
+    CQ_NET_WIFI     = 2,
+    CQ_NET_USB_NCM  = 3     /* Ethernet over USB to the PC (the IDE link) */
+} cq_net_link_t;
 
 /* External chips the SDK has drivers for (cq_periph_t.chip). 0 = on-chip unit. */
 typedef enum {
@@ -105,14 +114,18 @@ typedef enum {
     CQ_CHIP_DS3231    = 9   /* I2C battery-backed RTC */
 } cq_chip_t;
 
-/* Pin slots of a peripheral, by kind (CQ_PIN_NONE if not wired):
+/* Pin slots of a peripheral (CQ_PIN_NONE if not wired).
+ * On-chip units (bus = CQ_BUS_NONE):
  *   UART: [0] TX, [1] RX, [2] RTS or RS-485 DE/RE, [3] CTS
  *   I2C:  [0] SDA, [1] SCL
- *   SPI:  [0] SCK, [1] MOSI, [2] MISO, [3] CS
- *   CAN:  [0] TX, [1] RX, [2] transceiver standby (STB / S), [3] unused
- * A CAN controller on SPI (no on-chip CAN) uses `bus` to name the SPI row
- * and pins [3] for its interrupt line.                                    */
+ *   SPI:  [0] SCK, [1] MOSI, [2] MISO (chip selects belong to the devices)
+ *   CAN:  [0] TX, [1] RX, [2] transceiver standby (STB / S)
+ * Chips on an SPI or I2C bus (`bus` = index of the bus row; `chip` says which):
+ *   [0] CS (SPI only), [1] interrupt line, [2] reset or transceiver standby
+ *   e.g. an MCP2518FD (CQ_PERIPH_CAN), a W5500 (CQ_PERIPH_NET), a TCA9555
+ *   (CQ_PERIPH_IOEXP) or an RV-3028 (CQ_PERIPH_RTC).                       */
 #define CQ_PERIPH_PINS 4
+#define CQ_BUS_NONE    0xFFFFu
 
 /* Peripheral flags. */
 #define CQ_PERIPH_RS485     0x0001u   /* UART wired to an RS-485 transceiver */
@@ -128,7 +141,7 @@ typedef struct {
     cq_pin_t    pins[CQ_PERIPH_PINS];
     uint32_t    default_rate;           /* UART baud, CAN bit rate, SPI / I2C clock in Hz */
     uint16_t    flags;                  /* CQ_PERIPH_* */
-    uint16_t    bus;                    /* index of the SPI / I2C row this device sits on, or 0xFFFF */
+    uint16_t    bus;                    /* index of the SPI / I2C row this device sits on, or CQ_BUS_NONE */
     uint16_t    chip;                   /* cq_chip_t; CQ_CHIP_NONE for an on-chip unit */
     uint16_t    address;                /* I2C address of the chip, or chips in an SPI chain */
     const char *name;                   /* "COM1", "RS485_1", "CAN1" */
@@ -145,7 +158,7 @@ typedef struct {
     uint16_t            channel_count;
     const cq_periph_t  *periphs;
     uint16_t            periph_count;
-    uint8_t             net_count;      /* IP interfaces of board.json "network" (cq_port_net_*) */
+    uint8_t             net_count;      /* CQ_PERIPH_NET rows; interface n = the n-th of them */
     uint16_t            image_i_bytes;  /* highest %I byte used + 1 */
     uint16_t            image_q_bytes;  /* highest %Q byte used + 1 */
     const char         *json;           /* the board.json text, sent to the IDE (cq.board) */

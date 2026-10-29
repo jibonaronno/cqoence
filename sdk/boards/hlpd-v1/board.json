@@ -1,0 +1,299 @@
+{
+  "format": "cq-board",
+  "version": 1,
+  "board": "hlpd-v1",
+  "model": "cQoence HLPD-V1",
+  "summary": "ESP32-S3, I/O only",
+  "status": "available",
+  "port": "esp32s3",
+  "processor": "ESP32-S3-WROOM-1 (N16R8 / N8R8)",
+  "carrier": "ESP32-S3-DevKitC-1 v1.1",
+  "aliases": [
+    "esp32s3-devkitc-1"
+  ],
+  "notes": [
+    "The simple I/O-only board: every channel on a GPIO of the DevKitC-1, no field bus.",
+    "GPIO39–42 are the JTAG pins; they are used as outputs here because JTAG goes over USB.",
+    "Board v1.0 of the DevKitC-1 has its RGB LED on GPIO48, so DO9 would light it there; board v1.1 moved the LED to GPIO38.",
+    "Analog inputs are all on ADC1: ADC2 cannot be used while Wi-Fi runs. Raw values are 12-bit."
+  ],
+  "reserved": [
+    {
+      "pins": [
+        "GPIO19",
+        "GPIO20"
+      ],
+      "why": "Native USB (D− / D+): the USB-NCM link to the IDE"
+    },
+    {
+      "pins": [
+        "GPIO43",
+        "GPIO44"
+      ],
+      "why": "UART0 TX / RX: the serial console"
+    },
+    {
+      "pins": [
+        "GPIO0",
+        "GPIO3",
+        "GPIO45",
+        "GPIO46"
+      ],
+      "why": "Strapping pins: they set the boot mode, so the PLC must not drive them at reset"
+    },
+    {
+      "pins": [
+        "GPIO26",
+        "GPIO27",
+        "GPIO28",
+        "GPIO29",
+        "GPIO30",
+        "GPIO31",
+        "GPIO32",
+        "GPIO33",
+        "GPIO34"
+      ],
+      "why": "Not on the WROOM-1 module's pads: the in-package SPI flash / PSRAM"
+    },
+    {
+      "pins": [
+        "GPIO35",
+        "GPIO36",
+        "GPIO37"
+      ],
+      "why": "Octal PSRAM on the N8R8 / N16R8 modules"
+    },
+    {
+      "pins": [
+        "GPIO38"
+      ],
+      "why": "The on-board RGB LED (DevKitC-1 v1.1; on v1.0 it is GPIO48)"
+    }
+  ],
+  "headers": {
+    "J1 (left header)": [
+      "3V3",
+      "3V3",
+      "RST",
+      "GPIO4",
+      "GPIO5",
+      "GPIO6",
+      "GPIO7",
+      "GPIO15",
+      "GPIO16",
+      "GPIO17",
+      "GPIO18",
+      "GPIO8",
+      "GPIO3",
+      "GPIO46",
+      "GPIO9",
+      "GPIO10",
+      "GPIO11",
+      "GPIO12",
+      "GPIO13",
+      "GPIO14",
+      "5V",
+      "GND"
+    ],
+    "J3 (right header)": [
+      "GND",
+      "GPIO43",
+      "GPIO44",
+      "GPIO1",
+      "GPIO2",
+      "GPIO42",
+      "GPIO41",
+      "GPIO40",
+      "GPIO39",
+      "GPIO38",
+      "GPIO37",
+      "GPIO36",
+      "GPIO35",
+      "GPIO0",
+      "GPIO45",
+      "GPIO48",
+      "GPIO47",
+      "GPIO21",
+      "GPIO20",
+      "GPIO19",
+      "GND",
+      "GND"
+    ]
+  },
+  "headersNote": "Pin 1 is at the antenna end of each header. Header positions are from Espressif's DevKitC-1 v1.1 user guide and were not re-checked: check them against your board's silkscreen.",
+  "digitalInputs": [
+    {
+      "name": "DI0",
+      "address": "%IX0.0",
+      "pin": "GPIO8"
+    },
+    {
+      "name": "DI1",
+      "address": "%IX0.1",
+      "pin": "GPIO9"
+    },
+    {
+      "name": "DI2",
+      "address": "%IX0.2",
+      "pin": "GPIO10"
+    },
+    {
+      "name": "DI3",
+      "address": "%IX0.3",
+      "pin": "GPIO11"
+    },
+    {
+      "name": "DI4",
+      "address": "%IX0.4",
+      "pin": "GPIO12"
+    },
+    {
+      "name": "DI5",
+      "address": "%IX0.5",
+      "pin": "GPIO13"
+    },
+    {
+      "name": "DI6",
+      "address": "%IX0.6",
+      "pin": "GPIO14"
+    },
+    {
+      "name": "DI7",
+      "address": "%IX0.7",
+      "pin": "GPIO15"
+    }
+  ],
+  "digitalOutputs": [
+    {
+      "name": "DO0",
+      "address": "%QX0.0",
+      "pin": "GPIO16",
+      "safe": false
+    },
+    {
+      "name": "DO1",
+      "address": "%QX0.1",
+      "pin": "GPIO17",
+      "safe": false
+    },
+    {
+      "name": "DO2",
+      "address": "%QX0.2",
+      "pin": "GPIO18",
+      "safe": false
+    },
+    {
+      "name": "DO3",
+      "address": "%QX0.3",
+      "pin": "GPIO21",
+      "safe": false
+    },
+    {
+      "name": "DO4",
+      "address": "%QX0.4",
+      "pin": "GPIO39",
+      "safe": false
+    },
+    {
+      "name": "DO5",
+      "address": "%QX0.5",
+      "pin": "GPIO40",
+      "safe": false
+    },
+    {
+      "name": "DO6",
+      "address": "%QX0.6",
+      "pin": "GPIO41",
+      "safe": false
+    },
+    {
+      "name": "DO7",
+      "address": "%QX0.7",
+      "pin": "GPIO42",
+      "safe": false
+    },
+    {
+      "name": "DO8",
+      "address": "%QX1.0",
+      "pin": "GPIO47",
+      "safe": false
+    },
+    {
+      "name": "DO9",
+      "address": "%QX1.1",
+      "pin": "GPIO48",
+      "safe": false
+    }
+  ],
+  "analogInputs": [
+    {
+      "name": "AI0",
+      "address": "%IW2",
+      "pin": "GPIO1",
+      "adc": "ADC1_CH0",
+      "raw": [
+        0,
+        4095
+      ]
+    },
+    {
+      "name": "AI1",
+      "address": "%IW3",
+      "pin": "GPIO2",
+      "adc": "ADC1_CH1",
+      "raw": [
+        0,
+        4095
+      ]
+    },
+    {
+      "name": "AI2",
+      "address": "%IW4",
+      "pin": "GPIO4",
+      "adc": "ADC1_CH3",
+      "raw": [
+        0,
+        4095
+      ]
+    },
+    {
+      "name": "AI3",
+      "address": "%IW5",
+      "pin": "GPIO5",
+      "adc": "ADC1_CH4",
+      "raw": [
+        0,
+        4095
+      ]
+    },
+    {
+      "name": "AI4",
+      "address": "%IW6",
+      "pin": "GPIO6",
+      "adc": "ADC1_CH5",
+      "raw": [
+        0,
+        4095
+      ]
+    },
+    {
+      "name": "AI5",
+      "address": "%IW7",
+      "pin": "GPIO7",
+      "adc": "ADC1_CH6",
+      "raw": [
+        0,
+        4095
+      ]
+    }
+  ],
+  "analogOutputs": [],
+  "peripherals": [],
+  "network": [
+    {
+      "name": "USB0",
+      "link": "usb-ncm",
+      "ipv4": "192.168.20.1/24"
+    }
+  ]
+}

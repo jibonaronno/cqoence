@@ -1,6 +1,13 @@
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
 // Hardware I/O profiles: which PLC channels exist, their addresses and pins.
-// A profile is board data, not part of the ladder file (FORMAT-v2.md §3).
-// Profiles live in io-profiles/*.js and register themselves here.
+// One profile per hardware model (cQoence HLPD-V1, -V2, ...). A profile is
+// board data, not part of the ladder file (FORMAT-v2.md §3); a file may name
+// its model in meta.hardware. The profiles are generated from the SDK's board
+// files (sdk/boards/*/board.json) by sdk/tools/cq-board.js into
+// io-profiles/hardware-models.js, which registers them here. A profile with
+// "status": "planned" is listed (greyed) but never selected.
 //
 // The engine's image commands (imgRead / imgWrite) count 16-bit words with
 // the low byte first: %IX0.3 is bit 3 of word 0, %IX1.0 is bit 8 of word 0,
@@ -9,7 +16,7 @@
 
 (function (root, factory) {
   if (typeof module === "object" && module.exports) {
-    module.exports = factory(require("../../engine-js/index"), [require("./io-profiles/esp32s3-devkitc-1")]);
+    module.exports = factory(require("../../engine-js/index"), require("./io-profiles/hardware-models"));
   } else {
     root.LD = root.LD || {};
     root.LD.ioprofile = factory(root.STEngine, []);
@@ -23,14 +30,17 @@
   };
 
   const registry = new Map();
+  const aliases = new Map();          // older id -> model id
   let fallback = null;
 
   function check(profile) {
     const errors = [];
     const add = (path, message) => errors.push({ path, message });
     if (!profile || typeof profile !== "object") return [{ path: "", message: "profile must be an object" }];
-    if (typeof profile.profile !== "string" || !/^[a-z0-9-]+$/.test(profile.profile)) add("profile", "must be an id like \"esp32s3-devkitc-1\"");
+    if (typeof profile.profile !== "string" || !/^[a-z0-9-]+$/.test(profile.profile)) add("profile", "must be an id like \"hlpd-v1\"");
     if (typeof profile.title !== "string") add("title", "must be a string");
+    if (profile.status !== undefined && profile.status !== "available" && profile.status !== "planned") add("status", "must be \"available\" or \"planned\"");
+    if (profile.aliases !== undefined && !(Array.isArray(profile.aliases) && profile.aliases.every(a => typeof a === "string"))) add("aliases", "must be a list of ids");
     const names = new Set();
     const addresses = new Map();
     const gpios = new Map();
@@ -72,15 +82,37 @@
       throw new Error(`I/O profile ${profile && profile.profile}: ${errors.map(e => `${e.path}: ${e.message}`).join("; ")}`);
     }
     registry.set(profile.profile, profile);
-    if (!fallback) fallback = profile.profile;
+    for (const alias of profile.aliases || []) aliases.set(alias, profile.profile);
+    if (!fallback && isAvailable(profile)) fallback = profile.profile;
     return profile;
   }
 
-  const get = id => registry.get(id) || registry.get(fallback) || null;
+  const isAvailable = profile => Boolean(profile) && profile.status !== "planned";
+
+  // The profile of a model id (or an older id such as "esp32s3-devkitc-1"),
+  // or null if there is none.
+  function find(id) {
+    if (id === null || id === undefined) return null;
+    return registry.get(id) || registry.get(aliases.get(id)) || null;
+  }
+
+  // The profile to use for an id: that model if it exists and is available,
+  // else the default (the first available model).
+  function get(id) {
+    const p = find(id);
+    return isAvailable(p) ? p : registry.get(fallback) || null;
+  }
+
   const list = () => Array.from(registry.values());
 
+  // How a channel is wired, for labels: "GPIO8", "EXP_DI P00", or "".
+  function pinLabel(ch) {
+    if (ch.pin) return ch.pin;
+    return ch.gpio !== undefined ? `GPIO${ch.gpio}` : "";
+  }
+
   // Flat channel list with image positions:
-  // { kind, name, address, gpio, adc, raw, area, size, byte, bit, word, wordBit, type }
+  // { kind, name, address, pin, gpio, adc, raw, area, size, byte, bit, word, wordBit, type }
   function channels(profile) {
     const out = [];
     for (const key of Object.keys(GROUPS)) {
@@ -159,5 +191,5 @@
 
   for (const profile of builtIn) register(profile);
 
-  return { GROUPS, check, register, get, list, channels, findChannel, fitting, imageWindow, readChannel, composeWords };
+  return { GROUPS, check, register, get, find, isAvailable, list, channels, pinLabel, findChannel, fitting, imageWindow, readChannel, composeWords };
 });

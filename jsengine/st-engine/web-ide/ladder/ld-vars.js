@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
 // Variables panel of the Ladder tab: one table for VAR_GLOBAL variables and one
 // for the program's VAR_INPUT / VAR_OUTPUT / VAR variables. In an LD FUNCTION
 // (ctx.scope) one table of its VAR_INPUT / VAR_OUTPUT / VAR, with no addresses
@@ -238,7 +241,7 @@
       const list = el("datalist", { id });
       for (const ch of ioprofile.fitting(profile, catalog.canonicalType(v.type))) {
         if (used.has(ch.name)) continue;
-        const pin = ch.gpio !== undefined ? ` · GPIO${ch.gpio}` : "";
+        const pin = ioprofile.pinLabel(ch) ? ` · ${ioprofile.pinLabel(ch)}` : "";
         list.append(el("option", { value: ch.address, label: `${ch.name}${pin}` }));
       }
       tr.append(list);
@@ -251,7 +254,7 @@
       if (error || !v.address || !profile) return;
       const ch = ioprofile.findChannel(profile, v.address);
       if (ch) {
-        input.title = `${ch.name}${ch.gpio !== undefined ? ` on GPIO${ch.gpio}` : ""} (${profile.title})`;
+        input.title = `${ch.name}${ioprofile.pinLabel(ch) ? ` on ${ioprofile.pinLabel(ch)}` : ""} (${profile.title})`;
       } else {
         input.classList.add("hint");
         input.title = `No ${profile.title} channel at ${v.address}; it still works as memory in the image.`;

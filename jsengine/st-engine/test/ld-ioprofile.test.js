@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
 // I/O profiles (web-ide/ladder/ld-ioprofile.js) and the default ESP32-S3 map,
 // checked against the engine's image commands.
 // Run: node --test test/ld-ioprofile.test.js
@@ -6,11 +9,11 @@ const assert = require("node:assert/strict");
 const E = require("../engine-js/index");
 const P = require("../web-ide/ladder/ld-ioprofile");
 
-const profile = P.get("esp32s3-devkitc-1");
+const profile = P.get("hlpd-v1");
 
 test("the default profile is registered and valid", () => {
   assert.deepEqual(P.check(profile), []);
-  assert.equal(P.list().length, 1);
+  assert.equal(profile.title, "cQoence HLPD-V1");
   const kinds = P.channels(profile).map(c => c.kind);
   assert.equal(kinds.filter(k => k === "DI").length, 8);
   assert.equal(kinds.filter(k => k === "DO").length, 10);
@@ -87,7 +90,7 @@ test("check() reports broken profiles", () => {
     analogInputs: [{ name: "AI0", address: "%IW2", gpio: 1, raw: [5, 1] }]
   };
   assert.deepEqual(P.check(bad).map(e => `${e.path}: ${e.message}`), [
-    'profile: must be an id like "esp32s3-devkitc-1"',
+    'profile: must be an id like "hlpd-v1"',
     "digitalInputs[0].address: DI channels need %IX addresses",
     'digitalInputs[1].name: duplicate channel "DI0"',
     "digitalInputs[1].address: %IX0.9: bit number must be 0..7",
@@ -97,9 +100,26 @@ test("check() reports broken profiles", () => {
   assert.throws(() => P.register(bad), /I\/O profile Bad Id/);
 });
 
-test("the HLPD v1 pinout page matches the profile (run node tools/ladder-pinout.js after changing it)", () => {
-  const fs = require("node:fs");
-  const pinout = require("../tools/ladder-pinout");
-  assert.equal(fs.readFileSync(pinout.OUT, "utf8"), pinout.build(),
-    "docs/ESP32S3-Wroom-1-devkitC-1-HLPD-v1-pinout.md is out of date: run node tools/ladder-pinout.js");
+test("the model list: HLPD-V1 to V5, planned models listed but never selected", () => {
+  assert.deepEqual(P.list().map(p => p.profile), ["hlpd-v1", "hlpd-v2", "hlpd-v3", "hlpd-v4", "hlpd-v5"]);
+  assert.deepEqual(P.list().map(p => p.title), ["cQoence HLPD-V1", "cQoence HLPD-V2", "cQoence HLPD-V3", "cQoence HLPD-V4", "cQoence HLPD-V5"]);
+  assert.deepEqual(P.list().filter(p => !P.isAvailable(p)).map(p => p.profile), ["hlpd-v3", "hlpd-v4", "hlpd-v5"]);
+  for (const p of P.list()) assert.deepEqual(P.check(p), [], p.profile);
+  assert.equal(P.get("hlpd-v2").profile, "hlpd-v2");
+  assert.equal(P.get("hlpd-v4").profile, "hlpd-v1", "a planned model falls back to the default");
+  assert.equal(P.find("hlpd-v4").profile, "hlpd-v4");
+  assert.equal(P.get("esp32s3-devkitc-1").profile, "hlpd-v1", "the old profile id still works");
+  assert.equal(P.get(null).profile, "hlpd-v1");
+  assert.equal(P.find("nope"), null);
+});
+
+test("HLPD-V2 has the same PLC addresses as HLPD-V1; its DI / DO sit on expanders", () => {
+  const v1 = P.channels(P.get("hlpd-v1"));
+  const v2 = P.channels(P.get("hlpd-v2"));
+  assert.deepEqual(v2.map(c => [c.name, c.address]), v1.map(c => [c.name, c.address]));
+  const at = name => v2.find(c => c.name === name);
+  assert.equal(P.pinLabel(at("DI0")), "EXP_DI P00");
+  assert.equal(P.pinLabel(at("DO9")), "EXP_DO P11");
+  assert.equal(P.pinLabel(at("AI0")), "GPIO1");
+  assert.equal(P.pinLabel(v1.find(c => c.name === "DI0")), "GPIO8");
 });

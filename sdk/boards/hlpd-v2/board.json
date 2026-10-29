@@ -1,0 +1,357 @@
+{
+  "format": "cq-board",
+  "version": 1,
+  "board": "hlpd-v2",
+  "model": "cQoence HLPD-V2",
+  "summary": "ESP32-S3, 2×RS-485, 2×CAN, Ethernet, Wi-Fi, RTC",
+  "status": "available",
+  "port": "esp32s3",
+  "processor": "ESP32-S3-WROOM-1 (N16R8)",
+  "notes": [
+    "PROPOSED pin map (2026-10-29), to be confirmed against the schematic before the PCB is made.",
+    "Same PLC addresses as HLPD-V1 (8 DI, 10 DO, 6 AI), so programs move between the two unchanged.",
+    "DI and DO are on two TCA9555 I/O expanders on I2C0; the analog inputs stay on ADC1 GPIOs (ADC2 cannot be used while Wi-Fi runs).",
+    "Expander inputs are refreshed between scans, so they can be up to one scan older than GPIO inputs.",
+    "Both RS-485 ports and both CAN ports are galvanically isolated; bus termination is set by jumpers on the board.",
+    "CAN1 is the ESP32-S3's own TWAI controller (classic CAN only); CAN2 is an MCP2518FD on SPI2 (CAN FD).",
+    "The W5500 Ethernet chip and the MCP2518FD share SPI2, each with its own chip select.",
+    "The RV-3028 RTC keeps the calendar time from a battery or supercap."
+  ],
+  "reserved": [
+    {
+      "pins": [
+        "GPIO19",
+        "GPIO20"
+      ],
+      "why": "Native USB (D− / D+): the USB-NCM link to the IDE"
+    },
+    {
+      "pins": [
+        "GPIO43",
+        "GPIO44"
+      ],
+      "why": "UART0 TX / RX: the serial console"
+    },
+    {
+      "pins": [
+        "GPIO0",
+        "GPIO3",
+        "GPIO45",
+        "GPIO46"
+      ],
+      "why": "Strapping pins: they set the boot mode, so the PLC must not drive them at reset"
+    },
+    {
+      "pins": [
+        "GPIO26",
+        "GPIO27",
+        "GPIO28",
+        "GPIO29",
+        "GPIO30",
+        "GPIO31",
+        "GPIO32",
+        "GPIO33",
+        "GPIO34"
+      ],
+      "why": "Not on the WROOM-1 module's pads: the in-package SPI flash / PSRAM"
+    },
+    {
+      "pins": [
+        "GPIO35",
+        "GPIO36",
+        "GPIO37"
+      ],
+      "why": "Octal PSRAM on the N8R8 / N16R8 modules"
+    }
+  ],
+  "digitalInputs": [
+    {
+      "name": "DI0",
+      "address": "%IX0.0",
+      "expander": "EXP_DI",
+      "pin": "P00"
+    },
+    {
+      "name": "DI1",
+      "address": "%IX0.1",
+      "expander": "EXP_DI",
+      "pin": "P01"
+    },
+    {
+      "name": "DI2",
+      "address": "%IX0.2",
+      "expander": "EXP_DI",
+      "pin": "P02"
+    },
+    {
+      "name": "DI3",
+      "address": "%IX0.3",
+      "expander": "EXP_DI",
+      "pin": "P03"
+    },
+    {
+      "name": "DI4",
+      "address": "%IX0.4",
+      "expander": "EXP_DI",
+      "pin": "P04"
+    },
+    {
+      "name": "DI5",
+      "address": "%IX0.5",
+      "expander": "EXP_DI",
+      "pin": "P05"
+    },
+    {
+      "name": "DI6",
+      "address": "%IX0.6",
+      "expander": "EXP_DI",
+      "pin": "P06"
+    },
+    {
+      "name": "DI7",
+      "address": "%IX0.7",
+      "expander": "EXP_DI",
+      "pin": "P07"
+    }
+  ],
+  "digitalOutputs": [
+    {
+      "name": "DO0",
+      "address": "%QX0.0",
+      "expander": "EXP_DO",
+      "pin": "P00",
+      "safe": false
+    },
+    {
+      "name": "DO1",
+      "address": "%QX0.1",
+      "expander": "EXP_DO",
+      "pin": "P01",
+      "safe": false
+    },
+    {
+      "name": "DO2",
+      "address": "%QX0.2",
+      "expander": "EXP_DO",
+      "pin": "P02",
+      "safe": false
+    },
+    {
+      "name": "DO3",
+      "address": "%QX0.3",
+      "expander": "EXP_DO",
+      "pin": "P03",
+      "safe": false
+    },
+    {
+      "name": "DO4",
+      "address": "%QX0.4",
+      "expander": "EXP_DO",
+      "pin": "P04",
+      "safe": false
+    },
+    {
+      "name": "DO5",
+      "address": "%QX0.5",
+      "expander": "EXP_DO",
+      "pin": "P05",
+      "safe": false
+    },
+    {
+      "name": "DO6",
+      "address": "%QX0.6",
+      "expander": "EXP_DO",
+      "pin": "P06",
+      "safe": false
+    },
+    {
+      "name": "DO7",
+      "address": "%QX0.7",
+      "expander": "EXP_DO",
+      "pin": "P07",
+      "safe": false
+    },
+    {
+      "name": "DO8",
+      "address": "%QX1.0",
+      "expander": "EXP_DO",
+      "pin": "P10",
+      "safe": false
+    },
+    {
+      "name": "DO9",
+      "address": "%QX1.1",
+      "expander": "EXP_DO",
+      "pin": "P11",
+      "safe": false
+    }
+  ],
+  "analogInputs": [
+    {
+      "name": "AI0",
+      "address": "%IW2",
+      "pin": "GPIO1",
+      "adc": "ADC1_CH0",
+      "raw": [
+        0,
+        4095
+      ]
+    },
+    {
+      "name": "AI1",
+      "address": "%IW3",
+      "pin": "GPIO2",
+      "adc": "ADC1_CH1",
+      "raw": [
+        0,
+        4095
+      ]
+    },
+    {
+      "name": "AI2",
+      "address": "%IW4",
+      "pin": "GPIO4",
+      "adc": "ADC1_CH3",
+      "raw": [
+        0,
+        4095
+      ]
+    },
+    {
+      "name": "AI3",
+      "address": "%IW5",
+      "pin": "GPIO5",
+      "adc": "ADC1_CH4",
+      "raw": [
+        0,
+        4095
+      ]
+    },
+    {
+      "name": "AI4",
+      "address": "%IW6",
+      "pin": "GPIO6",
+      "adc": "ADC1_CH5",
+      "raw": [
+        0,
+        4095
+      ]
+    },
+    {
+      "name": "AI5",
+      "address": "%IW7",
+      "pin": "GPIO7",
+      "adc": "ADC1_CH6",
+      "raw": [
+        0,
+        4095
+      ]
+    }
+  ],
+  "analogOutputs": [],
+  "peripherals": [
+    {
+      "name": "I2C0",
+      "kind": "i2c",
+      "unit": 0,
+      "sda": "GPIO8",
+      "scl": "GPIO9",
+      "rate": 400000
+    },
+    {
+      "name": "EXP_DI",
+      "kind": "ioexp",
+      "chip": "TCA9555",
+      "bus": "I2C0",
+      "address": 32,
+      "int": "GPIO10"
+    },
+    {
+      "name": "EXP_DO",
+      "kind": "ioexp",
+      "chip": "TCA9555",
+      "bus": "I2C0",
+      "address": 33
+    },
+    {
+      "name": "RTC",
+      "kind": "rtc",
+      "chip": "RV3028",
+      "bus": "I2C0",
+      "address": 82
+    },
+    {
+      "name": "SPI2",
+      "kind": "spi",
+      "unit": 2,
+      "sck": "GPIO12",
+      "mosi": "GPIO11",
+      "miso": "GPIO13",
+      "rate": 20000000
+    },
+    {
+      "name": "RS485_1",
+      "kind": "uart",
+      "unit": 1,
+      "tx": "GPIO17",
+      "rx": "GPIO18",
+      "de": "GPIO41",
+      "rs485": true,
+      "isolated": true,
+      "rate": 19200
+    },
+    {
+      "name": "RS485_2",
+      "kind": "uart",
+      "unit": 2,
+      "tx": "GPIO38",
+      "rx": "GPIO48",
+      "de": "GPIO42",
+      "rs485": true,
+      "isolated": true,
+      "rate": 19200
+    },
+    {
+      "name": "CAN1",
+      "kind": "can",
+      "unit": 0,
+      "tx": "GPIO39",
+      "rx": "GPIO40",
+      "isolated": true,
+      "rate": 250000
+    },
+    {
+      "name": "CAN2",
+      "kind": "can",
+      "chip": "MCP2518FD",
+      "bus": "SPI2",
+      "cs": "GPIO21",
+      "int": "GPIO47",
+      "isolated": true,
+      "fd": true,
+      "rate": 250000
+    }
+  ],
+  "network": [
+    {
+      "name": "USB0",
+      "link": "usb-ncm",
+      "ipv4": "192.168.20.1/24"
+    },
+    {
+      "name": "WLAN0",
+      "link": "wifi",
+      "dhcp": true
+    },
+    {
+      "name": "ETH0",
+      "link": "ethernet",
+      "chip": "W5500",
+      "bus": "SPI2",
+      "cs": "GPIO14",
+      "int": "GPIO15",
+      "rst": "GPIO16",
+      "dhcp": true
+    }
+  ]
+}

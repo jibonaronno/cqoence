@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
 // The Ladder tab: owns the ladder project, runs the Phase 1 checks after every
 // edit, and connects the panels (palette, canvas placeholder, Variables, I/O,
 // problems) to the IDE. It talks to the runtime only through ide.js hooks:
@@ -86,6 +89,7 @@
         this.loadAfterOpen = false;                  // Compile / Run loads anyway
         return this.visible ? this.stlink.beforeRun(go) : go();
       };
+      this.setupModelList();
       this.renderAll();
 
       app.on(message => this.onDevice(message));
@@ -131,9 +135,72 @@
       this.files.render();
     }
 
+    // ------------------------------------------------- hardware model
+
+    // The toolbar's model list (one model for the whole IDE): every model of
+    // io-profiles/hardware-models.js; planned ones greyed and not selectable.
+    setupModelList() {
+      const select = $("hwModel");
+      if (!select) return;
+      select.textContent = "";
+      for (const p of ioprofile.list()) {
+        const planned = !ioprofile.isAvailable(p);
+        const option = document.createElement("option");
+        option.value = p.profile;
+        option.textContent = planned ? `${p.title} (planned)` : p.title;
+        option.title = [p.summary, p.processor].filter(Boolean).join(" · ");
+        option.disabled = planned;
+        select.append(option);
+      }
+      select.value = this.profile ? this.profile.profile : "";
+      select.addEventListener("change", () => this.selectModel(select.value, true));
+    }
+
+    // Switch the I/O, addresses and simulator panel to a model. `record`:
+    // also note it in the open file (meta.hardware), as an undoable change.
+    selectModel(id, record) {
+      const next = ioprofile.get(id);
+      const select = $("hwModel");
+      if (!next) return;
+      if (record && this.liveActive()) {
+        this.app.console.log("Ladder: stop the PLC before changing the hardware model.", "warn");
+        if (select && this.profile) select.value = this.profile.profile;
+        return;
+      }
+      const changed = !this.profile || next.profile !== this.profile.profile;
+      this.profile = next;
+      storage(PROFILE_KEY, next.profile);
+      if (select) select.value = next.profile;
+      const meta = this.project.meta || {};
+      if (record && meta.hardware !== next.profile) {
+        this.change("set the hardware model", project => {
+          project.meta = Object.assign({}, project.meta, { hardware: next.profile });
+        }, null, true);
+      }
+      if (changed) {
+        this.app.console.log(`Hardware model: ${next.title}${next.summary ? ` (${next.summary})` : ""}.`, "");
+        this.renderAll();
+      }
+    }
+
+    // A file that names its model (meta.hardware) selects it on open.
+    applyFileModel(project) {
+      const id = project.meta && project.meta.hardware;
+      if (!id) return;
+      const p = ioprofile.find(id);
+      if (!p) {
+        this.app.console.log(`Ladder: the file is for hardware model "${id}", which this IDE does not know; keeping ${this.profile.title}.`, "warn");
+      } else if (!ioprofile.isAvailable(p)) {
+        this.app.console.log(`Ladder: the file is for ${p.title}, which is only planned; keeping ${this.profile.title}.`, "warn");
+      } else {
+        this.selectModel(p.profile, false);
+      }
+    }
+
     // An opened or new project replaces the diagram: undo history and selection
     // are cleared and the PROGRAM tab is shown.
     replaceProject(project, file) {
+      this.applyFileModel(project);
       this.project = project;
       this.history.clear();
       this.selection = null;
@@ -540,11 +607,7 @@
         touched: name => tab.touchedInputs.has(name),
         setInput: (name, value) => tab.setInput(name, value),
         variablesAt: ch => tab.variablesAt(ch),
-        selectProfile: id => {
-          tab.profile = ioprofile.get(id);
-          storage(PROFILE_KEY, tab.profile.profile);
-          tab.renderAll();
-        }
+        selectProfile: id => tab.selectModel(id, true)
       };
     }
 
