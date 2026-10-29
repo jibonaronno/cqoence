@@ -9,8 +9,9 @@ The SDK lets you build a CQOENCE PLC on your own hardware. You write a **port** 
 microcontroller family and a **board file** for your PCB; the ST / ladder engine, the web IDE and
 the protocol stay exactly the same on every target.
 
-Status: **step S0 of `../19.PLC SDK Plan.md`**: the interfaces are drafted for review; the core,
-the JavaScript glue, the tools and the ports come in steps S1–S6.
+Status: **steps S0 and S1 of `../19.PLC SDK Plan.md`**: the C interfaces are drafted for review
+and the JavaScript glue (`js/`) works and is tested; the C core, the tools and the ports come in
+steps S2–S6.
 
 ## The layers
 
@@ -61,7 +62,11 @@ continues from there.
 | `include/cq_os.h` | tasks, queues, mutexes, sleep: the only OS services the core uses | S0 (draft) |
 | `include/cq_net.h` | TCP / UDP sockets for the protocol services (non-blocking) | S0 (draft) |
 | `include/cq_err.h` | error codes; the same numbers reach ST through the FBs' `ERR` output | S0 (draft) |
-| `js/` | `host.js`, `platform.js`, peripheral function blocks | S1 |
+| `js/platform.js` | builds the engine's Runtime and Protocol on `cq`: scan I/O, safe outputs, SDK blocks | S1 |
+| `js/host.js` | the host glue every target runs (`host.handle`, `host.tick`) | S1 |
+| `js/fb/` | the SDK's function blocks (`FB_MOCK_PERIPH_CHIPID` so far), registered with `stdlib.register` | S1 |
+| `js/errors.js` | the codes of `cq_err.h` for JavaScript (a test keeps both equal) | S1 |
+| `js/test/` | tests, run by `npm test` in `jsengine/st-engine` | S1 |
 | `boards/`, `tools/cq-board.js` | board files and their generator | S2 |
 | `core/`, `os/`, `ports/posix/` | the C core, the OS layers, the PC port | S3 |
 | `ports/esp32s3/` | the ESP32-S3 port (today's `espusbncm` firmware moves onto it) | S4 |
@@ -97,3 +102,30 @@ The ST program uses them two ways:
 Apache-2.0 (root `LICENSE`). CQOENCE is a trademark (root `TRADEMARKS.md`): a port of your own
 may say "based on CQOENCE" but needs permission to be sold under the CQOENCE name. Every new file
 starts with an SPDX header; the rules are in the root `CLAUDE.md`.
+
+## JavaScript glue (S1)
+
+The firmware's JavaScript task runs three scripts, in this order:
+
+1. `st-runtime.js`: the engine (global `STEngine`).
+2. `cq-sdk.js`: this folder's `js/index.js`, bundled (global `CQSDK`). Loading it registers the
+   SDK's function blocks with the engine.
+3. `js/host.js`: builds the platform from the global `cq` object (made by the C core) and exposes
+   `host.handle(text)` and `host.tick()` to the C task.
+
+The IDE loads the same `cq-sdk.js` after `st-runtime.js`, so its compiler, ladder palette and
+simulator know the same function blocks as the device.
+
+Build and test (from `jsengine/st-engine/`):
+
+```bash
+npm run bundle
+```
+
+```bash
+npm test
+```
+
+Adding a function block: write `js/fb/<name>.js` (see `js/fb/chip-id.js`: `NAME`, `DEF`,
+`factory(env)`, `palette`, `help`), add it to the list in `js/fb/index.js`, add tests in
+`js/test/`, run `npm run bundle`. Names must not clash with the IEC standard blocks.

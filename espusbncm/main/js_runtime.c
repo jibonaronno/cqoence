@@ -1,8 +1,12 @@
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
 /*
  * JavaScript runtime task (core 1).
  *
- * Owns the JerryScript context: loads the ST engine bundle (global STEngine)
- * and the embedded host.js, then loops:
+ * Owns the JerryScript context: loads the ST engine bundle (global STEngine),
+ * the SDK bundle next to it (cq-sdk.js: the SDK's function blocks) and the
+ * embedded host.js, then loops:
  *   - incoming IDE commands from the inbox queue -> host.handle(text)
  *   - host.tick() drives the scan cycle in instruction-budget slices
  * Outgoing protocol events leave through net.send() -> config.send.
@@ -163,6 +167,29 @@ static bool run_file(const char *path)
     return ok;
 }
 
+// cq-sdk.js sits next to the engine bundle (both are staged to /ide/). It
+// registers the SDK's function blocks (sdk/js/fb) with the engine. Missing
+// file: the engine still runs, without those blocks.
+#define SDK_BUNDLE_NAME "cq-sdk.js"
+
+static bool run_sdk_bundle(const char *bundle_path)
+{
+    char path[160];
+    const char *slash = strrchr(bundle_path, '/');
+    size_t dir = slash != NULL ? (size_t)(slash - bundle_path) + 1 : 0;
+    if (dir + sizeof(SDK_BUNDLE_NAME) > sizeof(path)) {
+        ESP_LOGE(TAG, "Bundle path too long for %s", SDK_BUNDLE_NAME);
+        return false;
+    }
+    memcpy(path, bundle_path, dir);
+    memcpy(path + dir, SDK_BUNDLE_NAME, sizeof(SDK_BUNDLE_NAME));
+    if (!run_file(path)) {
+        ESP_LOGW(TAG, "%s not loaded: SDK function blocks unavailable", path);
+        return false;
+    }
+    return true;
+}
+
 static jerry_value_t host_function(jerry_value_t host, const char *name)
 {
     jerry_value_t function = jerry_object_get_sz(host, name);
@@ -185,8 +212,12 @@ static bool engine_start(void)
              in_psram ? "PSRAM" : "internal RAM");
     js_bindings_register(send_out);
 
-    if (!run_file(s_config.bundle_path) ||
-        !run_script("host.js", (const jerry_char_t *)host_js_start, strlen(host_js_start))) {
+    if (!run_file(s_config.bundle_path)) {
+        jerry_cleanup();
+        return false;
+    }
+    run_sdk_bundle(s_config.bundle_path);
+    if (!run_script("host.js", (const jerry_char_t *)host_js_start, strlen(host_js_start))) {
         jerry_cleanup();
         return false;
     }

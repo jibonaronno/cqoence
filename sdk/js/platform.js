@@ -1,0 +1,115 @@
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// PAL-JS: builds the engine's Runtime and Protocol on top of the `cq` object
+// that the CQ core (sdk/core, C) gives every target. The engine never sees
+// `cq`; this file is the only JavaScript that does.
+//
+// The `cq` object (ABI 1; the C core builds it from sdk/include/cq_port.h):
+//
+//   cq.abi                 1
+//   cq.millis()            monotonic milliseconds
+//   cq.send(text)          one JSON message to the IDE
+//   cq.info()              { port, chip, chipId, cpuMhz, psramBytes, flashBytes }
+//   cq.board               the board.json object of this hardware model
+//   cq.io.scanIn(bytes)    fill the %I bytes (Uint8Array) from the inputs: one call per scan
+//   cq.io.scanOut(bytes)   drive the outputs from the %Q bytes: one call per scan
+//   cq.io.safe()           every output to its `safe` value from board.json
+//   cq.fs                  optional file store, the adapter of platform/STORAGE.md
+//
+// What the platform does with it:
+//   - the scan reads inputs into %I before the program and writes %Q to the
+//     outputs after it (IEC 61131-3 Ed.2 2.4.1.1), through the scheduler's
+//     binding hooks;
+//   - outputs go safe at start-up, on STOP and on a PLC error;
+//   - the SDK function blocks (sdk/js/fb) are registered before any compile.
+
+const fb = require("./fb/index");
+
+const DEFAULTS = {
+  cycleTimeMs: 100,
+  budget: 2000,
+  statsIntervalMs: 500
+};
+
+function need(cq, path) {
+  let value = cq;
+  for (const part of path.split(".")) {
+    value = value ? value[part] : undefined;
+  }
+  if (typeof value !== "function") throw new Error("cq." + path + "() is missing");
+}
+
+// engine: the STEngine object (the bundle global, or engine-js/index.js in Node).
+// cq: the platform object above.
+// options: Runtime options to override DEFAULTS (cycleTimeMs, budget, ...),
+//          plus `send` to replace cq.send (tests).
+function createPlatform(engine, cq, options) {
+  const opts = options || {};
+  if (!engine || !engine.Runtime || !engine.Protocol) throw new Error("createPlatform needs the STEngine object");
+  if (!cq) throw new Error("createPlatform needs the cq object");
+  need(cq, "millis");
+  if (!opts.send) need(cq, "send");
+  const io = cq.io || null;
+  if (io) {
+    need(cq, "io.scanIn");
+    need(cq, "io.scanOut");
+    need(cq, "io.safe");
+  }
+
+  const send = opts.send || cq.send;
+  fb.install(engine.stdlib, {
+    cq,
+    log: (msg, level) => send(JSON.stringify({ evt: "log", level: level || "ok", msg: String(msg) }))
+  });
+
+  // Hardware I/O around every scan. sample() runs after the queued image
+  // writes of the IDE / Modbus and before the program; the empty object is
+  // the scheduler's named-I/O map, unused on the SDK targets.
+  let runtime = null;
+  const binding = io ? {
+    sample() {
+      io.scanIn(runtime.image.bytes.I);
+      return {};
+    },
+    commit() {
+      io.scanOut(runtime.image.bytes.Q);
+    }
+  } : null;
+
+  const runtimeOptions = {
+    clock: cq.millis,
+    storage: cq.fs || null,
+    binding
+  };
+  for (const key of Object.keys(DEFAULTS)) runtimeOptions[key] = DEFAULTS[key];
+  for (const key of Object.keys(opts)) if (key !== "send") runtimeOptions[key] = opts[key];
+
+  runtime = new engine.Runtime(runtimeOptions);
+  const protocol = new engine.Protocol(runtime, send);
+
+  if (io) {
+    io.safe();                                          // power-up
+    runtime.on(event => {
+      if (event.evt === "stopped" || event.evt === "error") io.safe();
+    });
+  }
+
+  return {
+    runtime,
+    protocol,
+    handle(text) {
+      protocol.handle(text);
+    },
+    // What the C task should do next (same contract as the firmware's host.js):
+    //   0 idle (stopped, paused, no program): wait for a command
+    //   1 running, between scan cycles: call again in about 1 ms
+    //   2 a scan cycle is in progress: call again at once
+    tick() {
+      if (runtime.tick() !== "running") return 0;
+      return runtime.scheduler.cycleActive ? 2 : 1;
+    }
+  };
+}
+
+module.exports = { createPlatform, DEFAULTS };

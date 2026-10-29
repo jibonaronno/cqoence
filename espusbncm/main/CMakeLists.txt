@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+# SPDX-License-Identifier: Apache-2.0
+
 idf_component_register(SRCS "tusb_ncm_main.c" "web_server.c" "js_runtime.c" "js_bindings.c" "js_hal_bindings.c" "device_settings.c"
                        INCLUDE_DIRS ""
                        PRIV_REQUIRES esp_http_server esp_netif esp_timer jerryscript nvs_flash
@@ -6,7 +9,7 @@ idf_component_register(SRCS "tusb_ncm_main.c" "web_server.c" "js_runtime.c" "js_
 
 # The www LittleFS image is assembled in the build directory on every build:
 #   /            websrc/ (device pages)
-#   /ide/        Web IDE + engine bundle (also loaded by the firmware)
+#   /ide/        Web IDE + engine and SDK bundles (also loaded by the firmware)
 #   /selftest/   engine test bundles (only with CONFIG_ST_RUNTIME_SELFTEST)
 set(ST_ENGINE_DIR "${CMAKE_CURRENT_LIST_DIR}/../../jsengine/st-engine")
 set(WWW_STAGE_DIR "${CMAKE_BINARY_DIR}/www")
@@ -27,6 +30,7 @@ set(stage_commands
         "${ST_ENGINE_DIR}/web-ide/ide.js"
         "${ST_ENGINE_DIR}/web-ide/tabs.js"
         "${ST_ENGINE_DIR}/dist/st-runtime.js"
+        "${ST_ENGINE_DIR}/dist/cq-sdk.js"
         "${WWW_STAGE_DIR}/ide"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${WWW_STAGE_DIR}/ide/ladder/io-profiles"
     COMMAND ${CMAKE_COMMAND} -E copy ${LADDER_FILES} "${WWW_STAGE_DIR}/ide/ladder"

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
 // Top-level facade used by the host (firmware bridge, browser simulator or
 // tests): load source, control execution, debug, and inspect state.
 
@@ -22,10 +25,47 @@ class Runtime {
     this.scheduler = null;
     this.debugger = null;
     this.files = new FileService(options.storage || null, event => this.emit(event));
+    this.listeners = [];
+
+    // PLC time: the host clock minus the time spent STOPPED (or in error), so
+    // TON / TOF / TP and task intervals pause while the PLC is stopped and go
+    // on from the same point on RUN. Paused in the debugger, time runs on.
+    this.hostClock = options.clock;
+    this.clockOffset = 0;
+    this.frozenAt = null;                // PLC time while frozen, else null
+    this.clock = () => this._plcTime();
+  }
+
+  _plcTime() {
+    return this.frozenAt !== null ? this.frozenAt : this.hostClock() - this.clockOffset;
+  }
+
+  _freeze() {
+    if (this.frozenAt === null) this.frozenAt = this.hostClock() - this.clockOffset;
+  }
+
+  _thaw() {
+    if (this.frozenAt === null) return;
+    this.clockOffset = this.hostClock() - this.frozenAt;
+    this.frozenAt = null;
+  }
+
+  // Extra event observers next to onEvent (which the Protocol owns), e.g.
+  // the SDK platform driving outputs safe on "stopped" / "error".
+  // Returns a function that removes the listener.
+  on(listener) {
+    this.listeners.push(listener);
+    return () => {
+      const i = this.listeners.indexOf(listener);
+      if (i >= 0) this.listeners.splice(i, 1);
+    };
   }
 
   emit(event) {
+    if (event.evt === "stopped" || event.evt === "error") this._freeze();
+    else if (event.evt === "running" || event.evt === "paused") this._thaw();
     if (this.onEvent) this.onEvent(event);
+    for (const listener of this.listeners.slice()) listener(event);
   }
 
   load(source) {
@@ -49,9 +89,10 @@ class Runtime {
     }
 
     if (this.scheduler) this.scheduler.stop();
+    this._freeze();                      // a new program starts STOPPED
     this.vm = vm;
     this.scheduler = new ScanScheduler(this.vm, {
-      clock: this.options.clock,
+      clock: this.clock,
       binding: this.options.binding,
       io: this.options.io,
       cycleTimeMs: this.options.cycleTimeMs,

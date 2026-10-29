@@ -5,6 +5,19 @@ tabs) and their tests. The version is in `jsengine/st-engine/package.json` and i
 IDE's toolbar; `test/version.test.js` keeps the three equal. The board itself is the
 "Qoence HLPD v1.0" hardware model, which has its own numbering.
 
+## Unreleased (SDK work, `19.PLC SDK Plan.md`)
+
+- **SDK step S0:** `sdk/` with the requirements and the draft C interface for ports (`cq_port.h`,
+  `cq_types.h`, `cq_os.h`, `cq_net.h`, `cq_err.h`), including communication (RS-485, CAN / CAN FD,
+  SPI, I2C, IP, RTC, random) and I/O expanders.
+- **SDK step S1:** `sdk/js`: the platform (`createPlatform`: inputs into `%I` before each scan,
+  `%Q` to the outputs after it, outputs safe at start-up, on STOP and on a PLC error), the generic
+  `host.js`, and the SDK function block library. **`FB_MOCK_PERIPH_CHIPID` moved out of the engine**
+  into the SDK (`dist/cq-sdk.js`, `web-ide/cq-sdk.js`); the engine gained `stdlib.register()`.
+- **Timers pause while the PLC is STOPPED** (and while it is in error): TON / TOF / TP and task
+  intervals continue on RUN from where they stopped. While paused in the debugger, time runs on.
+- Licence: Apache-2.0 (software), CERN-OHL-P-2.0 (hardware), CQOENCE trademark.
+
 ## v1.1 (2026-10-28)
 
 The base for the hardware integration work. Ladder format v2 stays a **draft** (not frozen).

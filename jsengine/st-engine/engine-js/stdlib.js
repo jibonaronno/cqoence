@@ -1,4 +1,9 @@
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
 // Time is always milliseconds. T#1s -> 1000.
+
+const types = require("./types");
 
 function makeTimer(kind) {
   return {
@@ -114,74 +119,6 @@ function makeBistable(kind) {
   };
 }
 
-function emitRuntimeLog(msg, level) {
-  const text = String(msg);
-  if (typeof net !== "undefined" && net && typeof net.send === "function") {
-    try {
-      net.send(JSON.stringify({ evt: "log", level: level || "ok", msg: text }));
-      return;
-    } catch (_error) {
-      // Fall back to print when protocol transport is unavailable.
-    }
-  }
-  if (typeof print === "function") print(text);
-}
-
-function makeMockPeriphChipId() {
-  return {
-    kind: "FB_MOCK_PERIPH_CHIPID",
-    ENABLE: false, TRIG: false,
-    OK: false, DONE: false, CHIP_ID: "", ERR: 0,
-    _prevTrig: false,
-    execute() {
-      this.DONE = false;
-      if (!this.ENABLE) {
-        this.OK = false;
-        this.ERR = 0;
-        this.CHIP_ID = "";
-        this._prevTrig = Boolean(this.TRIG);
-        return;
-      }
-
-      const rising = Boolean(this.TRIG) && !this._prevTrig;
-      this._prevTrig = Boolean(this.TRIG);
-      if (!rising) return;
-
-      if (typeof hal === "undefined" || !hal || typeof hal.chipId !== "function") {
-        this.OK = false;
-        this.ERR = 2;
-        this.CHIP_ID = "";
-        emitRuntimeLog("FB_MOCK_PERIPH_CHIPID: hal.chipId() is unavailable", "warn");
-        return;
-      }
-
-      let result;
-      try {
-        result = hal.chipId();
-      } catch (_error) {
-        this.OK = false;
-        this.ERR = 3;
-        this.CHIP_ID = "";
-        emitRuntimeLog("FB_MOCK_PERIPH_CHIPID: hal.chipId() threw an error", "error");
-        return;
-      }
-
-      if (result && result.ok) {
-        this.OK = true;
-        this.ERR = 0;
-        this.CHIP_ID = String(result.chipId || "");
-        this.DONE = true;
-        emitRuntimeLog("Mock peripheral chip ID: " + this.CHIP_ID, "ok");
-      } else {
-        this.OK = false;
-        this.ERR = Number(result && result.err !== undefined ? result.err : 3) | 0;
-        this.CHIP_ID = "";
-        emitRuntimeLog("FB_MOCK_PERIPH_CHIPID: failed to read chip ID", "error");
-      }
-    }
-  };
-}
-
 const TIMER = { inputs: { IN: "BOOL", PT: "TIME" }, outputs: { Q: "BOOL", ET: "TIME" } };
 const TRIGGER = { inputs: { CLK: "BOOL" }, outputs: { Q: "BOOL" } };
 
@@ -196,11 +133,7 @@ const FB_DEFS = {
     outputs: { QU: "BOOL", QD: "BOOL", CV: "INT" }
   },
   SR: { inputs: { S1: "BOOL", R: "BOOL" }, outputs: { Q1: "BOOL" } },
-  RS: { inputs: { S: "BOOL", R1: "BOOL" }, outputs: { Q1: "BOOL" } },
-  FB_MOCK_PERIPH_CHIPID: {
-    inputs: { ENABLE: "BOOL", TRIG: "BOOL" },
-    outputs: { OK: "BOOL", DONE: "BOOL", CHIP_ID: "STRING", ERR: "UINT" }
-  }
+  RS: { inputs: { S: "BOOL", R1: "BOOL" }, outputs: { Q1: "BOOL" } }
 };
 
 const FACTORIES = {
@@ -213,9 +146,11 @@ const FACTORIES = {
   CTD: () => makeCounter("CTD"),
   CTUD: () => makeCounter("CTUD"),
   SR: () => makeBistable("SR"),
-  RS: () => makeBistable("RS"),
-  FB_MOCK_PERIPH_CHIPID: () => makeMockPeriphChipId()
+  RS: () => makeBistable("RS")
 };
+
+// The IEC 61131-3 blocks above; register() cannot replace them.
+const STANDARD = Object.keys(FB_DEFS);
 
 function isFunctionBlock(type) {
   return Object.prototype.hasOwnProperty.call(FB_DEFS, type);
@@ -250,4 +185,38 @@ function fieldNames(type) {
   return Object.keys(FB_DEFS[type].inputs).concat(Object.keys(FB_DEFS[type].outputs));
 }
 
-module.exports = { FB_DEFS, isFunctionBlock, instantiate, fieldType, fieldNames };
+// Add a function block that the engine does not define itself, e.g. the
+// peripheral and communication blocks of the CQOENCE SDK (sdk/js/fb). Hosts
+// call it before compiling, in the IDE and on the device alike, so both know
+// the block. def: { inputs: { NAME: "TYPE" }, outputs: { ... } } with
+// elementary types; factory() returns a fresh instance with those fields and
+// execute(now). Registering the same name again replaces the earlier block.
+function register(name, def, factory) {
+  const type = String(name);
+  if (!/^[A-Z_][A-Z0-9_]*$/.test(type)) throw new Error(`Function block name must be upper-case: ${type}`);
+  if (STANDARD.indexOf(type) >= 0) throw new Error(`${type} is a standard function block`);
+  if (!def || typeof def.inputs !== "object" || typeof def.outputs !== "object") {
+    throw new Error(`${type}: definition needs inputs and outputs`);
+  }
+  if (typeof factory !== "function") throw new Error(`${type}: factory must be a function`);
+  const checked = { inputs: {}, outputs: {} };
+  for (const group of ["inputs", "outputs"]) {
+    for (const field of Object.keys(def[group])) {
+      const ft = types.canonicalType(def[group][field]);
+      if (!/^[A-Z_][A-Z0-9_]*$/.test(field)) throw new Error(`${type}.${field}: field names must be upper-case`);
+      if (!types.isElementaryType(ft)) throw new Error(`${type}.${field}: ${def[group][field]} is not an elementary type`);
+      if (field === "EN" || field === "ENO" || (group === "outputs" && Object.prototype.hasOwnProperty.call(checked.inputs, field))) {
+        throw new Error(`${type}.${field}: duplicate or reserved field`);
+      }
+      checked[group][field] = ft;
+    }
+  }
+  FB_DEFS[type] = checked;
+  FACTORIES[type] = factory;
+}
+
+function isStandard(type) {
+  return STANDARD.indexOf(type) >= 0;
+}
+
+module.exports = { FB_DEFS, isFunctionBlock, isStandard, instantiate, fieldType, fieldNames, register };

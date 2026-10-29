@@ -5,7 +5,7 @@
   "main": "engine-js/index.js",
   "scripts": {
     "test": "node --test",
-    "bundle": "node tools/ladder-examples.js && node tools/bundle.js engine-js/index.js dist/st-runtime.js STEngine && node tools/bundle.js engine-js/index.js web-ide/st-runtime.js STEngine && node tools/bundle.js test/smoke.js dist/smoke.bundle.js && node tools/bundle.js test/common-elements.js dist/common.bundle.js && node tools/bundle.js test/process-image.js dist/image.bundle.js && node tools/bundle.js test/files.js dist/files.bundle.js",
+    "bundle": "node tools/ladder-examples.js && node tools/bundle.js engine-js/index.js dist/st-runtime.js STEngine && node tools/bundle.js engine-js/index.js web-ide/st-runtime.js STEngine && node tools/bundle.js test/smoke.js dist/smoke.bundle.js && node tools/bundle.js test/common-elements.js dist/common.bundle.js && node tools/bundle.js test/process-image.js dist/image.bundle.js && node tools/bundle.js test/files.js dist/files.bundle.js && node tools/bundle.js ../../sdk/js/index.js dist/cq-sdk.js CQSDK && node tools/bundle.js ../../sdk/js/index.js web-ide/cq-sdk.js CQSDK",
     "test:portable": "npm run bundle && node tools/run-isolated.js dist/smoke.bundle.js && node tools/run-isolated.js dist/common.bundle.js && node tools/run-isolated.js dist/image.bundle.js && node tools/run-isolated.js dist/files.bundle.js",
     "test:conformance": "node tools/conformance-runner.js",
     "test:conformance:json": "node tools/conformance-runner.js --json"
