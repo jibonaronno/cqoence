@@ -189,10 +189,27 @@ cq_err_t cq_port_init(const cq_board_t *board)
     return CQ_OK;
 }
 
+static const char *reset_reason(void)
+{
+    switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "power-on";
+    case ESP_RST_EXT: return "external (reset pin)";
+    case ESP_RST_SW: return "software (restart)";
+    case ESP_RST_PANIC: return "panic (crash)";
+    case ESP_RST_INT_WDT: return "interrupt watchdog";
+    case ESP_RST_TASK_WDT: return "task watchdog";
+    case ESP_RST_WDT: return "watchdog";
+    case ESP_RST_DEEPSLEEP: return "deep sleep";
+    case ESP_RST_BROWNOUT: return "brownout (supply too low)";
+    default: return "other";
+    }
+}
+
 cq_err_t cq_port_info(cq_port_info_t *info)
 {
     memset(info, 0, sizeof(*info));
     info->port = "esp32s3";
+    info->reset_reason = reset_reason();
     info->chip = "ESP32-S3";
     uint8_t mac[6] = { 0 };
     if (esp_efuse_mac_get_default(mac) == ESP_OK) {
@@ -331,7 +348,10 @@ cq_err_t cq_port_wdt_start(uint32_t timeout_ms)
 {
     esp_task_wdt_config_t cfg = {
         .timeout_ms = timeout_ms,
-        .idle_core_mask = (1u << portNUM_PROCESSORS) - 1u,
+        /* Only the PLC task is watched. The idle tasks are not: core 0 (USB,
+         * lwIP, HTTP) can be busy for seconds while the IDE page loads, and with
+         * trigger_panic an idle check would reset the chip for that. */
+        .idle_core_mask = 0,
         .trigger_panic = true,                   /* reset: outputs safe again at boot */
     };
     esp_err_t err = esp_task_wdt_reconfigure(&cfg);

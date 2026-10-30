@@ -730,7 +730,9 @@
             const d = message.device;
             this.console.log(`Device: ${message.board.title || message.board.profile}` +
               `${d.port ? ` (port ${d.port}${d.chip ? `, ${d.chip}` : ""}${d.chipId ? `, id ${d.chipId}` : ""})` : ""}` +
-              `${d.emulator ? ", emulated on a PC" : ""}.`, "ok");
+              `${d.emulator ? ", emulated on a PC" : ""}.` +
+              `${d.resetReason ? ` Last reset: ${d.resetReason}.` : ""}`,
+              /watchdog|panic|brownout/.test(d.resetReason || "") ? "warn" : "ok");
           }
           return;
         case "error":

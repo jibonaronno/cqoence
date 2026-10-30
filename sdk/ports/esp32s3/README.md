@@ -28,7 +28,8 @@ to `cq_core_receive()` and starts the PLC with `cq_core_start(&cq_board)` (`main
 | I2C | `driver/i2c_master.h`, one bus per I2C row of the board, devices by address |
 | File store | LittleFS on the `plc` partition (1 MB), mounted at `/plc`; formatted on first use |
 | NVRAM | an NVS blob, 4 KB (namespace `cq_nvram`) |
-| Watchdog | the task watchdog on the PLC task, 5 s, resets the chip on timeout |
+| Watchdog | the task watchdog on the PLC task only (not the idle tasks), 5 s, resets the chip on timeout |
+| Reset reason | reported to the IDE on connect (`Last reset: …`) and by the port test kit |
 | Calendar time | the system clock, unknown until set (the RV-3028 driver of HLPD-V2 comes later) |
 | Random, restart, chip id | `esp_fill_random`, `esp_restart`, the eFuse MAC |
 | UART, CAN, SPI, network interfaces, analog outputs | not yet (not in `cq_port_caps()`) |

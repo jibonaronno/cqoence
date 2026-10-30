@@ -220,7 +220,8 @@ async function main(argv) {
       if (!info.board || !info.board.profile) throw new Error("no board in the answer");
       board = info.board;
       const known = fs.existsSync(path.join(BOARDS, board.profile, "board.json"));
-      return `${board.title}, port ${info.device.port}${known ? "" : "; not a model of sdk/boards"}`;
+      return `${board.title}, port ${info.device.port}, last reset: ${info.device.resetReason || "?"}` +
+        `${known ? "" : "; not a model of sdk/boards"}`;
     });
 
     await check("reports a compile error with its line", async () => {
