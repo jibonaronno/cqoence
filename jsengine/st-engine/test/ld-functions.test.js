@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
 // Ladder format v2: FUNCTION bodies drawn in ladder and `@box` wires
 // (FORMAT-v2.md §2, §4.1, §9b; planD-LD-Functions.md phase D1).
 // Run: node --test test/ld-functions.test.js
@@ -264,7 +267,42 @@ test("palette: callable FUNCTIONs per scope, user boxes start unwired, standard 
   assert.deepEqual(edit.create(p, { kind: "call", call: "WEIGH" }).node.args, {}, "a FUNCTION of the file: inputs keep their default");
   assert.deepEqual(edit.create(p, { kind: "call", call: "SUB" }).node.args, { IN1: "", IN2: "" }, "a standard function: all inputs listed");
   const groups = catalog.standardFunctionGroups();
-  assert.deepEqual(groups.map(g => g[0]), ["Arithmetic", "Comparison", "Selection", "Bit shift", "Conversion", "String"]);
+  assert.deepEqual(groups.map(g => g[0]),
+    ["Arithmetic", "Numeric", "Comparison", "Selection", "Bitwise", "Bit shift", "Time", "Conversion", "String"]);
   for (const [, list] of groups) for (const n of list) assert.equal(catalog.isStandardFunction(n), true, n);
   assert.ok(groups.find(g => g[0] === "Conversion")[1].includes("BCD_TO_INT"));
+  assert.ok(groups.find(g => g[0] === "Time")[1].includes("MUL_TIME"));
+});
+
+test("the palette offers every standard function of the engine, and a function box suggests every conversion", () => {
+  const catalog = require("../web-ide/ladder/ld-catalog");
+  const listed = [].concat(...catalog.standardFunctionGroups().map(g => g[1]));
+  for (const name of require("../engine-js/functions").names()) assert.ok(listed.includes(name), `${name} is in no picker group`);
+  const suggested = catalog.functionSuggestions();
+  for (const name of listed) assert.ok(suggested.includes(name), name);
+  for (const name of ["INT_TO_REAL", "TIME_TO_DINT", "WORD_TO_BYTE", "LREAL_TO_TIME", "STRING_TO_DINT"]) assert.ok(suggested.includes(name), name);
+  assert.equal(new Set(suggested).size, suggested.length, "no duplicates");
+  for (const name of suggested) assert.equal(catalog.isStandardFunction(name), true, name);
+});
+
+test("function boxes newly offered: AND on WORDs, MAX and GT on TIME, MUL_TIME, NOT", () => {
+  const call = (id, fn, args, out) => Object.assign({ id, call: fn, args }, out ? { out } : {});
+  const doc = project([], [
+    v("W1", "WORD", "VAR", { init: "16#FF0F" }), v("W2", "WORD", "VAR", { init: "16#0FF0" }), v("W", "WORD"), v("NW", "WORD"),
+    v("Steps", "INT", "VAR", { init: "0" }), v("Step", "TIME", "VAR", { init: "T#500ms" }), v("MinTime", "TIME", "VAR", { init: "T#500ms" }),
+    v("Half", "TIME"), v("Long", "BOOL"), v("Y1", "BOOL"), v("Y2", "BOOL"), v("Y3", "BOOL")
+  ], [
+    { id: "r1", logic: { id: "s1", series: [call("b1", "AND", { IN1: "W1", IN2: "W2" }, "W"), call("b2", "NOT", { IN: "@b1" }, "NW")] },
+      outputs: [coil("o1", "Y1")] },
+    { id: "r2", logic: { id: "s2", series: [call("b3", "MUL_TIME", { IN1: "Step", IN2: "Steps" }), call("b4", "MAX", { IN1: "@b3", IN2: "MinTime" }, "Half")] },
+      outputs: [coil("o2", "Y2")] },
+    { id: "r3", logic: call("b5", "GT", { IN1: "Half", IN2: "T#1s" }, "Long"), outputs: [coil("o3", "Y3")] }
+  ]);
+  const vm = new VirtualMachine(load(doc).compile.generated.st);
+  vm.scan({}, { now: 0 });
+  assert.deepEqual([vm.get("W"), vm.get("NW"), vm.get("Y1")], [0x0F00, 0xF0FF, true]);
+  assert.deepEqual([vm.get("Half"), vm.get("Long")], [500, false], "0 steps: MAX keeps the 0.5 s minimum");
+  vm.set("Steps", 3);
+  vm.scan({}, { now: 100 });
+  assert.deepEqual([vm.get("Half"), vm.get("Long")], [1500, true]);
 });

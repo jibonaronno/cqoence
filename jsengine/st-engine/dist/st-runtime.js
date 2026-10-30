@@ -271,6 +271,9 @@ module.exports = {
 
   }, {}] /* engine-js/lexer.js */,
   [function (module, exports, require) {
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
 const { tokenize, syntaxError } = require("./lexer");
 
 // Recursive-descent parser for IEC 61131-3 Structured Text compilation units.
@@ -289,6 +292,7 @@ const VAR_SECTIONS = new Set([
 ]);
 const QUALIFIERS = new Set(["CONSTANT", "RETAIN", "NON_RETAIN", "PERSISTENT"]);
 const POU_KINDS = new Set(["PROGRAM", "FUNCTION", "FUNCTION_BLOCK"]);
+const BITWISE_CALLS = new Set(["AND", "OR", "XOR", "NOT"]);
 
 // IEC 61131-3 operator precedence, loosest first; unary binds tighter than **.
 const PRECEDENCE = {
@@ -748,9 +752,12 @@ function parse(source) {
     }
     if (token.type === "IDENT" && peek(1).type === "#") return parseTypedLiteral();
     // MOD is also the standard function MOD(IN1, IN2) (Table 24 #16a), not only an operator.
-    if (token.type === "MOD" && peek(1).type === "(") {
+    // AND, OR, XOR and NOT are also the bitwise Boolean functions (Table 26), e.g.
+    // AND(IN1 := a, IN2 := b): AND, OR and XOR cannot start an expression, and
+    // NOT only takes this path with a formal argument (parseUnary).
+    if ((token.type === "MOD" || BITWISE_CALLS.has(token.type)) && peek(1).type === "(") {
       position += 2;
-      return { type: "Call", callee: { type: "Identifier", name: "MOD", line: token.line }, args: parseArguments(), line: token.line };
+      return { type: "Call", callee: { type: "Identifier", name: token.type, line: token.line }, args: parseArguments(), line: token.line };
     }
     if (token.type === "IDENT" || token.type === "ADDRESS") return parsePostfix();
     if (optional("(")) {
@@ -786,6 +793,9 @@ function parse(source) {
 
   function parseUnary() {
     const token = peek();
+    const notCall = token.type === "NOT" && peek(1).type === "(" && peek(2).type === "IDENT" &&
+      (peek(3).type === ":=" || peek(3).type === "=>");
+    if (notCall) return parsePrimary();
     if (token.type === "NOT" || token.type === "-" || token.type === "+") {
       position++;
       return { type: "Unary", operator: token.type, argument: parseUnary(), line: token.line };
@@ -2944,7 +2954,10 @@ module.exports = { FB_DEFS, isFunctionBlock, isStandard, instantiate, fieldType,
 
   }, {"./types":4}] /* engine-js/stdlib.js */,
   [function (module, exports, require) {
-// IEC 61131-3 standard functions (numeric, arithmetic, bit-shift, selection,
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// IEC 61131-3 standard functions (numeric, arithmetic, bit-shift, bitwise, selection,
 // comparison, character string, time/date) and type conversions.
 //
 // The compiler resolves a call with the argument types it inferred and gets a
@@ -3058,6 +3071,12 @@ const DEFS = {
   SHR: { params: ["IN", "N"], result: same0, impl: (a, t) => types.shift("SHR", a[0], a[1], t) },
   ROL: { params: ["IN", "N"], result: same0, impl: (a, t) => types.shift("ROL", a[0], a[1], t) },
   ROR: { params: ["IN", "N"], result: same0, impl: (a, t) => types.shift("ROR", a[0], a[1], t) },
+
+  // bitwise Boolean (Table 26): the named forms of the operators AND, OR, XOR, NOT
+  AND: { ext: "IN", first: 1, min: 2, result: common, impl: (a, t) => a.reduce((r, x) => types.bitwise("AND", r, x, t)) },
+  OR: { ext: "IN", first: 1, min: 2, result: common, impl: (a, t) => a.reduce((r, x) => types.bitwise("OR", r, x, t)) },
+  XOR: { ext: "IN", first: 1, min: 2, result: common, impl: (a, t) => a.reduce((r, x) => types.bitwise("XOR", r, x, t)) },
+  NOT: { params: ["IN"], result: same0, impl: (a, t) => types.bitNot(a[0], t) },
 
   // selection
   SEL: { params: ["G", "IN0", "IN1"], result: commonFrom1, impl: a => (a[0] ? a[2] : a[1]) },
@@ -3270,6 +3289,18 @@ function assertAll(name, params, argTypes, expected, ok) {
   for (let i = 0; i < argTypes.length; i++) assertType(name, params[i], argTypes[i], expected, ok);
 }
 
+// All inputs comparable with each other: all numeric, or all one other
+// elementary type.
+function assertSameKind(name, params, argTypes) {
+  if (argTypes.every(isNumLike)) return;
+  const first = argTypes.find(t => !isNumLike(t));
+  const ok = t => t === first && types.isElementaryType(t);
+  if (!types.isElementaryType(first)) typeError(name, params[argTypes.indexOf(first)], "an elementary type", first);
+  for (let i = 0; i < argTypes.length; i++) {
+    if (!ok(argTypes[i])) typeError(name, params[i], `${first} like the other inputs`, argTypes[i]);
+  }
+}
+
 function validateDefinitionArgTypes(name, params, argTypes) {
   const isInt = t => isIntLike(t);
   const isNum = t => isNumLike(t);
@@ -3279,6 +3310,7 @@ function validateDefinitionArgTypes(name, params, argTypes) {
   const isTod = t => t === "TOD";
   const isDt = t => t === "DT";
   const isBool = t => t === "BOOL";
+  const isBits = t => t === "ANY_INT" || types.isBitString(t);
 
   switch (name) {
     case "ABS":
@@ -3308,6 +3340,14 @@ function validateDefinitionArgTypes(name, params, argTypes) {
       assertAll(name, params, argTypes, "an integer type", isInt);
       return;
 
+    case "AND":
+    case "OR":
+    case "XOR":
+    case "NOT":
+      assertAll(name, params, argTypes, "a bit string type (BOOL, BYTE, WORD, DWORD, LWORD)", isBits);
+      if (argTypes.some(isBool) && !argTypes.every(isBool)) typeError(name, params[0], "the same kind as the other inputs", "BOOL");
+      return;
+
     case "SHL":
     case "SHR":
     case "ROL":
@@ -3320,6 +3360,8 @@ function validateDefinitionArgTypes(name, params, argTypes) {
       assertType(name, params[0], argTypes[0], "BOOL", isBool);
       return;
 
+    // ANY_ELEMENTARY (Tables 27 and 28): numbers with numbers, otherwise all
+    // inputs of one type (TIME, DATE, TOD, DT, a string type, BOOL).
     case "MAX":
     case "MIN":
     case "GT":
@@ -3329,12 +3371,12 @@ function validateDefinitionArgTypes(name, params, argTypes) {
     case "LT":
     case "NE":
     case "LIMIT":
-      assertAll(name, params, argTypes, "a numeric type", isNum);
+      assertSameKind(name, params, argTypes);
       return;
 
     case "MUX":
       assertType(name, params[0], argTypes[0], "an integer type", isInt);
-      assertAll(name, params.slice(1), argTypes.slice(1), "a numeric type", isNum);
+      assertSameKind(name, params.slice(1), argTypes.slice(1));
       return;
 
     case "LEN":
@@ -3452,6 +3494,11 @@ function resolve(name, argTypes) {
   return conversion;
 }
 
+// Names of the standard functions other than the type conversions.
+function names() {
+  return Object.keys(DEFS);
+}
+
 function isStandardFunction(name) {
   const upper = name.toUpperCase();
   return Object.prototype.hasOwnProperty.call(DEFS, upper) || resolveConversion(upper, "DINT") !== null;
@@ -3468,7 +3515,7 @@ function call(name, args, typeKey) {
 }
 
 module.exports = {
-  resolve, call, convert, isStandardFunction, formalParams,
+  resolve, call, convert, isStandardFunction, formalParams, names,
   commonType, concrete, isIntLike, isRealLike, isNumLike
 };
 

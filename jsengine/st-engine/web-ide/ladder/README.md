@@ -223,9 +223,9 @@ function box can call it.
    ```js
    HYPOT: ["Length of the hypotenuse: SQRT(X*X + Y*Y).", { X: "ANY_REAL", Y: "ANY_REAL" }, "ANY_REAL"],
    ```
-3. To list it in the palette's **Standard function…** picker: add the name to a group in
-   `STANDARD_FUNCTION_GROUPS` (`ld-catalog.js`). To suggest it while typing in a function box: add
-   it to `COMMON_FUNCTIONS` in `ld-props.js`.
+3. Add the name to a group in `STANDARD_FUNCTION_GROUPS` (`ld-catalog.js`): the palette's
+   **Standard functions** picker lists it and a function box suggests it while typing.
+   `test/ld-functions.test.js` fails while an engine function is in no group.
 4. Add a test: a small case in `test/ld-basic.test.js`, group F, for example:
    ```js
    test("F13 HYPOT box", () =>

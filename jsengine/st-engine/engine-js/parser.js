@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
 const { tokenize, syntaxError } = require("./lexer");
 
 // Recursive-descent parser for IEC 61131-3 Structured Text compilation units.
@@ -16,6 +19,7 @@ const VAR_SECTIONS = new Set([
 ]);
 const QUALIFIERS = new Set(["CONSTANT", "RETAIN", "NON_RETAIN", "PERSISTENT"]);
 const POU_KINDS = new Set(["PROGRAM", "FUNCTION", "FUNCTION_BLOCK"]);
+const BITWISE_CALLS = new Set(["AND", "OR", "XOR", "NOT"]);
 
 // IEC 61131-3 operator precedence, loosest first; unary binds tighter than **.
 const PRECEDENCE = {
@@ -475,9 +479,12 @@ function parse(source) {
     }
     if (token.type === "IDENT" && peek(1).type === "#") return parseTypedLiteral();
     // MOD is also the standard function MOD(IN1, IN2) (Table 24 #16a), not only an operator.
-    if (token.type === "MOD" && peek(1).type === "(") {
+    // AND, OR, XOR and NOT are also the bitwise Boolean functions (Table 26), e.g.
+    // AND(IN1 := a, IN2 := b): AND, OR and XOR cannot start an expression, and
+    // NOT only takes this path with a formal argument (parseUnary).
+    if ((token.type === "MOD" || BITWISE_CALLS.has(token.type)) && peek(1).type === "(") {
       position += 2;
-      return { type: "Call", callee: { type: "Identifier", name: "MOD", line: token.line }, args: parseArguments(), line: token.line };
+      return { type: "Call", callee: { type: "Identifier", name: token.type, line: token.line }, args: parseArguments(), line: token.line };
     }
     if (token.type === "IDENT" || token.type === "ADDRESS") return parsePostfix();
     if (optional("(")) {
@@ -513,6 +520,9 @@ function parse(source) {
 
   function parseUnary() {
     const token = peek();
+    const notCall = token.type === "NOT" && peek(1).type === "(" && peek(2).type === "IDENT" &&
+      (peek(3).type === ":=" || peek(3).type === "=>");
+    if (notCall) return parsePrimary();
     if (token.type === "NOT" || token.type === "-" || token.type === "+") {
       position++;
       return { type: "Unary", operator: token.type, argument: parseUnary(), line: token.line };
