@@ -37,7 +37,8 @@ function parityCode(text) {
 }
 
 // native: the cq.periph object; options.vm() gives the running VM (for the
-// lease), options.serial(name) the configured settings of a port (from the
+// lease), options.serial(name) the configured settings of a port and
+// options.unavailable(name) why the configuration keeps it (both from the
 // device configuration), options.log(msg, level) a line to the IDE.
 function createPeriph(native, options) {
   const opts = options || {};
@@ -50,13 +51,18 @@ function createPeriph(native, options) {
     if (opts.log) opts.log(msg, level);
   }
 
+  // The native list, with the ports the device configuration keeps (D5).
   function list() {
+    let items;
     try {
-      const items = native.list();
-      return Array.isArray(items) ? items : [];
+      items = native.list();
     } catch (_error) {
-      return [];
+      items = [];
     }
+    return (Array.isArray(items) ? items : []).map(item => {
+      const kept = item.available !== false && opts.unavailable ? opts.unavailable(item.name) : "";
+      return kept ? Object.assign({}, item, { available: false, reason: kept }) : item;
+    });
   }
 
   // { available, reason, kind } of a peripheral name; unknown names are not available.

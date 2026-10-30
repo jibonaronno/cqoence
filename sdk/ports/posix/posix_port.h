@@ -22,6 +22,7 @@ typedef struct {
     bool uart_loopback;        /* --uart-loopback: every UART receives what it sends */
     const char *uart_off[8];   /* --no-uart NAME: UARTs the "firmware" keeps (D5 tests) */
     int uart_off_count;
+    char **argv;               /* to start again on cq_port_restart() */
 } posix_config_t;
 
 extern posix_config_t posix_config;

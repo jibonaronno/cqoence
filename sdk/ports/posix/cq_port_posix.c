@@ -10,8 +10,9 @@
  * is real: the IDE connects over HTTP / WebSocket (ws_server.c), PLC files
  * live in a directory, NVRAM in a file, calendar time from the system clock.
  *
- * UARTs are pseudo-terminals (uart_posix.c). Optional groups not offered
- * here (CAN, SPI, I2C, IP interfaces, restart) are left out of
+ * UARTs are pseudo-terminals (uart_posix.c); a restart runs the program
+ * again in the same process. Optional groups not offered here (CAN, SPI,
+ * I2C, IP interfaces) are left out of
  * cq_port_caps(); the I2C functions exist only as stubs for the expander
  * driver, which an emulator never starts.
  */
@@ -28,6 +29,7 @@
 #include <sys/stat.h>
 #include <sys/utsname.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "cq_os.h"
 #include "posix_port.h"
@@ -87,7 +89,8 @@ static cq_err_t set_output(const cq_channel_t *ch, int32_t value)
 
 uint32_t cq_port_caps(void)
 {
-    return CQ_CAP_AI | CQ_CAP_AO | CQ_CAP_FS | CQ_CAP_NVRAM | CQ_CAP_RTC | CQ_CAP_RANDOM | CQ_CAP_UART;
+    return CQ_CAP_AI | CQ_CAP_AO | CQ_CAP_FS | CQ_CAP_NVRAM | CQ_CAP_RTC | CQ_CAP_RANDOM | CQ_CAP_UART |
+           CQ_CAP_RESTART;
 }
 
 cq_err_t cq_port_init(const cq_board_t *board)
@@ -416,6 +419,18 @@ cq_err_t cq_port_random(void *buf, size_t len)
     size_t n = fread(buf, 1, len, f);
     fclose(f);
     return n == len ? CQ_OK : CQ_EIO;
+}
+
+/* --------------------------------------------------------------- restart */
+
+cq_err_t cq_port_restart(void)
+{
+    if (posix_config.argv == NULL) return CQ_ENOTSUP;
+    printf("restart\n");
+    fflush(stdout);
+    for (int fd = 3; fd < 1024; fd++) close(fd);      /* the server's sockets, the pty masters */
+    execv("/proc/self/exe", posix_config.argv);
+    return CQ_EIO;                                    /* only if execv failed */
 }
 
 /* ------------------------------------------------- I2C (not on the PC) */

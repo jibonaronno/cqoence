@@ -27,6 +27,7 @@ if(CONFIG_ST_RUNTIME_SDK)
         "${SDK}/core/cq_jerry_port.c"
         "${SDK}/core/cq_err.c"
         "${SDK}/core/cq_periph.c"
+        "${SDK}/core/cq_netcfg.c"
         "${SDK}/drivers/cq_ioexp.c"
         "${SDK}/os/cq_os_freertos.c"
         "cq_port_esp32s3.c"

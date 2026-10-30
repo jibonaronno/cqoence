@@ -462,6 +462,19 @@ function profileOf(model) {
       return out;
     });
   }
+  // Names the device configuration refers to (sdk/config/FORMAT.md).
+  profile.interfaces = (b.network || []).map(n => {
+    const out = { name: n.name, link: n.link };
+    if (n.ipv4) out.ipv4 = n.ipv4;
+    if (n.dhcp) out.dhcp = true;
+    return out;
+  });
+  profile.serialPorts = model.periphs.filter(p => p.kind === "uart").map(p => {
+    const out = { name: p.name, rate: p.rate || 115200 };
+    if (p.src.rs485) out.rs485 = true;
+    if (p.src.console) out.console = true;
+    return out;
+  });
   return profile;
 }
 

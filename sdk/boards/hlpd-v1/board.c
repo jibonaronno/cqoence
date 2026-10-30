@@ -196,7 +196,9 @@ static const char board_json[] =
     "C1_CH3\",\"raw\":[0,4095]},{\"name\":\"AI3\",\"address\":\"%IW5\",\"pin\":\"GPIO5\",\"gpio\""
     ":5,\"adc\":\"ADC1_CH4\",\"raw\":[0,4095]},{\"name\":\"AI4\",\"address\":\"%IW6\",\"pin\":\""
     "GPIO6\",\"gpio\":6,\"adc\":\"ADC1_CH5\",\"raw\":[0,4095]},{\"name\":\"AI5\",\"address\":\"%"
-    "IW7\",\"pin\":\"GPIO7\",\"gpio\":7,\"adc\":\"ADC1_CH6\",\"raw\":[0,4095]}]}";
+    "IW7\",\"pin\":\"GPIO7\",\"gpio\":7,\"adc\":\"ADC1_CH6\",\"raw\":[0,4095]}],\"interfaces\":["
+    "{\"name\":\"USB0\",\"link\":\"usb-ncm\",\"ipv4\":\"192.168.20.1/24\"}],\"serialPorts\":[{\""
+    "name\":\"UART0\",\"rate\":115200,\"console\":true}]}";
 
 const cq_board_t cq_board = {
     .abi = CQ_PORT_ABI,

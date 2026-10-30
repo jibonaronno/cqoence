@@ -15,6 +15,8 @@
  *   cq.io.safe()            cq_io_safe()
  *   cq.fs.*                 the storage adapter of platform/STORAGE.md (CQ_CAP_FS)
  *   cq.periph.*             peripherals for the SDK's function blocks (cq_periph.c)
+ *   cq.netcfg.load / save   the NVRAM copy of the network settings (cq_netcfg.c)
+ *   cq.restart()            cq_port_restart(), outputs safe first (CQ_CAP_RESTART)
  */
 
 #include <stdio.h>
@@ -41,7 +43,7 @@ static void set_fn(jerry_value_t object, const char *name, jerry_external_handle
  * CESU-8 -> UTF-8 in place (the output is never longer). Only characters
  * outside the BMP differ: CESU-8 writes them as two 3-byte surrogates.
  */
-static size_t cesu8_to_utf8(unsigned char *s, size_t n)
+size_t cq_cesu8_to_utf8(unsigned char *s, size_t n)
 {
     size_t out = 0;
     for (size_t i = 0; i < n;) {
@@ -76,7 +78,7 @@ static char *utf8(jerry_value_t value, jerry_size_t *size_out)
     char *buffer = malloc(size + 1);
     if (buffer != NULL) {
         size = jerry_string_to_buffer(value, JERRY_ENCODING_CESU8, (jerry_char_t *)buffer, size);
-        size = (jerry_size_t)cesu8_to_utf8((unsigned char *)buffer, size);
+        size = (jerry_size_t)cq_cesu8_to_utf8((unsigned char *)buffer, size);
         buffer[size] = '\0';
         if (size_out != NULL) {
             *size_out = size;
@@ -375,6 +377,7 @@ void cq_bindings_register(const cq_board_t *board, const cq_port_info_t *info)
     }
 
     cq_periph_register(board, &cq);
+    cq_netcfg_register(&cq);
 
     set(global, "cq", cq);
     jerry_value_free(global);

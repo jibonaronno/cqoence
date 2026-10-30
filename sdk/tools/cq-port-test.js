@@ -310,6 +310,26 @@ async function main(argv) {
       });
     }
 
+    await check("device configuration: cfgGet, cfgSet keeps it, info shows it", async () => {
+      const got = await dev.ask({ cmd: "cfgGet" }, e => e.evt === "config", "config");
+      if (got.version !== "1.0") throw new Error(`format version ${got.version}, expected 1.0`);
+      const before = got.config;
+      // Change only the device's location, so the network stays as it is.
+      const changed = JSON.parse(JSON.stringify(before));
+      changed.device = Object.assign({}, changed.device, { location: "cq-port-test" });
+      const saved = await dev.ask({ cmd: "cfgSet", config: changed }, e => e.evt === "configSaved", "configSaved");
+      const info = await dev.ask({ cmd: "info" }, e => e.evt === "info", "info");
+      const after = await dev.ask({ cmd: "cfgGet" }, e => e.evt === "config", "config");
+      if (got.source === "file") await dev.ask({ cmd: "cfgSet", config: before }, e => e.evt === "configSaved", "configSaved");
+      else await dev.ask({ cmd: "cfgReset" }, e => e.evt === "configSaved", "configSaved");
+      if (!info.config || info.config.location !== "cq-port-test") throw new Error("info does not show the saved location");
+      if (after.source !== "file" || after.config.device.location !== "cq-port-test") throw new Error("cfgGet does not return the saved file");
+      const bad = await dev.ask({ cmd: "cfgSet", config: { format: "cq-device-config", version: "1.0", interfaces: [{ name: "NOPE0" }] } },
+        e => e.evt === "error" && e.cmd === "cfgSet", "the refusal").catch(err => err);
+      if (!bad.errors || bad.errors[0].path !== "interfaces[0].name") throw new Error("a bad file was not refused with its path");
+      return `source ${got.source}${saved.restartNeeded ? ", a restart is pending" : ""}`;
+    });
+
     const ai = board && (board.analogInputs || [])[0];
     if (ai) {
       await check(`FB_ADC_READ reads ${ai.name} like its %IW word`, async () => {
