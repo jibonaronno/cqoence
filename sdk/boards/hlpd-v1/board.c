@@ -157,7 +157,13 @@ static const cq_channel_t board_channels[] = {
 
 static const cq_periph_t board_periphs[] = {
     {
-        .kind = CQ_PERIPH_NET, .unit = CQ_NET_USB_NCM, .index = 0, .pins = { CQ_PIN_NONE, CQ_PIN_NONE, CQ_PIN_NONE, CQ_PIN_NONE },
+        .kind = CQ_PERIPH_UART, .unit = 0, .index = 0, .pins = { 43, 44, CQ_PIN_NONE, CQ_PIN_NONE },
+        .default_rate = 115200, .flags = CQ_PERIPH_CONSOLE, .bus = CQ_BUS_NONE,
+        .chip = CQ_CHIP_NONE, .address = 0x0000,
+        .name = "UART0"
+    },
+    {
+        .kind = CQ_PERIPH_NET, .unit = CQ_NET_USB_NCM, .index = 1, .pins = { CQ_PIN_NONE, CQ_PIN_NONE, CQ_PIN_NONE, CQ_PIN_NONE },
         .default_rate = 0, .flags = 0, .bus = CQ_BUS_NONE,
         .chip = CQ_CHIP_NONE, .address = 0x0000,
         .name = "USB0"
@@ -200,7 +206,7 @@ const cq_board_t cq_board = {
     .channels = board_channels,
     .channel_count = 24,
     .periphs = board_periphs,
-    .periph_count = 1,
+    .periph_count = 2,
     .net_count = 1,
     .image_i_bytes = 16,
     .image_q_bytes = 2,

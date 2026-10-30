@@ -15,12 +15,16 @@
  * simulates every channel itself.
  */
 
+#include <stdlib.h>
+
 #include "cq_core_internal.h"
 #include "cq_ioexp.h"
 
 static const cq_board_t *s_board;
 static bool s_emulator;
 static uint32_t s_errors;
+static int32_t *s_ai_raw;            /* last raw value of every channel row (AI rows used) */
+static cq_err_t *s_ai_err;           /* and the result of reading it */
 
 static bool on_port(const cq_channel_t *c)
 {
@@ -43,6 +47,13 @@ void cq_io_init(const cq_board_t *board, bool emulator)
     s_board = board;
     s_emulator = emulator;
     s_errors = 0;
+    free(s_ai_raw);
+    free(s_ai_err);
+    s_ai_raw = calloc(board->channel_count ? board->channel_count : 1, sizeof(int32_t));
+    s_ai_err = calloc(board->channel_count ? board->channel_count : 1, sizeof(cq_err_t));
+    for (uint16_t i = 0; s_ai_err != NULL && i < board->channel_count; i++) {
+        s_ai_err[i] = CQ_EAGAIN;     /* nothing read yet */
+    }
     if (!emulator) {
         cq_err_t err = cq_ioexp_init(board);
         if (err != CQ_OK) {
@@ -111,6 +122,12 @@ void cq_io_scan_in(uint8_t *image, size_t len)
             int32_t raw = 0;
             cq_err_t err = cq_port_ai_read(c, &raw);
             count_error(err, c, "read");
+            if (s_ai_raw != NULL && s_ai_err != NULL) {
+                s_ai_err[i] = err;
+                if (err == CQ_OK) {
+                    s_ai_raw[i] = raw;
+                }
+            }
             if (err == CQ_OK) {
                 put_word(image, c, raw);
             }
@@ -163,4 +180,22 @@ void cq_io_safe(void)
         }
     }
     cq_ioexp_kick();
+}
+
+cq_err_t cq_io_ai_value(uint16_t n, int32_t *raw)
+{
+    if (s_board == NULL || s_ai_raw == NULL || s_ai_err == NULL) {
+        return CQ_ENOTSUP;
+    }
+    uint16_t seen = 0;
+    for (uint16_t i = 0; i < s_board->channel_count; i++) {
+        if (s_board->channels[i].kind != CQ_CH_AI) {
+            continue;
+        }
+        if (seen++ == n) {
+            *raw = s_ai_raw[i];
+            return s_ai_err[i] == CQ_EAGAIN ? CQ_OK : s_ai_err[i];   /* before the first scan: 0 */
+        }
+    }
+    return CQ_EINVAL;
 }

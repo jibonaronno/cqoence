@@ -132,7 +132,9 @@ function createPlatform(engine, cq, options) {
       return {
         device: { abi: cq.abi, port: i.port, chip: i.chip, chipId: i.chipId, emulator: Boolean(i.emulator),
           resetReason: i.resetReason || "" },
-        board: cq.board || null
+        board: cq.board || null,
+        // The peripherals a program can use, and why not (19.PLC SDK Plan.md, D5).
+        peripherals: periph ? periph.list() : []
       };
     }
   };

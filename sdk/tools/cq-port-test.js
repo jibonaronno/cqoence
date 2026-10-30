@@ -7,12 +7,15 @@
 // timers while stopped, keeps the process image, stores files (with
 // non-ASCII text), and drives its outputs safe on STOP and on a PLC error.
 //
-//   node sdk/tools/cq-port-test.js --url ws://192.168.20.1/ws [--loopback DO0=DI0 ...]
+//   node sdk/tools/cq-port-test.js --url ws://192.168.20.1/ws [--loopback DO0=DI0 ...] [--uart UART0]
 //   node sdk/tools/cq-port-test.js --pc sdk/ports/posix/build/hlpd-v1/cq-plc [--http 18090]
 //
-// --pc starts the PC port itself and also checks the I/O through its
-// simulated pins. On a real board, --loopback DO0=DI0 checks I/O through a
-// wire from an output to an input. Needs Node.js 22 or newer (WebSocket).
+// --pc starts the PC port itself (its UARTs in loopback) and also checks the
+// I/O through its simulated pins and FB_UART_PORT on every UART. On a real
+// board, --loopback DO0=DI0 checks I/O through a wire from an output to an
+// input, and --uart UART0 checks FB_UART_PORT through a wire from the port's
+// TX to its RX. FB_ADC_READ is checked on every device with analog inputs.
+// Needs Node.js 22 or newer (WebSocket).
 // Exit code 0 when every check passes.
 
 "use strict";
@@ -113,7 +116,8 @@ class PcPort {
 
   start() {
     return new Promise((resolve, reject) => {
-      this.proc = spawn(this.exe, ["--http", String(this.port), "--data", this.data], { stdio: ["pipe", "pipe", "pipe"] });
+      this.proc = spawn(this.exe, ["--http", String(this.port), "--data", this.data, "--uart-loopback"],
+        { stdio: ["pipe", "pipe", "pipe"] });
       let log = "";
       const timer = setTimeout(() => reject(new Error(`the PC port did not start:\n${log}`)), 8000);
       const onData = chunk => {
@@ -149,7 +153,7 @@ class PcPort {
 }
 
 function parseArgs(argv) {
-  const args = { loopback: [], http: 18090 };
+  const args = { loopback: [], uarts: [], http: 18090 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--url") args.url = argv[++i];
@@ -158,7 +162,8 @@ function parseArgs(argv) {
     else if (a === "--loopback") {
       const [out, input] = String(argv[++i]).split("=");
       args.loopback.push({ out, input });
-    } else if (a === "--help" || a === "-h") args.help = true;
+    } else if (a === "--uart") args.uarts.push(String(argv[++i]));
+    else if (a === "--help" || a === "-h") args.help = true;
     else throw new Error(`unknown option ${a}`);
   }
   return args;
@@ -183,7 +188,7 @@ function bitOf(words, address, start) {
 async function main(argv) {
   const args = parseArgs(argv);
   if (args.help || (!args.url && !args.pc)) {
-    console.log("usage: cq-port-test.js --url ws://HOST/ws [--loopback DO0=DI0 ...] | --pc PATH/cq-plc [--http PORT]");
+    console.log("usage: cq-port-test.js --url ws://HOST/ws [--loopback DO0=DI0 ...] [--uart UART0 ...] | --pc PATH/cq-plc [--http PORT]");
     return args.help ? 0 : 2;
   }
   if (typeof WebSocket !== "function") {
@@ -211,6 +216,7 @@ async function main(argv) {
   }
   const dev = new Device(args.url);
   let board = null;
+  let peripherals = [];
   try {
     await dev.open();
 
@@ -219,6 +225,7 @@ async function main(argv) {
       if (!info.device || info.device.abi !== 1) throw new Error(`device ABI ${info.device && info.device.abi}, expected 1`);
       if (!info.board || !info.board.profile) throw new Error("no board in the answer");
       board = info.board;
+      peripherals = info.peripherals || [];
       const known = fs.existsSync(path.join(BOARDS, board.profile, "board.json"));
       return `${board.title}, port ${info.device.port}, last reset: ${info.device.resetReason || "?"}` +
         `${known ? "" : "; not a model of sdk/boards"}`;
@@ -300,6 +307,51 @@ async function main(argv) {
         await pc.output(dout.name, 1, since);
         await failed;
         await pc.output(dout.name, 0, since);
+      });
+    }
+
+    const ai = board && (board.analogInputs || [])[0];
+    if (ai) {
+      await check(`FB_ADC_READ reads ${ai.name} like its %IW word`, async () => {
+        if (pc) pc.setInput(ai.name, 1234);
+        await dev.load(`VAR a : FB_ADC_READ; w AT ${ai.address} : INT; raw AT %MW20 : INT; img AT %MW21 : INT;
+          ok AT %MX44.0 : BOOL; END_VAR a(CH := 0, SCALE_GAIN := 1.0); raw := DINT_TO_INT(a.RAW); img := w; ok := a.OK;`);
+        await dev.run();
+        await wait(400);
+        await dev.stop();
+        const [raw, img, flags] = await dev.words("M", 20, 3);
+        if (!(flags & 1)) throw new Error("OK is FALSE");
+        if (pc && raw !== 1234) throw new Error(`RAW ${raw}, expected 1234 (set on the PC port)`);
+        if (Math.abs(raw - img) > 40) throw new Error(`RAW ${raw}, the %IW word ${img}`);
+        return `RAW ${raw}`;
+      });
+    }
+
+    const uarts = pc ? peripherals.filter(p => p.kind === "uart" && p.available).map(p => p.name) : args.uarts;
+    for (const name of uarts) {
+      await check(`FB_UART_PORT ${name}: sends, receives its own text (TX wired to RX), EN = FALSE frees the port`, async () => {
+        const text = `cq-port-test ${name} 0123456789`;
+        await dev.load(`VAR u, v : FB_UART_PORT; go, run : BOOL; acc : STRING;
+            rx AT %MX46.0 : BOOL; done AT %MX46.1 : BOOL; busy AT %MX46.2 : BOOL; took AT %MX46.3 : BOOL;
+            err AT %MW24 : UINT; n AT %MW25 : INT; END_VAR
+          n := n + 1; go := n > 2; run := n < 12;
+          u(EN := run, PORT := '${name}', BAUD := 115200, TX := '${text}', TX_TRIG := go);
+          IF u.RX_RDY THEN acc := CONCAT(acc, u.RX); END_IF;
+          v(EN := TRUE, PORT := '${name}');
+          IF n = 6 THEN busy := v.ERR = 4; END_IF;
+          IF n > 14 THEN took := v.OK; END_IF;
+          IF u.TX_DONE THEN done := TRUE; END_IF;
+          rx := acc = '${text}'; err := u.ERR;`);
+        await dev.run();
+        await wait(2200);
+        await dev.stop();
+        const [flags, err] = await dev.words("M", 23, 2);       // %MX46.x is the low byte of %MW23
+        const bits = flags & 0xFF;
+        if (err) throw new Error(`ERR ${err}`);
+        if (!(bits & 1)) throw new Error("RX did not bring back the text sent");
+        if (!(bits & 2)) throw new Error("no TX_DONE");
+        if (!(bits & 4)) throw new Error("a second block on the port did not get ERR 4");
+        if (!(bits & 8)) throw new Error("the port was not freed by EN = FALSE");
       });
     }
 

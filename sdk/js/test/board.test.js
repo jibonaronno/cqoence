@@ -133,7 +133,17 @@ int main(void) {
       path.join(tool.BOARDS, id, "board.c"), "-o", exe]);
     return execFileSync(exe, { encoding: "utf8" }).trim();
   };
-  assert.equal(run("hlpd-v1"), "hlpd-v1 esp32s3 abi=1 di=8 do=10 ai=6 exp=0 periphs=1 nets=1 I=16 Q=2 json=1");
+  assert.equal(run("hlpd-v1"), "hlpd-v1 esp32s3 abi=1 di=8 do=10 ai=6 exp=0 periphs=2 nets=1 I=16 Q=2 json=1", "UART0 added (console shared)");
   assert.equal(run("hlpd-v2"), "hlpd-v2 esp32s3 abi=1 di=8 do=10 ai=6 exp=18 periphs=12 nets=3 I=16 Q=2 json=1");
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("HLPD-V1's UART0 is shared with the console; `console` is refused on other kinds", () => {
+  const v1 = JSON.parse(fs.readFileSync(path.join(tool.BOARDS, "hlpd-v1", "board.json"), "utf8"));
+  const uart0 = v1.peripherals.find(p => p.name === "UART0");
+  assert.deepEqual([uart0.kind, uart0.unit, uart0.tx, uart0.rx, uart0.console], ["uart", 0, "GPIO43", "GPIO44", true]);
+  assert.match(fs.readFileSync(path.join(tool.BOARDS, "hlpd-v1", "board.c"), "utf8"), /CQ_PERIPH_UART, .unit = 0[\s\S]*?CQ_PERIPH_CONSOLE/);
+  const bad = JSON.parse(JSON.stringify(v1));
+  bad.peripherals.push({ name: "I2C9", kind: "i2c", unit: 1, sda: "GPIO35", scl: "GPIO36", console: true });
+  assert.ok(errorsOf(bad).some(e => /\.console: only a UART can be shared with the console/.test(e)), errorsOf(bad).join("\n"));
 });

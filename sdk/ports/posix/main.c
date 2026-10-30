@@ -6,6 +6,7 @@
  * model it was built with (make BOARD=hlpd-v2 ...).
  *
  *   cq-plc [--http PORT] [--web DIR] [--engine DIR] [--host FILE] [--data DIR]
+ *          [--uart-loopback] [--no-uart NAME]
  *
  * Open http://localhost:PORT/ide/ for the IDE. The console sets simulated
  * inputs and shows the outputs:
@@ -15,7 +16,10 @@
  *   show       every channel and its value
  *   help, quit
  *
- * Every output change is printed as "OUT DO3=1".
+ * Every output change is printed as "OUT DO3=1". The board's UARTs are
+ * pseudo-terminals (uart_posix.c); --uart-loopback makes each one receive
+ * what it sends, --no-uart UART0 makes UART0 unavailable like a firmware
+ * that keeps it for the console (menuconfig CQ_UART0_PLC off).
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -58,7 +62,8 @@ static void show(void)
 
 static void usage(void)
 {
-    puts("usage: cq-plc [--http PORT] [--web DIR] [--engine DIR] [--host FILE] [--data DIR]");
+    puts("usage: cq-plc [--http PORT] [--web DIR] [--engine DIR] [--host FILE] [--data DIR]\n"
+         "              [--uart-loopback] [--no-uart NAME]");
 }
 
 static void console(void)
@@ -101,6 +106,10 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--engine") == 0 && next) posix_config.engine_dir = argv[++i];
         else if (strcmp(argv[i], "--host") == 0 && next) posix_config.host_js = argv[++i];
         else if (strcmp(argv[i], "--data") == 0 && next) posix_config.data_dir = argv[++i];
+        else if (strcmp(argv[i], "--uart-loopback") == 0) posix_config.uart_loopback = true;
+        else if (strcmp(argv[i], "--no-uart") == 0 && next && posix_config.uart_off_count < 8) {
+            posix_config.uart_off[posix_config.uart_off_count++] = argv[++i];
+        }
         else { usage(); return strcmp(argv[i], "--help") == 0 ? 0 : 2; }
     }
     setvbuf(stdout, NULL, _IOLBF, 0);

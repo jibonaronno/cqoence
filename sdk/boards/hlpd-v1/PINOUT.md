@@ -16,6 +16,7 @@ the pinout, edit that file and run `node sdk/tools/cq-board.js` (from the reposi
 - **Processor:** ESP32-S3-WROOM-1 (N16R8 / N8R8), on the ESP32-S3-DevKitC-1 v1.1. Port: `esp32s3`.
 - **I/O:** 8 digital inputs, 10 digital outputs, 6 analog inputs, 0 analog outputs.
 - The simple I/O-only board: every channel on a GPIO of the DevKitC-1, no field bus.
+- UART0 (GPIO43 TX, GPIO44 RX) is the firmware console and can also be used by FB_UART_PORT: the log stops while a program holds it, and the ROM boot loader still prints its start-up text at every reset.
 - GPIO39–42 are the JTAG pins; they are used as outputs here because JTAG goes over USB.
 - Board v1.0 of the DevKitC-1 has its RGB LED on GPIO48, so DO9 would light it there; board v1.1 moved the LED to GPIO38.
 - Analog inputs are all on ADC1: ADC2 cannot be used while Wi-Fi runs. Raw values are 12-bit.
@@ -70,7 +71,9 @@ Words are 16 bits, little-endian: byte 0 is the low byte of word 0, so `%QX1.1` 
 
 ## Peripherals
 
-None.
+| Name | Kind | Details | Pins |
+|---|---|---|---|
+| UART0 | UART | unit 0, 115200 baud, shared with the console: the log stops while a program uses it | TX GPIO43, RX GPIO44 |
 
 ## Network interfaces
 
@@ -83,7 +86,6 @@ None.
 | Pins | Why |
 |---|---|
 | GPIO19, GPIO20 | Native USB (D− / D+): the USB-NCM link to the IDE |
-| GPIO43, GPIO44 | UART0 TX / RX: the serial console |
 | GPIO0, GPIO3, GPIO45, GPIO46 | Strapping pins: they set the boot mode, so the PLC must not drive them at reset |
 | GPIO26, GPIO27, GPIO28, GPIO29, GPIO30, GPIO31, GPIO32, GPIO33, GPIO34 | Not on the WROOM-1 module's pads: the in-package SPI flash / PSRAM |
 | GPIO35, GPIO36, GPIO37 | Octal PSRAM on the N8R8 / N16R8 modules |
@@ -127,8 +129,8 @@ Pin 1 is at the antenna end of each header. Header positions are from Espressif'
 | Pin | Name | Use |
 |---|---|---|
 | 1 | GND | power |
-| 2 | GPIO43 | reserved: UART0 TX / RX |
-| 3 | GPIO44 | reserved: UART0 TX / RX |
+| 2 | GPIO43 | UART0 TX |
+| 3 | GPIO44 | UART0 RX |
 | 4 | GPIO1 | AI0 (%IW2) |
 | 5 | GPIO2 | AI1 (%IW3) |
 | 6 | GPIO42 | DO7 (%QX0.7) |

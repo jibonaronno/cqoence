@@ -14,6 +14,7 @@
  *   cq.io.scanOut(bytes)    cq_io_scan_out() from the %Q Uint8Array
  *   cq.io.safe()            cq_io_safe()
  *   cq.fs.*                 the storage adapter of platform/STORAGE.md (CQ_CAP_FS)
+ *   cq.periph.*             peripherals for the SDK's function blocks (cq_periph.c)
  */
 
 #include <stdio.h>
@@ -372,6 +373,8 @@ void cq_bindings_register(const cq_board_t *board, const cq_port_info_t *info)
         set_fn(fs, "info", fs_info_fn);
         set(cq, "fs", fs);
     }
+
+    cq_periph_register(board, &cq);
 
     set(global, "cq", cq);
     jerry_value_free(global);

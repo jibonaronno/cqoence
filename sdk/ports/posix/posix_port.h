@@ -19,6 +19,9 @@ typedef struct {
     const char *engine_dir;    /* holds st-runtime.js and cq-sdk.js (jsengine/st-engine/dist) */
     const char *host_js;       /* sdk/js/host.js */
     const char *data_dir;      /* PLC files (files/) and nvram.bin */
+    bool uart_loopback;        /* --uart-loopback: every UART receives what it sends */
+    const char *uart_off[8];   /* --no-uart NAME: UARTs the "firmware" keeps (D5 tests) */
+    int uart_off_count;
 } posix_config_t;
 
 extern posix_config_t posix_config;
@@ -30,3 +33,6 @@ int32_t posix_sim_get(uint16_t index);
 /* Called with every output change (row index, new value). */
 typedef void (*posix_output_fn)(const cq_channel_t *ch, int32_t value);
 void posix_sim_on_output(posix_output_fn fn);
+
+/* uart_posix.c: the board's UARTs as pseudo-terminals. */
+void posix_uart_init(const cq_board_t *board);

@@ -43,8 +43,18 @@ static jerry_value_t s_handle;
 static jerry_value_t s_tick;
 static uint64_t s_last_yield;
 
+static volatile bool s_log_quiet;
+
+void cq_core_log_quiet(bool quiet)
+{
+    s_log_quiet = quiet;
+}
+
 void cq_core_log(const char *fmt, ...)
 {
+    if (s_log_quiet) {
+        return;
+    }
     va_list ap;
     va_start(ap, fmt);
     fputs("cq: ", stderr);
@@ -294,4 +304,5 @@ void cq_core_power_fail(void)
      * the outputs at least go safe at once. */
     cq_core_log("power fail");
     cq_io_safe();
+    cq_periph_close_all();
 }

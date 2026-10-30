@@ -10,9 +10,10 @@
  * is real: the IDE connects over HTTP / WebSocket (ws_server.c), PLC files
  * live in a directory, NVRAM in a file, calendar time from the system clock.
  *
- * Optional groups not offered here (UART, CAN, SPI, I2C, IP interfaces,
- * restart) are left out of cq_port_caps(); the I2C functions exist only as
- * stubs for the expander driver, which an emulator never starts.
+ * UARTs are pseudo-terminals (uart_posix.c). Optional groups not offered
+ * here (CAN, SPI, I2C, IP interfaces, restart) are left out of
+ * cq_port_caps(); the I2C functions exist only as stubs for the expander
+ * driver, which an emulator never starts.
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -86,7 +87,7 @@ static cq_err_t set_output(const cq_channel_t *ch, int32_t value)
 
 uint32_t cq_port_caps(void)
 {
-    return CQ_CAP_AI | CQ_CAP_AO | CQ_CAP_FS | CQ_CAP_NVRAM | CQ_CAP_RTC | CQ_CAP_RANDOM;
+    return CQ_CAP_AI | CQ_CAP_AO | CQ_CAP_FS | CQ_CAP_NVRAM | CQ_CAP_RTC | CQ_CAP_RANDOM | CQ_CAP_UART;
 }
 
 cq_err_t cq_port_init(const cq_board_t *board)
@@ -103,6 +104,7 @@ cq_err_t cq_port_init(const cq_board_t *board)
     snprintf(s_nvram, sizeof(s_nvram), "%s/nvram.bin", posix_config.data_dir);
     mkdir(posix_config.data_dir, 0755);
     mkdir(s_files, 0755);
+    posix_uart_init(board);
     return CQ_OK;
 }
 

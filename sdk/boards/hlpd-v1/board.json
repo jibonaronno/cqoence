@@ -13,6 +13,7 @@
   ],
   "notes": [
     "The simple I/O-only board: every channel on a GPIO of the DevKitC-1, no field bus.",
+    "UART0 (GPIO43 TX, GPIO44 RX) is the firmware console and can also be used by FB_UART_PORT: the log stops while a program holds it, and the ROM boot loader still prints its start-up text at every reset.",
     "GPIO39–42 are the JTAG pins; they are used as outputs here because JTAG goes over USB.",
     "Board v1.0 of the DevKitC-1 has its RGB LED on GPIO48, so DO9 would light it there; board v1.1 moved the LED to GPIO38.",
     "Analog inputs are all on ADC1: ADC2 cannot be used while Wi-Fi runs. Raw values are 12-bit."
@@ -24,13 +25,6 @@
         "GPIO20"
       ],
       "why": "Native USB (D− / D+): the USB-NCM link to the IDE"
-    },
-    {
-      "pins": [
-        "GPIO43",
-        "GPIO44"
-      ],
-      "why": "UART0 TX / RX: the serial console"
     },
     {
       "pins": [
@@ -288,7 +282,17 @@
     }
   ],
   "analogOutputs": [],
-  "peripherals": [],
+  "peripherals": [
+    {
+      "name": "UART0",
+      "kind": "uart",
+      "unit": 0,
+      "tx": "GPIO43",
+      "rx": "GPIO44",
+      "rate": 115200,
+      "console": true
+    }
+  ],
   "network": [
     {
       "name": "USB0",

@@ -244,6 +244,15 @@ cq_err_t cq_port_uart_write(const cq_periph_t *p, const uint8_t *data, uint32_t 
 cq_err_t cq_port_uart_read(const cq_periph_t *p, uint8_t *buf, uint32_t cap, uint32_t *got);
 cq_err_t cq_port_uart_status(const cq_periph_t *p, cq_uart_status_t *status);
 
+/*
+ * Why a program cannot use peripheral p now, or NULL when it can. The IDE
+ * shows the text (cq.periph.list(), the `info` answer), e.g. "disabled in
+ * firmware (menuconfig CQ_UART0_PLC)" for a UART kept for the console
+ * (CQ_PERIPH_CONSOLE). Every port defines it; one without CQ_CAP_UART
+ * returns a reason for every UART row.
+ */
+const char *cq_port_periph_unavailable(const cq_periph_t *p);
+
 /* =========================================================== optional: CAN */
 
 #define CQ_CAN_EXT      0x01u   /* 29-bit identifier (CAN 2.0B); else 11-bit */
@@ -398,6 +407,11 @@ void cq_core_receive(const char *text, size_t len);
 /* Supply is dropping: save RETAIN data now (CQ_CAP_POWER_FAIL). Call it
  * from a task, not from the interrupt itself. */
 void cq_core_power_fail(void);
+
+/* The core's own log lines ("cq: ...") off (true) or on again (false): a
+ * port calls it while a program holds the UART that is also the console
+ * (CQ_PERIPH_CONSOLE), so log text never mixes with the program's data. */
+void cq_core_log_quiet(bool quiet);
 
 #ifdef __cplusplus
 }
