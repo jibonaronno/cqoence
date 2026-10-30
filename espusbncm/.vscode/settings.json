@@ -22,8 +22,8 @@
   "idf.openOcdConfigs": [
     "board/esp32s3-builtin.cfg"
   ],
-  "idf.port": "COM3",
-  "idf.currentSetup": "C:\\esp\\v6.0.1\\esp-idf",
+  "idf.port": "COM4",
+  "idf.currentSetup": "C:\\esp\\v6.0.3\\esp-idf",
   "idf.customExtraVars": {
     "IDF_TARGET": "esp32s3"
   },
