@@ -199,6 +199,9 @@ cq_err_t cq_port_fs_info(uint32_t *total_bytes, uint32_t *used_bytes);
  * so flash-backed NVRAM does not wear out.
  */
 uint32_t cq_port_nvram_size(void);
+/* The last CQ_NETCFG_BYTES of NVRAM belong to the core: the copy of the
+ * network settings (cq_core_netcfg_get). RETAIN data uses the rest. */
+#define CQ_NETCFG_BYTES 512u
 cq_err_t cq_port_nvram_read(uint32_t offset, void *buf, uint32_t len);
 cq_err_t cq_port_nvram_write(uint32_t offset, const void *buf, uint32_t len);
 
@@ -243,6 +246,15 @@ cq_err_t cq_port_uart_write(const cq_periph_t *p, const uint8_t *data, uint32_t 
                             uint32_t *accepted);
 cq_err_t cq_port_uart_read(const cq_periph_t *p, uint8_t *buf, uint32_t cap, uint32_t *got);
 cq_err_t cq_port_uart_status(const cq_periph_t *p, cq_uart_status_t *status);
+
+/*
+ * Why a program cannot use peripheral p now, or NULL when it can. The IDE
+ * shows the text (cq.periph.list(), the `info` answer), e.g. "disabled in
+ * firmware (menuconfig CQ_UART0_PLC)" for a UART kept for the console
+ * (CQ_PERIPH_CONSOLE). Every port defines it; one without CQ_CAP_UART
+ * returns a reason for every UART row.
+ */
+const char *cq_port_periph_unavailable(const cq_periph_t *p);
 
 /* =========================================================== optional: CAN */
 
@@ -398,6 +410,28 @@ void cq_core_receive(const char *text, size_t len);
 /* Supply is dropping: save RETAIN data now (CQ_CAP_POWER_FAIL). Call it
  * from a task, not from the interrupt itself. */
 void cq_core_power_fail(void);
+
+/* The network settings of interface `name` ("USB0", "ETH0" ...) from the
+ * NVRAM copy of the device configuration (sdk/config/FORMAT.md). A port
+ * calls it while bringing its interfaces up (after cq_port_init, or as soon
+ * as its NVRAM works); CQ_ENOENT: nothing stored, use the board's defaults. */
+typedef struct {
+    bool enabled;
+    bool dhcp;                  /* else static: ip / prefix / gateway */
+    char ip[16];
+    uint8_t prefix;
+    char gateway[16];
+    char dns[2][16];
+    char role[16];              /* Wi-Fi: "station" or "access-point" */
+    char ssid[33];
+    char password[65];
+} cq_netcfg_t;
+cq_err_t cq_core_netcfg_get(const char *name, cq_netcfg_t *out);
+
+/* The core's own log lines ("cq: ...") off (true) or on again (false): a
+ * port calls it while a program holds the UART that is also the console
+ * (CQ_PERIPH_CONSOLE), so log text never mixes with the program's data. */
+void cq_core_log_quiet(bool quiet);
 
 #ifdef __cplusplus
 }

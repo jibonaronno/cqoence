@@ -8,6 +8,10 @@
  *                   sdk/drivers/cq_ioexp.c through the I2C functions below)
  *   analog inputs   esp_adc/adc_oneshot.h, 12 dB attenuation, 12-bit raw
  *   I2C             driver/i2c_master.h, one bus per I2C row, devices by address
+ *   UART            driver/uart.h, buffered (the scan never waits); RS-485 half
+ *                   duplex with the DE pin; UART0 shared with the console
+ *                   (menuconfig CQ_UART0_PLC): the log is held in RAM while a
+ *                   program uses it
  *   file store      LittleFS on the `plc` data partition, mounted at /plc
  *   NVRAM           an NVS blob ("cq_nvram" / "retain")
  *   watchdog        the task watchdog, panic (reset) on timeout
@@ -29,6 +33,7 @@
 #include "cq_port_esp32s3.h"
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
+#include "driver/uart.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_flash.h"
 #include "esp_heap_caps.h"
@@ -41,6 +46,8 @@
 #include "esp_system.h"
 #include "esp_task_wdt.h"
 #include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "nvs.h"
 #include "sdkconfig.h"
 
@@ -52,6 +59,9 @@ static const char *TAG = "cq_port";
 #define NVRAM_BYTES 4096u
 #define MAX_I2C_BUSES 2
 #define MAX_I2C_DEVICES 16
+#define UART_BUF_BYTES 2048
+#define UART_EVENTS 16
+#define LOG_RING_BYTES 2048
 
 extern const char cq_host_js_start[] asm("_binary_host_js_start");
 
@@ -99,7 +109,8 @@ static cq_err_t from_esp(esp_err_t err)
 
 uint32_t cq_port_caps(void)
 {
-    uint32_t caps = CQ_CAP_AI | CQ_CAP_NVRAM | CQ_CAP_RTC | CQ_CAP_RANDOM | CQ_CAP_RESTART | CQ_CAP_I2C;
+    uint32_t caps = CQ_CAP_AI | CQ_CAP_NVRAM | CQ_CAP_RTC | CQ_CAP_RANDOM | CQ_CAP_RESTART | CQ_CAP_I2C |
+                    CQ_CAP_UART | CQ_CAP_UART_RS485;
     return s_fs_ok ? caps | CQ_CAP_FS : caps;
 }
 
@@ -483,6 +494,199 @@ cq_err_t cq_port_i2c_transfer(const cq_periph_t *p, uint8_t addr, const uint8_t 
         err = i2c_master_receive(dev, rx, rx_len, timeout);
     }
     return from_esp(err);
+}
+
+/* -------------------------------------------------------------------- UART */
+
+typedef struct {
+    bool open;
+    QueueHandle_t events;
+    uint32_t errors;
+} uart_slot_t;
+
+static uart_slot_t s_uart[SOC_UART_NUM];
+static vprintf_like_t s_log_saved;
+static char s_log_ring[LOG_RING_BYTES];
+static size_t s_log_head;
+
+/* The ESP-IDF log while a program holds the console UART: kept in RAM. */
+static int log_to_ring(const char *fmt, va_list ap)
+{
+    char line[160];
+    int n = vsnprintf(line, sizeof(line), fmt, ap);
+    for (int i = 0; i < n && i < (int)sizeof(line) - 1; i++) {
+        s_log_ring[s_log_head] = line[i];
+        s_log_head = (s_log_head + 1) % LOG_RING_BYTES;
+    }
+    return n;
+}
+
+const char *cq_port_periph_unavailable(const cq_periph_t *p)
+{
+    if (p->kind != CQ_PERIPH_UART) {
+        return NULL;
+    }
+    if (p->unit >= SOC_UART_NUM) {
+        return "no such UART on the ESP32-S3";
+    }
+#ifndef CONFIG_CQ_UART0_PLC
+    if (p->flags & CQ_PERIPH_CONSOLE) {
+        return "disabled in firmware (menuconfig CQ_UART0_PLC)";
+    }
+#endif
+    return NULL;
+}
+
+static uart_slot_t *uart_of(const cq_periph_t *p)
+{
+    return p != NULL && p->kind == CQ_PERIPH_UART && p->unit < SOC_UART_NUM ? &s_uart[p->unit] : NULL;
+}
+
+cq_err_t cq_port_uart_open(const cq_periph_t *p, const cq_uart_config_t *cfg)
+{
+    uart_slot_t *u = uart_of(p);
+    if (u == NULL) {
+        return CQ_EINVAL;
+    }
+    if (cq_port_periph_unavailable(p) != NULL) {
+        return CQ_ENOTSUP;
+    }
+    if (u->open) {
+        return CQ_EBUSY;
+    }
+    uart_port_t port = (uart_port_t)p->unit;
+    uart_config_t uc = {
+        .baud_rate = (int)(cfg->baud ? cfg->baud : (p->default_rate ? p->default_rate : 115200)),
+        .data_bits = cfg->data_bits == 7 ? UART_DATA_7_BITS : UART_DATA_8_BITS,
+        .parity = cfg->parity == 1 ? UART_PARITY_ODD : cfg->parity == 2 ? UART_PARITY_EVEN : UART_PARITY_DISABLE,
+        .stop_bits = cfg->stop_bits == 2 ? UART_STOP_BITS_2 : UART_STOP_BITS_1,
+        .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
+        .source_clk = UART_SCLK_DEFAULT,
+    };
+    if (p->flags & CQ_PERIPH_CONSOLE) {
+        fflush(stdout);
+        uart_wait_tx_idle_polling(port);           /* let the last log line out first */
+        s_log_saved = esp_log_set_vprintf(log_to_ring);
+        cq_core_log_quiet(true);
+    }
+    esp_err_t err = uart_driver_install(port, UART_BUF_BYTES, UART_BUF_BYTES, UART_EVENTS, &u->events, 0);
+    if (err == ESP_OK) {
+        err = uart_param_config(port, &uc);
+    }
+    if (err == ESP_OK) {
+        int de = p->pins[2] == CQ_PIN_NONE ? UART_PIN_NO_CHANGE : (int)p->pins[2];
+        err = uart_set_pin(port, (int)p->pins[0], (int)p->pins[1], de, UART_PIN_NO_CHANGE);
+    }
+    if (err == ESP_OK && cfg->mode == CQ_UART_RS485) {
+        err = uart_set_mode(port, UART_MODE_RS485_HALF_DUPLEX);   /* RTS drives DE around each send */
+    }
+    if (err != ESP_OK) {
+        if (uart_is_driver_installed(port)) {
+            uart_driver_delete(port);
+        }
+        if (p->flags & CQ_PERIPH_CONSOLE) {
+            esp_log_set_vprintf(s_log_saved);
+            cq_core_log_quiet(false);
+        }
+        ESP_LOGE(TAG, "%s: %s", p->name, esp_err_to_name(err));
+        return from_esp(err);
+    }
+    u->open = true;
+    u->errors = 0;
+    return CQ_OK;
+}
+
+cq_err_t cq_port_uart_close(const cq_periph_t *p)
+{
+    uart_slot_t *u = uart_of(p);
+    if (u == NULL) {
+        return CQ_EINVAL;
+    }
+    if (!u->open) {
+        return CQ_OK;
+    }
+    uart_port_t port = (uart_port_t)p->unit;
+    uart_flush_input(port);
+    uart_driver_delete(port);                      /* drops what was not sent yet */
+    u->open = false;
+    u->events = NULL;
+    if (p->pins[2] != CQ_PIN_NONE) {               /* RS-485: back to receive, the bus released */
+        gpio_reset_pin((gpio_num_t)p->pins[2]);
+        gpio_set_direction((gpio_num_t)p->pins[2], GPIO_MODE_OUTPUT);
+        gpio_set_level((gpio_num_t)p->pins[2], 0);
+    }
+    if (p->flags & CQ_PERIPH_CONSOLE) {
+        /* The console's pins back to UART0 and the log on again. */
+        uart_set_pin(port, (int)p->pins[0], (int)p->pins[1], UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
+        esp_log_set_vprintf(s_log_saved);
+        cq_core_log_quiet(false);
+        ESP_LOGI(TAG, "%s back to the console", p->name);
+    }
+    return CQ_OK;
+}
+
+cq_err_t cq_port_uart_write(const cq_periph_t *p, const uint8_t *data, uint32_t len, uint32_t *accepted)
+{
+    uart_slot_t *u = uart_of(p);
+    *accepted = 0;
+    if (u == NULL || !u->open) {
+        return u == NULL ? CQ_EINVAL : CQ_ENOTCONN;
+    }
+    size_t room = 0;
+    if (uart_get_tx_buffer_free_size((uart_port_t)p->unit, &room) != ESP_OK) {
+        return CQ_EIO;
+    }
+    uint32_t n = len < room ? len : (uint32_t)room;   /* never block: only what fits */
+    if (n > 0) {
+        int w = uart_write_bytes((uart_port_t)p->unit, data, n);
+        *accepted = w > 0 ? (uint32_t)w : 0;
+    }
+    return CQ_OK;
+}
+
+cq_err_t cq_port_uart_read(const cq_periph_t *p, uint8_t *buf, uint32_t cap, uint32_t *got)
+{
+    uart_slot_t *u = uart_of(p);
+    *got = 0;
+    if (u == NULL || !u->open) {
+        return u == NULL ? CQ_EINVAL : CQ_ENOTCONN;
+    }
+    int r = uart_read_bytes((uart_port_t)p->unit, buf, cap, 0);
+    *got = r > 0 ? (uint32_t)r : 0;
+    return CQ_OK;
+}
+
+cq_err_t cq_port_uart_status(const cq_periph_t *p, cq_uart_status_t *status)
+{
+    uart_slot_t *u = uart_of(p);
+    memset(status, 0, sizeof(*status));
+    if (u == NULL || !u->open) {
+        return u == NULL ? CQ_EINVAL : CQ_OK;
+    }
+    uart_port_t port = (uart_port_t)p->unit;
+    uart_event_t ev;
+    while (u->events != NULL && xQueueReceive(u->events, &ev, 0) == pdTRUE) {
+        if (ev.type == UART_FIFO_OVF || ev.type == UART_BUFFER_FULL || ev.type == UART_FRAME_ERR ||
+            ev.type == UART_PARITY_ERR) {
+            u->errors++;
+            if (ev.type == UART_FIFO_OVF || ev.type == UART_BUFFER_FULL) {
+                uart_flush_input(port);
+                xQueueReset(u->events);
+            }
+        }
+    }
+    size_t room = UART_BUF_BYTES;
+    uart_get_tx_buffer_free_size(port, &room);
+    size_t buffered = 0;
+    uart_get_buffered_data_len(port, &buffered);
+    uint32_t pending = UART_BUF_BYTES > room ? (uint32_t)(UART_BUF_BYTES - room) : 0;
+    if (pending == 0 && uart_wait_tx_done(port, 0) == ESP_ERR_TIMEOUT) {
+        pending = 1;                               /* the last bytes are still in the FIFO */
+    }
+    status->tx_pending = pending;
+    status->rx_available = (uint32_t)buffered;
+    status->errors = u->errors;
+    return CQ_OK;
 }
 
 /* -------------------------------------------------------------- file store */

@@ -105,7 +105,14 @@
       { CU: "count up", CD: "count down", R: "reset", LD: "load PV", PV: "preset", QU: "CV reached PV", QD: "CV reached 0", CV: "count" }],
     SR: ["Set-dominant latch: Q1 := S1 OR (NOT R AND Q1).", { S1: "set (wins)", R: "reset", Q1: "output" }],
     RS: ["Reset-dominant latch: Q1 := NOT R1 AND (S OR Q1).", { S: "set", R1: "reset (wins)", Q1: "output" }],
-    FB_MOCK_PERIPH_CHIPID: ["Test block (simulated peripheral) that reads the chip id.", {}]
+    FB_MOCK_PERIPH_CHIPID: ["Test block (simulated peripheral) that reads the chip id.", {}],
+    FB_ADC_READ: ["Analog input AI<CH> of the last input scan, scaled: VALUE = RAW * SCALE_GAIN + SCALE_OFFSET. EN = FALSE: the block does not run and keeps its outputs.",
+      { CH: "analog input number (0 = AI0)", SCALE_GAIN: "factor (default 1.0)", SCALE_OFFSET: "offset (default 0.0)",
+        OK: "read succeeded", VALID: "RAW and VALUE are of this scan", RAW: "converter value", VALUE: "scaled value", ERR: "error code (0 = none)" }],
+    FB_UART_PORT: ["Serial port, never waits: a rising edge of TX_TRIG sends TX, received characters arrive in RX. The port is the block's only while it runs with EN = TRUE; EN = FALSE closes it at the end of the scan.",
+      { PORT: "port name, e.g. 'UART0'", BAUD: "baud rate (0 = device setting)", TX: "text to send", TX_TRIG: "rising edge: send TX",
+        RX_MAX: "most characters per scan (0 = 254)", OK: "port open, no error", BUSY: "sending", TX_DONE: "one scan: TX sent",
+        RX_RDY: "one scan: new characters in RX", RX: "received characters", ERR: "error code: 2 not available, 4 used by another block" }]
   };
 
   const CONTACT = {

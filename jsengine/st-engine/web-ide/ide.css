@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+   SPDX-License-Identifier: Apache-2.0 */
+
 :root {
   --bg: #1e1f22;
   --panel: #26282c;
@@ -124,3 +127,17 @@ tr.group td.name { color: var(--text); }
 /* The variable list belongs to the loaded program; dimmed while the editor holds another one. */
 .watch-stale { padding: 4px 10px; font-size: 12px; color: #d7ba7d; background: #d7ba7d1a; border-bottom: 1px solid var(--border); }
 #watch.stale { opacity: 0.5; }
+
+/* Device settings (device-settings.js) */
+.cfg-dialog { width: min(1100px, 96vw); max-height: 90vh; }
+.cfg-body { overflow: auto; max-height: 62vh; }
+.cfg-row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: flex-end; margin: 4px 0 8px; }
+.cfg-name { min-width: 70px; align-self: center; font: 12px ui-monospace, Consolas, monospace; }
+.cfg-field { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--muted); }
+.cfg-field input[type=text], .cfg-field input[type=password], .cfg-field input[type=number], .cfg-field select { font-size: 12px; }
+.cfg-table td { padding: 2px 4px; }
+.cfg-status { margin-top: 8px; font-size: 12px; }
+.cfg-status.error { color: #f48771; }
+.cfg-status.warn { color: #e2c08d; }
+.cfg-status.ok { color: #89d185; }
+.cfg-status ul { margin: 4px 0; padding-left: 18px; font: 12px ui-monospace, Consolas, monospace; }

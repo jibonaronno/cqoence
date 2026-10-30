@@ -31,9 +31,9 @@ JERRY_SRCS := $(shell find $(JERRY) -name '*.c')
 JERRY_OBJS := $(patsubst $(JERRY)/%.c,$(BUILD)/jerry/%.o,$(JERRY_SRCS))
 
 SDK_SRCS := $(SDK)/core/cq_core.c $(SDK)/core/cq_bindings.c $(SDK)/core/cq_io.c \
-            $(SDK)/core/cq_jerry_port.c $(SDK)/core/cq_err.c $(SDK)/drivers/cq_ioexp.c \
+            $(SDK)/core/cq_jerry_port.c $(SDK)/core/cq_err.c $(SDK)/core/cq_periph.c $(SDK)/core/cq_netcfg.c $(SDK)/drivers/cq_ioexp.c \
             $(SDK)/os/cq_os_posix.c $(SDK)/os/cq_net_bsd.c \
-            cq_port_posix.c ws_server.c main.c
+            cq_port_posix.c uart_posix.c ws_server.c main.c
 SDK_CFLAGS := -std=c11 -O2 -g -Wall -Wextra -Werror -pthread $(JERRY_DEFS) \
               -I$(SDK)/include -I$(SDK)/core -I$(SDK)/drivers -I$(JERRY)/include -I. \
               -DCQ_CORE_HEAP_KB=4096 -DCQ_REPO_ROOT='"$(ROOT)"'

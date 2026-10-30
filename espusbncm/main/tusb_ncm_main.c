@@ -68,11 +68,33 @@ static bool parse_ipv4_string(const char *value, uint8_t octets[4])
     return true;
 }
 
+static char s_ip_text[16];              /* the address USB0 came up with */
+
 static esp_err_t load_netif_ip_info(esp_netif_ip_info_t *ip_info)
 {
     uint8_t ip[4];
     uint8_t subnet[4];
     uint8_t gateway[4];
+
+#if CONFIG_ST_RUNTIME_SDK
+    // The device configuration's USB0 settings (their NVRAM copy, written by
+    // the IDE's Device settings page; sdk/config/FORMAT.md) come first.
+    cq_netcfg_t n;
+    if (cq_core_netcfg_get("USB0", &n) == CQ_OK && n.enabled && !n.dhcp && parse_ipv4_string(n.ip, ip) &&
+        n.prefix > 0 && n.prefix <= 32) {
+        uint32_t mask = n.prefix == 32 ? 0xFFFFFFFFu : ~(0xFFFFFFFFu >> n.prefix);
+        if (!parse_ipv4_string(n.gateway, gateway)) {
+            memset(gateway, 0, sizeof(gateway));
+        }
+        esp_netif_set_ip4_addr(&ip_info->ip, ip[0], ip[1], ip[2], ip[3]);
+        esp_netif_set_ip4_addr(&ip_info->netmask, (uint8_t)(mask >> 24), (uint8_t)(mask >> 16), (uint8_t)(mask >> 8),
+                               (uint8_t)mask);
+        esp_netif_set_ip4_addr(&ip_info->gw, gateway[0], gateway[1], gateway[2], gateway[3]);
+        snprintf(s_ip_text, sizeof(s_ip_text), "%s", n.ip);
+        ESP_LOGI(TAG, "USB0 from the device configuration: %s/%u", n.ip, (unsigned)n.prefix);
+        return ESP_OK;
+    }
+#endif
 
     ESP_RETURN_ON_FALSE(parse_ipv4_string(device_settings_get_ip_address(), ip), ESP_ERR_INVALID_STATE, TAG,
                         "Stored IP address is invalid");
@@ -84,6 +106,7 @@ static esp_err_t load_netif_ip_info(esp_netif_ip_info_t *ip_info)
     esp_netif_set_ip4_addr(&ip_info->ip, ip[0], ip[1], ip[2], ip[3]);
     esp_netif_set_ip4_addr(&ip_info->netmask, subnet[0], subnet[1], subnet[2], subnet[3]);
     esp_netif_set_ip4_addr(&ip_info->gw, gateway[0], gateway[1], gateway[2], gateway[3]);
+    snprintf(s_ip_text, sizeof(s_ip_text), "%s", device_settings_get_ip_address());
 
     return ESP_OK;
 }
@@ -267,6 +290,6 @@ void app_main(void)
         return;
     }
     ESP_LOGI(TAG, "Web IDE at http://%s/ide/ (WebSocket ws://%s/ws)",
-             device_settings_get_ip_address(),
-             device_settings_get_ip_address());
+             s_ip_text,
+             s_ip_text);
 }

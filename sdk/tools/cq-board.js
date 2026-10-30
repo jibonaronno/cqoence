@@ -304,6 +304,10 @@ function check(board) {
       row.flags.push("CQ_PERIPH_RS485");
     }
     if (p.isolated) row.flags.push("CQ_PERIPH_ISOLATED");
+    if (p.console) {
+      if (r.kind !== "uart") add(`${at}.console`, "only a UART can be shared with the console");
+      row.flags.push("CQ_PERIPH_CONSOLE");
+    }
     if (p.fd) {
       if (r.kind !== "can") add(`${at}.fd`, "only a CAN channel can be CAN FD");
       else if (!(row.chip && CHIPS[row.chip].fd)) add(`${at}.fd`, `this controller does not do CAN FD`);
@@ -458,6 +462,19 @@ function profileOf(model) {
       return out;
     });
   }
+  // Names the device configuration refers to (sdk/config/FORMAT.md).
+  profile.interfaces = (b.network || []).map(n => {
+    const out = { name: n.name, link: n.link };
+    if (n.ipv4) out.ipv4 = n.ipv4;
+    if (n.dhcp) out.dhcp = true;
+    return out;
+  });
+  profile.serialPorts = model.periphs.filter(p => p.kind === "uart").map(p => {
+    const out = { name: p.name, rate: p.rate || 115200 };
+    if (p.src.rs485) out.rs485 = true;
+    if (p.src.console) out.console = true;
+    return out;
+  });
   return profile;
 }
 
@@ -558,6 +575,7 @@ function pinoutMd(entry) {
     if (p.src.rs485) d.push("RS-485");
     if (p.src.fd) d.push("CAN FD");
     if (p.src.isolated) d.push("isolated");
+    if (p.src.console) d.push("shared with the console: the log stops while a program uses it");
     return d.join(", ");
   };
   const used = new Set(model.pinUse.keys());

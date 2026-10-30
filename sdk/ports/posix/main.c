@@ -6,6 +6,7 @@
  * model it was built with (make BOARD=hlpd-v2 ...).
  *
  *   cq-plc [--http PORT] [--web DIR] [--engine DIR] [--host FILE] [--data DIR]
+ *          [--uart-loopback] [--no-uart NAME]
  *
  * Open http://localhost:PORT/ide/ for the IDE. The console sets simulated
  * inputs and shows the outputs:
@@ -15,7 +16,10 @@
  *   show       every channel and its value
  *   help, quit
  *
- * Every output change is printed as "OUT DO3=1".
+ * Every output change is printed as "OUT DO3=1". The board's UARTs are
+ * pseudo-terminals (uart_posix.c); --uart-loopback makes each one receive
+ * what it sends, --no-uart UART0 makes UART0 unavailable like a firmware
+ * that keeps it for the console (menuconfig CQ_UART0_PLC off).
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -56,9 +60,32 @@ static void show(void)
     fflush(stdout);
 }
 
+/* The network settings a real board would bring up now: from the NVRAM copy
+ * of the device configuration, else the board's defaults. The PC itself
+ * keeps its own network; this is a report only. */
+static void report_network(void)
+{
+    for (uint16_t i = 0; i < cq_board.periph_count; i++) {
+        const cq_periph_t *p = &cq_board.periphs[i];
+        if (p->kind != CQ_PERIPH_NET) continue;
+        cq_netcfg_t n;
+        if (cq_core_netcfg_get(p->name, &n) != CQ_OK) {
+            printf("Network %s: board default\n", p->name);
+        } else if (!n.enabled) {
+            printf("Network %s: off (device configuration)\n", p->name);
+        } else if (n.dhcp) {
+            printf("Network %s: DHCP (device configuration)\n", p->name);
+        } else {
+            printf("Network %s: static %s/%u%s%s (device configuration)\n", p->name, n.ip, (unsigned)n.prefix,
+                   n.gateway[0] ? " via " : "", n.gateway);
+        }
+    }
+}
+
 static void usage(void)
 {
-    puts("usage: cq-plc [--http PORT] [--web DIR] [--engine DIR] [--host FILE] [--data DIR]");
+    puts("usage: cq-plc [--http PORT] [--web DIR] [--engine DIR] [--host FILE] [--data DIR]\n"
+         "              [--uart-loopback] [--no-uart NAME]");
 }
 
 static void console(void)
@@ -101,8 +128,13 @@ int main(int argc, char **argv)
         else if (strcmp(argv[i], "--engine") == 0 && next) posix_config.engine_dir = argv[++i];
         else if (strcmp(argv[i], "--host") == 0 && next) posix_config.host_js = argv[++i];
         else if (strcmp(argv[i], "--data") == 0 && next) posix_config.data_dir = argv[++i];
+        else if (strcmp(argv[i], "--uart-loopback") == 0) posix_config.uart_loopback = true;
+        else if (strcmp(argv[i], "--no-uart") == 0 && next && posix_config.uart_off_count < 8) {
+            posix_config.uart_off[posix_config.uart_off_count++] = argv[++i];
+        }
         else { usage(); return strcmp(argv[i], "--help") == 0 ? 0 : 2; }
     }
+    posix_config.argv = argv;
     setvbuf(stdout, NULL, _IOLBF, 0);
     posix_sim_on_output(print_output);
 
@@ -112,6 +144,7 @@ int main(int argc, char **argv)
         return 1;
     }
     printf("cQoence PC port: %s (%s)\n", cq_board.model, cq_board.name);
+    report_network();
     printf("IDE: http://localhost:%u/ide/   PLC files: %s/files\n", posix_config.http_port, posix_config.data_dir);
     printf("Console: DI0=1, AI0=2048, show, help, quit\n");
     console();

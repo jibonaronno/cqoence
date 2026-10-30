@@ -16,9 +16,14 @@
 //   env.cq()          the cq object of the platform, or null (IDE simulator)
 //   env.global(name)  another global, e.g. the older firmware's `hal`
 //   env.log(msg, lvl) a log line to the IDE ("ok" | "warn" | "error")
+//   env.periph()      the peripheral manager (sdk/js/periph.js), or null
+
+const periph = require("../periph");
 
 const BLOCKS = [
-  require("./chip-id")
+  require("./chip-id"),
+  require("./adc-read"),
+  require("./uart-port")
 ];
 
 function globalObject() {
@@ -45,12 +50,13 @@ function makeEnv(options) {
   return {
     cq: () => (opts.cq !== undefined ? opts.cq : (globalObject().cq || null)),
     global: name => globalObject()[name],
-    log: opts.log || defaultLog
+    log: opts.log || defaultLog,
+    periph: () => (opts.periph !== undefined ? opts.periph : periph.getActive())
   };
 }
 
 // stdlib: the engine's stdlib module (STEngine.stdlib in a bundle).
-// options: { cq, log } to override the globals (tests, the IDE simulator).
+// options: { cq, log, periph } to override the globals (tests, the IDE simulator).
 function install(stdlib, options) {
   const env = makeEnv(options);
   for (const block of BLOCKS) stdlib.register(block.NAME, block.DEF, block.factory(env));

@@ -199,6 +199,20 @@
           4095
         ]
       }
+    ],
+    "interfaces": [
+      {
+        "name": "USB0",
+        "link": "usb-ncm",
+        "ipv4": "192.168.20.1/24"
+      }
+    ],
+    "serialPorts": [
+      {
+        "name": "UART0",
+        "rate": 115200,
+        "console": true
+      }
     ]
   },
   {
@@ -370,6 +384,35 @@
           4095
         ]
       }
+    ],
+    "interfaces": [
+      {
+        "name": "USB0",
+        "link": "usb-ncm",
+        "ipv4": "192.168.20.1/24"
+      },
+      {
+        "name": "WLAN0",
+        "link": "wifi",
+        "dhcp": true
+      },
+      {
+        "name": "ETH0",
+        "link": "ethernet",
+        "dhcp": true
+      }
+    ],
+    "serialPorts": [
+      {
+        "name": "RS485_1",
+        "rate": 19200,
+        "rs485": true
+      },
+      {
+        "name": "RS485_2",
+        "rate": 19200,
+        "rs485": true
+      }
     ]
   },
   {
@@ -382,7 +425,9 @@
     "processor": "STM32 with OCTOSPI / QSPI PSRAM (part to be chosen, e.g. STM32H723 / H743 or U5)",
     "digitalInputs": [],
     "digitalOutputs": [],
-    "analogInputs": []
+    "analogInputs": [],
+    "interfaces": [],
+    "serialPorts": []
   },
   {
     "profile": "hlpd-v4",
@@ -394,7 +439,9 @@
     "processor": "RP2350 with QSPI PSRAM and ≥ 8 MB QSPI flash (RP2350B recommended: 48 GPIO)",
     "digitalInputs": [],
     "digitalOutputs": [],
-    "analogInputs": []
+    "analogInputs": [],
+    "interfaces": [],
+    "serialPorts": []
   },
   {
     "profile": "hlpd-v5",
@@ -406,6 +453,8 @@
     "processor": "Linux single-board computer (board to be chosen, e.g. Raspberry Pi CM4 / CM5 or BeagleBone)",
     "digitalInputs": [],
     "digitalOutputs": [],
-    "analogInputs": []
+    "analogInputs": [],
+    "interfaces": [],
+    "serialPorts": []
   }
 ]);

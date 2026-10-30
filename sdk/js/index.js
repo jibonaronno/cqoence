@@ -13,6 +13,8 @@
 const platform = require("./platform");
 const fb = require("./fb/index");
 const errors = require("./errors");
+const config = require("./config");
+const periph = require("./periph");
 
 const root = typeof globalThis !== "undefined" ? globalThis : {};
 if (root.STEngine && root.STEngine.stdlib) fb.install(root.STEngine.stdlib);
@@ -21,5 +23,7 @@ module.exports = {
   ABI: 1,
   createPlatform: platform.createPlatform,
   fb,
-  errors
+  errors,
+  config,
+  periph
 };

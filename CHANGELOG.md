@@ -40,6 +40,15 @@ IDE's toolbar; `test/version.test.js` keeps the three equal. The board itself is
   `size % 256`. The ESP32-S3 firmware (`js_bindings.c`) and the SDK core now convert themselves.
 - **Timers pause while the PLC is STOPPED** (and while it is in error): TON / TOF / TP and task
   intervals continue on RUN from where they stopped. While paused in the debugger, time runs on.
+- **SDK step S5: peripheral blocks and the device configuration.** `FB_ADC_READ` and
+  `FB_UART_PORT` with the standard `EN` / `ENO`; a UART belongs to a block only while it runs with
+  `EN` TRUE (released at the end of the cycle, on STOP, error and a new program). UARTs on the PC
+  port (pseudo-terminals) and the ESP32-S3 (RS-485 with DE; HLPD-V1's UART0 shared with the
+  console, menuconfig `CQ_UART0_PLC`). The **device configuration file** `device-config.json`
+  (format 1.0, `sdk/config/FORMAT.md`): network settings with a copy in NVRAM, Wi-Fi password,
+  serial ports, Modbus slave ID, a list of expansion modules; the IDE's **Device…** page (Save,
+  Apply and restart, Reset to factory, Save to / Load from PC). The IDE warns when a program uses a
+  UART the device cannot give it. The port test kit checks the new blocks and the configuration.
 - **Ladder: every standard function can be picked.** The palette's standard function picker lists
   all of the engine's functions by IEC 61131-3 table (new groups: Numeric, Bitwise, Time, with
   `MUL_TIME` and the other time functions), and a function box suggests every `<type>_TO_<type>`

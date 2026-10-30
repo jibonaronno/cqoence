@@ -17,4 +17,17 @@ menu "CQOENCE SDK (ESP32-S3 port)"
             bool "cQoence HLPD-V2 (DI / DO on TCA9555 expanders, RS-485, CAN, Ethernet)"
     endchoice
 
+    config CQ_UART0_PLC
+        bool "Allow the PLC to use UART0 (the console)"
+        default y
+        help
+            On boards where UART0 is also the serial console (HLPD-V1), a program may
+            use it with FB_UART_PORT. While a program holds UART0 the log is kept in
+            RAM instead of being printed, and `idf.py monitor` shows nothing.
+            Switch it off for firmware that must always keep the serial log: the
+            device then reports UART0 as "disabled in firmware", the IDE warns
+            when a program uses it, and FB_UART_PORT answers ERR = 2.
+            The device configuration (device-config.json, serial UART0 "role")
+            can also keep it for the console without rebuilding.
+
 endmenu

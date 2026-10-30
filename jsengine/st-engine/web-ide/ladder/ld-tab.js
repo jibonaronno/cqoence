@@ -205,6 +205,9 @@
       }
       this.selectModel(p.profile, false);
       this.deviceModel = p.profile;
+      this.devicePeripherals = info.peripherals || null;
+      this.revalidate();
+      this.renderProblems();
       const select = $("hwModel");
       if (select) {
         select.disabled = true;
@@ -220,6 +223,11 @@
 
     unlockModel() {
       this.deviceModel = null;
+      if (this.devicePeripherals) {
+        this.devicePeripherals = null;
+        this.revalidate();
+        this.renderProblems();
+      }
       const select = $("hwModel");
       if (select) {
         select.disabled = false;
@@ -339,8 +347,27 @@
       } else {
         this.problems = [];
       }
-      this.problems = this.runProblems.concat(this.problems);
+      this.problems = this.runProblems.concat(this.problems, this.portProblems());
       this.indexProblems();
+    }
+
+    // FB_UART_PORT blocks on a port the connected device cannot give them
+    // (19.PLC SDK Plan.md, D5): warnings, the program still compiles.
+    portProblems() {
+      if (!this.devicePeripherals || !root.CQSDK || !CQSDK.periph) return [];
+      const usages = [];
+      const walk = (node, path) => {
+        if (!node || typeof node !== "object") return;
+        if (node.block === "FB_UART_PORT" && node.pins && typeof node.pins.PORT === "string") {
+          const m = /^'(.*)'$/.exec(node.pins.PORT.trim());
+          if (m) usages.push({ name: m[1], at: `${path}.pins.PORT` });
+        }
+        if (node.series) node.series.forEach((n, i) => walk(n, `${path}.series[${i}]`));
+        if (node.parallel) node.parallel.forEach((n, i) => walk(n, `${path}.parallel[${i}]`));
+      };
+      (this.project.rungs || []).forEach((r, i) => walk(r.logic, `rungs[${i}].logic`));
+      (this.project.pous || []).forEach((pou, k) => (pou.rungs || []).forEach((r, i) => walk(r.logic, `pous[${k}].rungs[${i}].logic`)));
+      return CQSDK.periph.uartWarnings(usages, this.devicePeripherals).map(w => ({ path: w.at, message: w.message, level: "warning" }));
     }
 
     // ------------------------------------------- errors of the running ST

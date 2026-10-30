@@ -20,6 +20,8 @@ var defs = [
 const platform = require("./platform");
 const fb = require("./fb/index");
 const errors = require("./errors");
+const config = require("./config");
+const periph = require("./periph");
 
 const root = typeof globalThis !== "undefined" ? globalThis : {};
 if (root.STEngine && root.STEngine.stdlib) fb.install(root.STEngine.stdlib);
@@ -28,10 +30,12 @@ module.exports = {
   ABI: 1,
   createPlatform: platform.createPlatform,
   fb,
-  errors
+  errors,
+  config,
+  periph
 };
 
-  }, {"./platform":1,"./fb/index":2,"./errors":4}] /* ../../sdk/js/index.js */,
+  }, {"./platform":1,"./fb/index":2,"./errors":4,"./config":9,"./periph":3}] /* ../../sdk/js/index.js */,
   [function (module, exports, require) {
 // SPDX-FileCopyrightText: 2026 The CQOENCE Authors
 // SPDX-License-Identifier: Apache-2.0
@@ -51,15 +55,21 @@ module.exports = {
 //   cq.io.scanOut(bytes)   drive the outputs from the %Q bytes: one call per scan
 //   cq.io.safe()           every output to its `safe` value from board.json
 //   cq.fs                  optional file store, the adapter of platform/STORAGE.md
+//   cq.periph              optional peripherals for the SDK's blocks (sdk/js/periph.js)
+//   cq.netcfg, cq.restart  optional: the NVRAM copy of the network settings, a restart
 //
 // What the platform does with it:
 //   - the scan reads inputs into %I before the program and writes %Q to the
 //     outputs after it (IEC 61131-3 Ed.2 2.4.1.1), through the scheduler's
 //     binding hooks;
 //   - outputs go safe at start-up, on STOP and on a PLC error;
-//   - the SDK function blocks (sdk/js/fb) are registered before any compile.
+//   - the SDK function blocks (sdk/js/fb) are registered before any compile;
+//   - the device configuration (device-config.json, sdk/js/settings.js) is
+//     loaded at start-up and edited by the IDE (cfgGet, cfgSet, cfgReset).
 
 const fb = require("./fb/index");
+const periphLib = require("./periph");
+const settingsLib = require("./settings");
 
 const DEFAULTS = {
   cycleTimeMs: 100,
@@ -93,22 +103,31 @@ function createPlatform(engine, cq, options) {
   }
 
   const send = opts.send || cq.send;
-  fb.install(engine.stdlib, {
-    cq,
-    log: (msg, level) => send(JSON.stringify({ evt: "log", level: level || "ok", msg: String(msg) }))
-  });
+  const log = (msg, level) => send(JSON.stringify({ evt: "log", level: level || "ok", msg: String(msg) }));
+  let runtime = null;
+  const settings = settingsLib.createSettings(cq, cq.board || null, event => send(JSON.stringify(event)), log);
+  const periph = cq.periph ? periphLib.createPeriph(cq.periph, {
+    vm: () => (runtime ? runtime.vm : null),
+    serial: opts.serial || settings.serial,
+    unavailable: settings.unavailable,
+    log
+  }) : null;
+  fb.install(engine.stdlib, { cq, log, periph });
+  periphLib.setActive(periph);
 
   // Hardware I/O around every scan. sample() runs after the queued image
   // writes of the IDE / Modbus and before the program; the empty object is
   // the scheduler's named-I/O map, unused on the SDK targets.
-  let runtime = null;
-  const binding = io ? {
+  // Peripheral leases end with the cycle (periph.js, the scan lease).
+  const binding = io || periph ? {
     sample() {
-      io.scanIn(runtime.image.bytes.I);
+      if (periph) periph.beginCycle();
+      if (io) io.scanIn(runtime.image.bytes.I);
       return {};
     },
     commit() {
-      io.scanOut(runtime.image.bytes.Q);
+      if (io) io.scanOut(runtime.image.bytes.Q);
+      if (periph) periph.endCycle();
     }
   } : null;
 
@@ -123,27 +142,44 @@ function createPlatform(engine, cq, options) {
       return {
         device: { abi: cq.abi, port: i.port, chip: i.chip, chipId: i.chipId, emulator: Boolean(i.emulator),
           resetReason: i.resetReason || "" },
-        board: cq.board || null
+        board: cq.board || null,
+        // Name, location and state of the device configuration.
+        config: settings.info(),
+        // The peripherals a program can use, and why not (19.PLC SDK Plan.md, D5).
+        peripherals: periph ? periph.list() : []
       };
     }
   };
   for (const key of Object.keys(DEFAULTS)) runtimeOptions[key] = DEFAULTS[key];
-  for (const key of Object.keys(opts)) if (key !== "send" && key !== "info") runtimeOptions[key] = opts[key];
+  for (const key of Object.keys(opts)) if (key !== "send" && key !== "info" && key !== "serial") runtimeOptions[key] = opts[key];
 
   runtime = new engine.Runtime(runtimeOptions);
   const protocol = new engine.Protocol(runtime, send);
 
-  if (io) {
-    io.safe();                                          // power-up
+  if (io) io.safe();                                    // power-up
+  if (io || periph) {
     runtime.on(event => {
-      if (event.evt === "stopped" || event.evt === "error") io.safe();
+      const off = event.evt === "stopped" || event.evt === "error";
+      if (off && io) io.safe();
+      if (periph && (off || (event.evt === "compiled" && event.ok))) periph.releaseAll();
     });
   }
+
+  settings.load();
 
   return {
     runtime,
     protocol,
+    periph,
+    settings,
     handle(text) {
+      let msg = null;
+      try {
+        msg = JSON.parse(text);
+      } catch (_error) {
+        // the protocol answers bad JSON itself
+      }
+      if (msg && typeof msg === "object" && settings.handle(msg)) return;
       protocol.handle(text);
     },
     // What the C task should do next (same contract as the firmware's host.js):
@@ -151,6 +187,7 @@ function createPlatform(engine, cq, options) {
     //   1 running, between scan cycles: call again in about 1 ms
     //   2 a scan cycle is in progress: call again at once
     tick() {
+      settings.tick();
       if (runtime.tick() !== "running") return 0;
       return runtime.scheduler.cycleActive ? 2 : 1;
     }
@@ -159,7 +196,7 @@ function createPlatform(engine, cq, options) {
 
 module.exports = { createPlatform, DEFAULTS };
 
-  }, {"./fb/index":2}] /* ../../sdk/js/platform.js */,
+  }, {"./fb/index":2,"./periph":3,"./settings":8}] /* ../../sdk/js/platform.js */,
   [function (module, exports, require) {
 // SPDX-FileCopyrightText: 2026 The CQOENCE Authors
 // SPDX-License-Identifier: Apache-2.0
@@ -179,9 +216,14 @@ module.exports = { createPlatform, DEFAULTS };
 //   env.cq()          the cq object of the platform, or null (IDE simulator)
 //   env.global(name)  another global, e.g. the older firmware's `hal`
 //   env.log(msg, lvl) a log line to the IDE ("ok" | "warn" | "error")
+//   env.periph()      the peripheral manager (sdk/js/periph.js), or null
+
+const periph = require("../periph");
 
 const BLOCKS = [
-  require("./chip-id")
+  require("./chip-id"),
+  require("./adc-read"),
+  require("./uart-port")
 ];
 
 function globalObject() {
@@ -208,12 +250,13 @@ function makeEnv(options) {
   return {
     cq: () => (opts.cq !== undefined ? opts.cq : (globalObject().cq || null)),
     global: name => globalObject()[name],
-    log: opts.log || defaultLog
+    log: opts.log || defaultLog,
+    periph: () => (opts.periph !== undefined ? opts.periph : periph.getActive())
   };
 }
 
 // stdlib: the engine's stdlib module (STEngine.stdlib in a bundle).
-// options: { cq, log } to override the globals (tests, the IDE simulator).
+// options: { cq, log, periph } to override the globals (tests, the IDE simulator).
 function install(stdlib, options) {
   const env = makeEnv(options);
   for (const block of BLOCKS) stdlib.register(block.NAME, block.DEF, block.factory(env));
@@ -233,7 +276,300 @@ function helpTexts() {
 
 module.exports = { install, paletteHidden, helpTexts, BLOCKS };
 
-  }, {"./chip-id":3}] /* ../../sdk/js/fb/index.js */,
+  }, {"../periph":3,"./chip-id":5,"./adc-read":6,"./uart-port":7}] /* ../../sdk/js/fb/index.js */,
+  [function (module, exports, require) {
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// Peripherals for the SDK's function blocks (FB_ADC_READ, FB_UART_PORT), on
+// top of the native `cq.periph` object the CQ core builds (sdk/core), or of a
+// simulated one (createSimulated, for the IDE's simulator and tests).
+//
+// The native object (ABI 1):
+//   cq.periph.list()                      [{ name, kind: "uart" | "adc", available, reason }]
+//   cq.periph.adcRead(ch)                 raw value of analog input AIch from the last scan,
+//                                         or a negative error code (sdk/js/errors.js)
+//   cq.periph.uartOpen(name, baud, dataBits, parity, stopBits)   error code; parity "N" | "E" | "O"
+//   cq.periph.uartClose(name)             error code
+//   cq.periph.uartWrite(name, text)       error code; queues the bytes, never waits
+//   cq.periph.uartRead(name, max)         received text ("" when none); one character per byte
+//   cq.periph.uartStatus(name)            { open, txPending, err }: err is the last receive
+//                                         error (0 = none), cleared by reading it
+//
+// The scan lease (19.PLC SDK Plan.md, section 9, D4): a UART belongs to one
+// block instance only while that instance runs (EN = TRUE) in every cycle of
+// its task. The platform calls beginCycle() before and endCycle() after every
+// scan cycle; endCycle() releases each port whose owner ran in no stub of
+// this cycle although its task did (vm.stub / vm.cycleStubs). Releasing stops
+// sending, drops the queue and closes the port (the C side puts an RS-485
+// driver in receive and gives a shared console back). STOP, a PLC error and a
+// new program release every port (releaseAll).
+
+const ERR = require("./errors");
+
+const DEFAULT_SERIAL = { baud: 115200, dataBits: 8, parity: "N", stopBits: 1 };
+
+function parityCode(text) {
+  const p = String(text || "N").toUpperCase();
+  if (p === "E" || p === "EVEN") return "E";
+  if (p === "O" || p === "ODD") return "O";
+  return "N";
+}
+
+// native: the cq.periph object; options.vm() gives the running VM (for the
+// lease), options.serial(name) the configured settings of a port and
+// options.unavailable(name) why the configuration keeps it (both from the
+// device configuration), options.log(msg, level) a line to the IDE.
+function createPeriph(native, options) {
+  const opts = options || {};
+  const vmOf = opts.vm || (() => null);
+  const leases = new Map();          // port name -> { owner, stub, cycle, key }
+  const warned = new Set();          // ports already reported as unavailable
+  let cycle = 0;
+
+  function log(msg, level) {
+    if (opts.log) opts.log(msg, level);
+  }
+
+  // The native list, with the ports the device configuration keeps (D5).
+  function list() {
+    let items;
+    try {
+      items = native.list();
+    } catch (_error) {
+      items = [];
+    }
+    return (Array.isArray(items) ? items : []).map(item => {
+      const kept = item.available !== false && opts.unavailable ? opts.unavailable(item.name) : "";
+      return kept ? Object.assign({}, item, { available: false, reason: kept }) : item;
+    });
+  }
+
+  // { available, reason, kind } of a peripheral name; unknown names are not available.
+  function lookup(name) {
+    const key = String(name || "").toUpperCase();
+    const item = list().find(p => String(p.name).toUpperCase() === key);
+    if (!item) return { available: false, reason: "this device has no " + (key || "port name"), kind: null };
+    return { available: item.available !== false, reason: item.reason || "", kind: item.kind || null, name: item.name };
+  }
+
+  function settingsFor(name, baud) {
+    const configured = (opts.serial && opts.serial(name)) || {};
+    const s = Object.assign({}, DEFAULT_SERIAL, configured);
+    if (baud > 0) s.baud = baud;
+    return { baud: s.baud | 0, dataBits: s.dataBits | 0, parity: parityCode(s.parity), stopBits: s.stopBits | 0 };
+  }
+
+  function release(name) {
+    const lease = leases.get(name);
+    if (!lease) return;
+    leases.delete(name);
+    try { native.uartClose(name); } catch (_error) { /* closing never stops the scan */ }
+    if (lease.owner && typeof lease.owner._released === "function") lease.owner._released();
+  }
+
+  // The block `owner` wants port `name` with `baud` (0 = configured) in this
+  // cycle. Returns an error code; 0 means the port is open and leased to owner.
+  function uartClaim(owner, name, baud) {
+    const port = lookup(name);
+    if (!port.available || port.kind !== "uart") {
+      const reason = port.kind && port.kind !== "uart" ? `${name} is not a serial port` : port.reason;
+      if (!warned.has(name)) {
+        warned.add(name);
+        log(`FB_UART_PORT: ${name || "(no PORT)"} is not available on this device: ${reason}`, "warn");
+      }
+      return String(name || "") ? ERR.ENOTSUP : ERR.EINVAL;
+    }
+    name = port.name;
+    const vm = vmOf();
+    const settings = settingsFor(name, baud);
+    const key = `${settings.baud}/${settings.dataBits}${settings.parity}${settings.stopBits}`;
+    const lease = leases.get(name);
+    if (lease && lease.owner !== owner) return ERR.EBUSY;    // until endCycle() releases it
+    const current = leases.get(name);
+    if (current && current.key !== key) release(name);       // new settings: open again
+    if (!leases.has(name)) {
+      const err = native.uartOpen(name, settings.baud, settings.dataBits, settings.parity, settings.stopBits) | 0;
+      if (err !== ERR.OK) return err;
+      leases.set(name, { owner, stub: null, cycle, key });
+    }
+    const held = leases.get(name);
+    held.cycle = cycle;
+    held.stub = vm ? vm.stub : null;
+    return ERR.OK;
+  }
+
+  function owns(owner, name) {
+    const lease = leases.get(name);
+    return Boolean(lease && lease.owner === owner);
+  }
+
+  return {
+    list,
+    lookup,
+    adcRead(ch) {
+      const raw = Number(native.adcRead(ch | 0));
+      return raw < 0 ? { err: -raw, raw: 0 } : { err: ERR.OK, raw };
+    },
+    uartClaim,
+    uartWrite(owner, name, text) {
+      return owns(owner, name) ? native.uartWrite(name, String(text)) | 0 : ERR.ENOTCONN;
+    },
+    uartRead(owner, name, max) {
+      return owns(owner, name) ? String(native.uartRead(name, max | 0) || "") : "";
+    },
+    uartStatus(owner, name) {
+      if (!owns(owner, name)) return { open: false, txPending: 0, err: ERR.ENOTCONN };
+      const s = native.uartStatus(name) || {};
+      return { open: Boolean(s.open), txPending: Number(s.txPending) || 0, err: Number(s.err) || 0 };
+    },
+    beginCycle() {
+      cycle++;
+    },
+    // After a cycle: release the ports whose owner's task ran but the owner did not.
+    endCycle() {
+      const vm = vmOf();
+      for (const [name, lease] of Array.from(leases)) {
+        if (lease.cycle === cycle) continue;
+        if (!vm || lease.stub === null || vm.cycleStubs.indexOf(lease.stub) >= 0) release(name);
+      }
+    },
+    releaseAll() {
+      for (const name of Array.from(leases.keys())) release(name);
+      warned.clear();
+    },
+    leased: () => Array.from(leases.keys())
+  };
+}
+
+// A cq.periph for the IDE's simulator and tests: analog inputs from a
+// function (e.g. the simulator's process image), UARTs that log what is sent
+// and receive what feed(name, text) gives them.
+function createSimulated(options) {
+  const opts = options || {};
+  const ports = opts.uarts || ["UART0"];
+  const adc = opts.adc || (() => 0);
+  const state = new Map();
+  return {
+    list() {
+      return ports.map(name => ({ name, kind: "uart", available: true, reason: "" }))
+        .concat((opts.adcChannels || []).map(name => ({ name, kind: "adc", available: true, reason: "" })));
+    },
+    adcRead(ch) {
+      const v = adc(ch);
+      return v === null || v === undefined ? -ERR.EINVAL : v;
+    },
+    uartOpen(name, baud, dataBits, parity, stopBits) {
+      if (ports.indexOf(name) < 0) return ERR.EINVAL;
+      state.set(name, { rx: "", settings: { baud, dataBits, parity, stopBits } });
+      return ERR.OK;
+    },
+    uartClose(name) {
+      state.delete(name);
+      return ERR.OK;
+    },
+    uartWrite(name, text) {
+      if (!state.has(name)) return ERR.ENOTCONN;
+      if (opts.onSend) opts.onSend(name, text);
+      if (opts.loopback) state.get(name).rx += text;
+      return ERR.OK;
+    },
+    uartRead(name, max) {
+      const s = state.get(name);
+      if (!s) return "";
+      const n = max > 0 ? max : s.rx.length;
+      const out = s.rx.slice(0, n);
+      s.rx = s.rx.slice(n);
+      return out;
+    },
+    uartStatus(name) {
+      return { open: state.has(name), txPending: 0, err: 0 };
+    },
+    feed(name, text) {
+      const s = state.get(name);
+      if (s) s.rx += String(text);
+    },
+    isOpen: name => state.has(name),
+    settings: name => (state.has(name) ? state.get(name).settings : null)
+  };
+}
+
+// The manager the blocks use when the platform has not given them one: the
+// platform (device) or the IDE sets it.
+let active = null;
+function setActive(manager) {
+  active = manager || null;
+}
+function getActive() {
+  return active;
+}
+
+// The UART ports a program uses that the connected device cannot give it
+// (19.PLC SDK Plan.md, D5: the IDE warns before running). usages:
+// [{ name, at }] (at: a line number or a ladder path); peripherals: the
+// device's list from the `info` answer. Returns [{ at, name, message }].
+function uartWarnings(usages, peripherals) {
+  const list = peripherals || [];
+  const out = [];
+  for (const u of usages) {
+    const key = String(u.name || "").toUpperCase();
+    const p = list.find(x => String(x.name).toUpperCase() === key);
+    let reason = "";
+    if (!p) reason = `this device has no ${u.name || "port"}`;
+    else if (p.kind !== "uart") reason = `${p.name} is not a serial port`;
+    else if (p.available === false) reason = p.reason || "not available";
+    if (reason) {
+      out.push({ at: u.at, name: u.name, message: `FB_UART_PORT: ${u.name} is not available on this device: ${reason}. ` +
+        "The block will answer ERR = 2." });
+    }
+  }
+  return out;
+}
+
+// FB_UART_PORT ports named in ST text: [{ name, at: line }] for every
+// PORT := '<name>' of a program that uses the block.
+function stUartUsages(text) {
+  const src = String(text || "");
+  if (!/\bFB_UART_PORT\b/i.test(src)) return [];
+  const out = [];
+  src.split("\n").forEach((line, i) => {
+    const re = /\bPORT\s*:=\s*'([^']*)'/gi;
+    let m;
+    while ((m = re.exec(line)) !== null) out.push({ name: m[1], at: i + 1 });
+  });
+  return out;
+}
+
+module.exports = { createPeriph, createSimulated, setActive, getActive, DEFAULT_SERIAL, uartWarnings, stUartUsages };
+
+  }, {"./errors":4}] /* ../../sdk/js/periph.js */,
+  [function (module, exports, require) {
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// Error codes of sdk/include/cq_err.h, as seen by JavaScript and by ST
+// programs (the ERR output of the SDK's function blocks). Keep both files
+// equal: sdk/js/test checks them against each other.
+
+module.exports = {
+  OK: 0,
+  EINVAL: 1,
+  ENOTSUP: 2,
+  EIO: 3,
+  EBUSY: 4,
+  ETIMEOUT: 5,
+  ENOENT: 6,
+  ENOSPC: 7,
+  ENOMEM: 8,
+  ERANGE: 9,
+  EAGAIN: 10,
+  ENOTCONN: 11,
+  ECONNREFUSED: 12,
+  EBUSOFF: 13,
+  EPROTO: 14
+};
+
+  }, {}] /* ../../sdk/js/errors.js */,
   [function (module, exports, require) {
 // SPDX-FileCopyrightText: 2026 The CQOENCE Authors
 // SPDX-License-Identifier: Apache-2.0
@@ -337,29 +673,659 @@ module.exports = { NAME, DEF, factory, palette: false,
 // SPDX-FileCopyrightText: 2026 The CQOENCE Authors
 // SPDX-License-Identifier: Apache-2.0
 
-// Error codes of sdk/include/cq_err.h, as seen by JavaScript and by ST
-// programs (the ERR output of the SDK's function blocks). Keep both files
-// equal: sdk/js/test checks them against each other.
+// FB_ADC_READ: the value of an analog input, scaled (17.Peripheral As Function
+// Block.md, A; 19.PLC SDK Plan.md, section 9). The raw value is the one the
+// last input scan read (the same as the channel's %IW word), so the block
+// never waits for the converter.
+//
+//   EN           BOOL   standard enable: FALSE = the block does not run, ENO = FALSE
+//   CH           INT    analog input number: 0 = AI0
+//   SCALE_GAIN   REAL   VALUE = RAW * SCALE_GAIN + SCALE_OFFSET (default 1.0)
+//   SCALE_OFFSET REAL   (default 0.0)
+//   OK           BOOL   the read succeeded
+//   VALID        BOOL   RAW and VALUE hold a value of this scan
+//   RAW          DINT   converter value (0..4095 on the ESP32-S3)
+//   VALUE        REAL   scaled value
+//   ERR          UINT   0, or a code of sdk/include/cq_err.h (1 no such channel, 2 not supported)
 
-module.exports = {
-  OK: 0,
-  EINVAL: 1,
-  ENOTSUP: 2,
-  EIO: 3,
-  EBUSY: 4,
-  ETIMEOUT: 5,
-  ENOENT: 6,
-  ENOSPC: 7,
-  ENOMEM: 8,
-  ERANGE: 9,
-  EAGAIN: 10,
-  ENOTCONN: 11,
-  ECONNREFUSED: 12,
-  EBUSOFF: 13,
-  EPROTO: 14
+const ERR = require("../errors");
+
+const NAME = "FB_ADC_READ";
+
+const DEF = {
+  inputs: { CH: "INT", SCALE_GAIN: "REAL", SCALE_OFFSET: "REAL" },
+  outputs: { OK: "BOOL", VALID: "BOOL", RAW: "DINT", VALUE: "REAL", ERR: "UINT" }
 };
 
-  }, {}] /* ../../sdk/js/errors.js */
+function factory(env) {
+  return function () {
+    return {
+      kind: NAME,
+      CH: 0, SCALE_GAIN: 1.0, SCALE_OFFSET: 0.0,
+      OK: false, VALID: false, RAW: 0, VALUE: 0.0, ERR: 0,
+      execute() {
+        const periph = env.periph();
+        let result;
+        if (!periph) {
+          result = { err: ERR.ENOTSUP, raw: 0 };
+        } else {
+          try {
+            result = periph.adcRead(this.CH);
+          } catch (_error) {
+            result = { err: ERR.EIO, raw: 0 };
+          }
+        }
+        this.ERR = result.err;
+        this.OK = result.err === ERR.OK;
+        this.VALID = this.OK;
+        if (this.OK) {
+          this.RAW = result.raw | 0;
+          this.VALUE = this.RAW * Number(this.SCALE_GAIN) + Number(this.SCALE_OFFSET);
+        }
+      }
+    };
+  };
+}
+
+module.exports = { NAME, DEF, factory,
+  help: "Reads analog input AI<CH> (the value of the last input scan) and scales it: VALUE = RAW * SCALE_GAIN + SCALE_OFFSET." };
+
+  }, {"../errors":4}] /* ../../sdk/js/fb/adc-read.js */,
+  [function (module, exports, require) {
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// FB_UART_PORT: a serial port that never makes the scan wait (17.Peripheral
+// As Function Block.md, B; 19.PLC SDK Plan.md, section 9, D1 / D4 / D5).
+//
+//   EN       BOOL    standard enable. The port is the block's only while it runs
+//                    with EN = TRUE in every cycle of its task: EN = FALSE (or not
+//                    calling the block) closes the port at the end of that cycle.
+//   PORT     STRING  port name of the board, e.g. 'UART0', 'RS485_0'
+//   BAUD     UDINT   0 = the device configuration's setting (default 115200)
+//   TX       STRING  text to send
+//   TX_TRIG  BOOL    rising edge: queue TX for sending
+//   RX_MAX   INT     most characters taken into RX per scan (0 = 254)
+//   OK       BOOL    the port is open and has no error
+//   BUSY     BOOL    a TX is being sent
+//   TX_DONE  BOOL    TRUE for one scan when a TX has been sent
+//   RX_RDY   BOOL    TRUE for the scan in which new characters arrived in RX
+//   RX       STRING  the characters received in that scan (kept until new ones arrive)
+//   ERR      UINT    0, or a code of sdk/include/cq_err.h: 1 no PORT, 2 port not
+//                    available (see the IDE console), 4 port used by another
+//                    block, 10 send queue full, 3 / 14 receive error
+//
+// One character is one byte (codes 0..255).
+
+const ERR = require("../errors");
+
+const NAME = "FB_UART_PORT";
+const RX_DEFAULT = 254;
+
+const DEF = {
+  inputs: { PORT: "STRING", BAUD: "UDINT", TX: "STRING", TX_TRIG: "BOOL", RX_MAX: "INT" },
+  outputs: { OK: "BOOL", BUSY: "BOOL", TX_DONE: "BOOL", RX_RDY: "BOOL", RX: "STRING", ERR: "UINT" }
+};
+
+function factory(env) {
+  return function () {
+    return {
+      kind: NAME,
+      PORT: "", BAUD: 0, TX: "", TX_TRIG: false, RX_MAX: 0,
+      OK: false, BUSY: false, TX_DONE: false, RX_RDY: false, RX: "", ERR: 0,
+      _prevTrig: false,
+      _sending: false,
+      // Called by the peripheral manager when it takes the port back.
+      _released() {
+        this.OK = false;
+        this.BUSY = false;
+        this._sending = false;
+      },
+      execute() {
+        this.TX_DONE = false;
+        this.RX_RDY = false;
+        const rising = Boolean(this.TX_TRIG) && !this._prevTrig;
+        this._prevTrig = Boolean(this.TX_TRIG);
+
+        const periph = env.periph();
+        const port = String(this.PORT || "");
+        const claimed = periph ? periph.uartClaim(this, port, Number(this.BAUD) || 0) : ERR.ENOTSUP;
+        if (claimed !== ERR.OK) {
+          this.OK = false;
+          this.BUSY = false;
+          this._sending = false;
+          this.ERR = claimed;
+          return;
+        }
+
+        let err = ERR.OK;
+        const status = periph.uartStatus(this, port);
+        if (status.err) err = status.err;
+        if (this._sending && status.txPending === 0) {
+          this._sending = false;
+          this.TX_DONE = true;
+        }
+        if (rising) {
+          const sent = periph.uartWrite(this, port, String(this.TX));
+          if (sent === ERR.OK) this._sending = true;
+          else err = sent;
+        }
+        this.BUSY = this._sending;
+
+        const max = this.RX_MAX > 0 ? Math.min(this.RX_MAX, RX_DEFAULT) : RX_DEFAULT;
+        const text = periph.uartRead(this, port, max);
+        if (text.length > 0) {
+          this.RX = text;
+          this.RX_RDY = true;
+        }
+        this.ERR = err;
+        this.OK = err === ERR.OK;
+      }
+    };
+  };
+}
+
+module.exports = { NAME, DEF, factory,
+  help: "Serial port (PORT, e.g. 'UART0'): a rising edge of TX_TRIG sends TX; received characters arrive in RX (RX_RDY). EN = FALSE closes the port." };
+
+  }, {"../errors":4}] /* ../../sdk/js/fb/uart-port.js */,
+  [function (module, exports, require) {
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// The device configuration on the device (sdk/config/FORMAT.md): loads
+// device-config.json from the PLC file store at start-up, keeps the NVRAM
+// copy of the network settings equal to it, and answers the IDE's Device
+// settings page:
+//
+//   { cmd: "cfgGet" }                      -> { evt: "config", config, source, errors, restartNeeded }
+//   { cmd: "cfgSet", config, restart }     -> { evt: "configSaved", restartNeeded, restarting }
+//                                             or { evt: "error", cmd: "cfgSet", msg, errors }
+//   { cmd: "cfgReset", restart }           -> { evt: "configSaved", ... }: back to factory settings
+//
+// source: "file", "defaults" (no file) or "nvram" (the file is missing or
+// broken, the network settings come from the NVRAM copy). Network settings
+// apply at power-up and on "Apply and restart" (restart: true); serial
+// settings and a port's role apply the next time a program opens the port.
+
+const configLib = require("./config");
+
+const RESTART_DELAY_MS = 300;          // let the answer reach the IDE first
+
+function errorCode(err) {
+  return err && (err.code || err.message) ? String(err.code || err.message) : "";
+}
+
+// cq: the platform object (cq.fs, cq.netcfg, cq.restart are optional);
+// profile: cq.board; send(event) one answer to the IDE; log(msg, level).
+function createSettings(cq, profile, send, log) {
+  const fs = cq.fs || null;
+  const netcfg = cq.netcfg || null;
+  let state = { config: configLib.defaults(profile), source: "defaults", errors: [] };
+  let restartAt = null;
+  let restartNeeded = false;
+
+  function storedRecord() {
+    try {
+      return netcfg ? String(netcfg.load() || "") : "";
+    } catch (_error) {
+      return "";
+    }
+  }
+
+  // Writes the NVRAM copy when it differs; true when the network settings
+  // differ from those in use (the copy, or the board's defaults without one).
+  function syncRecord(config) {
+    if (!netcfg) return false;
+    const record = configLib.netRecord(config);
+    const stored = storedRecord();
+    if (stored === record) return false;
+    const err = Number(netcfg.save(record)) || 0;
+    if (err) log(`device configuration: the NVRAM copy of the network settings was not saved (error ${err})`, "warn");
+    return (stored || configLib.netRecord(configLib.defaults(profile))) !== record;
+  }
+
+  // The defaults, with the interfaces of the NVRAM copy (file missing or broken).
+  function fromRecord() {
+    const config = configLib.defaults(profile);
+    const saved = configLib.parseNetRecord(storedRecord());
+    if (!saved) return null;
+    for (const i of saved) {
+      const target = config.interfaces.find(x => x.name === i.name);
+      if (!target) continue;
+      Object.assign(target, { enabled: i.enabled, mode: i.mode || target.mode });
+      for (const key of ["ip", "gateway", "role", "ssid", "password"]) if (i[key] !== undefined) target[key] = i[key];
+      if (i.prefix !== undefined) target.prefix = i.prefix;
+      const dns = [i.dns1, i.dns2].filter(Boolean);
+      if (dns.length) target.dns = dns;
+    }
+    return config;
+  }
+
+  function useFallback(errors) {
+    const saved = fromRecord();
+    state = { config: saved || configLib.defaults(profile), source: saved ? "nvram" : "defaults", errors };
+  }
+
+  function load() {
+    if (!fs) return;
+    fs.read(configLib.FILE, (err, text) => {
+      if (err) {
+        if (errorCode(err) !== "ENOENT") log(`device configuration: ${configLib.FILE} cannot be read (${errorCode(err)})`, "warn");
+        useFallback(errorCode(err) === "ENOENT" ? [] : [{ path: "", msg: `cannot be read (${errorCode(err)})` }]);
+        return;
+      }
+      let doc;
+      try {
+        doc = JSON.parse(text);
+      } catch (error) {
+        useFallback([{ path: "", msg: `not valid JSON: ${error.message}` }]);
+        log(`device configuration: ${configLib.FILE} is not valid JSON; the last good network settings are used`, "warn");
+        return;
+      }
+      const r = configLib.check(doc, profile);
+      if (!r.ok) {
+        useFallback(r.errors);
+        log(`device configuration: ${configLib.FILE} has ${r.errors.length} error(s) and is not applied: ` +
+          r.errors.map(e => `${e.path}: ${e.msg}`).join("; "), "warn");
+        return;
+      }
+      state = { config: r.config, source: "file", errors: [] };
+      if (syncRecord(r.config)) {
+        restartNeeded = true;
+        log("device configuration: the network settings in the file are new; they apply after a restart", "warn");
+      }
+    });
+  }
+
+  function save(doc, done) {
+    const text = JSON.stringify(doc, null, 2) + "\n";
+    const tmp = configLib.FILE + ".tmp";
+    fs.write(tmp, text, err => {
+      if (err) { done(err); return; }
+      fs.rename(tmp, configLib.FILE, done);
+    });
+  }
+
+  function finish(cmd, changed, restart) {
+    if (changed) restartNeeded = true;
+    const restarting = Boolean(restart) && typeof cq.restart === "function";
+    send({ evt: "configSaved", cmd, restartNeeded, restarting, restartSupported: typeof cq.restart === "function" });
+    if (restarting) restartAt = cq.millis() + RESTART_DELAY_MS;
+  }
+
+  function fail(cmd, msg, errors) {
+    send({ evt: "error", cmd, msg, errors: errors || [] });
+  }
+
+  return {
+    load,
+    config: () => state.config,
+    // Serial settings of a port for FB_UART_PORT (periph.js).
+    serial(name) {
+      const s = (state.config.serial || []).find(p => p.name === name);
+      return s ? { baud: s.baud, dataBits: s.dataBits, parity: s.parity, stopBits: s.stopBits } : null;
+    },
+    // Why the configuration keeps a port from programs, or "".
+    unavailable(name) {
+      const s = (state.config.serial || []).find(p => p.name === name);
+      return s && s.role === "console" ? "role console in the device configuration" : "";
+    },
+    // A Device settings command: true when it was one.
+    handle(msg) {
+      if (msg.cmd === "cfgGet") {
+        send({ evt: "config", config: state.config, source: state.source, errors: state.errors, restartNeeded,
+          version: configLib.VERSION, restartSupported: typeof cq.restart === "function" });
+        return true;
+      }
+      if (msg.cmd === "cfgSet") {
+        if (!fs) { fail("cfgSet", "this device has no file store for its configuration"); return true; }
+        const r = configLib.check(msg.config, profile);
+        if (!r.ok) { fail("cfgSet", `the configuration has ${r.errors.length} error(s)`, r.errors); return true; }
+        save(msg.config, err => {
+          if (err) { fail("cfgSet", `not saved: ${errorCode(err)}`); return; }
+          state = { config: r.config, source: "file", errors: [] };
+          finish("cfgSet", syncRecord(r.config), msg.restart);
+        });
+        return true;
+      }
+      if (msg.cmd === "cfgReset") {
+        const reset = () => {
+          state = { config: configLib.defaults(profile), source: "defaults", errors: [] };
+          let changed = false;
+          if (netcfg && storedRecord() !== "") {
+            netcfg.save("");
+            changed = true;
+          }
+          finish("cfgReset", changed, msg.restart);
+        };
+        if (fs) fs.remove(configLib.FILE, () => reset());
+        else reset();
+        return true;
+      }
+      return false;
+    },
+    // Called from the platform's tick(): a restart asked for by the IDE.
+    tick() {
+      if (restartAt !== null && cq.millis() >= restartAt) {
+        restartAt = null;
+        cq.restart();
+      }
+    },
+    info() {
+      const d = state.config.device || {};
+      return { name: d.name || "", location: d.location || "", configSource: state.source, restartNeeded };
+    }
+  };
+}
+
+module.exports = { createSettings };
+
+  }, {"./config":9}] /* ../../sdk/js/settings.js */,
+  [function (module, exports, require) {
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// The device configuration file, device-config.json (sdk/config/FORMAT.md):
+// checks, defaults from the hardware model, and the copy of the network
+// settings kept in NVRAM. Shared by the device (sdk/js/platform.js) and the
+// IDE's Device settings page, so both accept and refuse the same files.
+//
+//   check(doc, profile)     { ok, errors: [{ path, msg }], config }: config is the
+//                           file with the defaults of the model filled in
+//   defaults(profile)       the configuration of a device without a file
+//   netRecord(config)       the text of the NVRAM copy of the IP settings
+//   parseNetRecord(text)    back to [{ name, enabled, mode, ip, prefix, ... }]
+//   withoutSecrets(config)  a copy without passwords ("Save to PC" without them)
+//
+// profile is the model's IDE profile (cq.board, io-profiles/hardware-models.js):
+// its `interfaces` and `serialPorts` give the names a file may use.
+
+const FORMAT = "cq-device-config";
+const VERSION = "1.0";
+const MAJOR = 1;
+const FILE = "device-config.json";
+
+const NAME_RE = /^[A-Za-z][A-Za-z0-9_]{0,15}$/;
+const EXPANSION_KINDS = ["io", "sensor", "console", "hmi", "other"];
+const PARITY = ["none", "even", "odd"];
+
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
+
+function isIPv4(text) {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(text));
+  return Boolean(m) && m.slice(1).every(n => Number(n) <= 255);
+}
+
+// "192.168.20.1/24" -> { ip, prefix }
+function splitCidr(text) {
+  const m = /^([\d.]+)\/(\d{1,2})$/.exec(String(text || ""));
+  return m ? { ip: m[1], prefix: Number(m[2]) } : null;
+}
+
+function interfacesOf(profile) {
+  return (profile && profile.interfaces) || [];
+}
+
+function serialPortsOf(profile) {
+  return (profile && profile.serialPorts) || [];
+}
+
+function defaults(profile) {
+  return {
+    format: FORMAT,
+    version: VERSION,
+    device: { name: (profile && profile.title) || "", location: "" },
+    interfaces: interfacesOf(profile).map(i => {
+      const cidr = splitCidr(i.ipv4);
+      const out = { name: i.name, enabled: true, mode: cidr ? "static" : "dhcp" };
+      if (cidr) Object.assign(out, cidr);
+      if (i.link === "wifi") Object.assign(out, { enabled: false, role: "station", ssid: "", password: "" });
+      return out;
+    }),
+    serial: serialPortsOf(profile).map(p => {
+      const out = { name: p.name, baud: p.rate || 115200, dataBits: 8, parity: "none", stopBits: 1 };
+      if (p.console) out.role = "plc";
+      return out;
+    }),
+    modbus: { slave: { enabled: false, unitId: 1, tcp: { enabled: true, port: 502, interfaces: [] }, rtu: { enabled: false, serial: "" } } },
+    expansions: []
+  };
+}
+
+// Checks doc against format 1.x and the model; returns the effective configuration.
+function check(doc, profile) {
+  const errors = [];
+  const add = (path, msg) => errors.push({ path, msg });
+  if (!isObject(doc)) return { ok: false, errors: [{ path: "", msg: "must be a JSON object" }], config: null };
+  if (doc.format !== FORMAT) add("format", `must be "${FORMAT}"`);
+  const version = /^(\d+)\.(\d+)$/.exec(String(doc.version || ""));
+  if (!version) add("version", 'must be like "1.0"');
+  else if (Number(version[1]) > MAJOR) {
+    add("version", `${doc.version} is a newer format than this firmware reads (${MAJOR}.x): not applied`);
+  } else if (Number(version[1]) < MAJOR) add("version", `${doc.version} is not a version of this format`);
+  if (errors.length) return { ok: false, errors, config: null };
+
+  const config = defaults(profile);
+  // Keys this version does not know are kept (a newer 1.x file), not used.
+  for (const key of Object.keys(doc)) if (!has(config, key)) config[key] = doc[key];
+  config.version = String(doc.version);
+
+  const text = (v, path, max) => {
+    if (typeof v !== "string" || v.length > max) { add(path, `must be text of at most ${max} characters`); return null; }
+    return v;
+  };
+  const int = (v, path, lo, hi) => {
+    if (!Number.isInteger(v) || v < lo || v > hi) { add(path, `must be a whole number from ${lo} to ${hi}`); return null; }
+    return v;
+  };
+  const bool = (v, path) => {
+    if (typeof v !== "boolean") { add(path, "must be true or false"); return null; }
+    return v;
+  };
+  const ip = (v, path) => {
+    if (!isIPv4(v)) { add(path, "must be an IPv4 address like 192.168.1.10"); return null; }
+    return v;
+  };
+  const list = (v, path) => {
+    if (!Array.isArray(v)) { add(path, "must be a list"); return []; }
+    return v;
+  };
+  const named = (items, path, known, what) => {
+    const seen = new Set();
+    return list(items, path).map((item, i) => {
+      const at = `${path}[${i}]`;
+      if (!isObject(item)) { add(at, "must be an object"); return null; }
+      if (!known.some(k => k === item.name)) {
+        add(`${at}.name`, `${JSON.stringify(item.name)} is not ${what} of this model (${known.join(", ") || "none"})`);
+        return null;
+      }
+      if (seen.has(item.name)) { add(`${at}.name`, `${item.name} is listed twice`); return null; }
+      seen.add(item.name);
+      return { item, at };
+    }).filter(Boolean);
+  };
+
+  if (has(doc, "device")) {
+    if (!isObject(doc.device)) add("device", "must be an object");
+    else {
+      for (const key of ["name", "location"]) {
+        if (has(doc.device, key)) {
+          const v = text(doc.device[key], `device.${key}`, 64);
+          if (v !== null) config.device[key] = v;
+        }
+      }
+    }
+  }
+
+  if (has(doc, "interfaces")) {
+    const known = interfacesOf(profile);
+    for (const { item, at } of named(doc.interfaces, "interfaces", known.map(i => i.name), "an interface")) {
+      const target = config.interfaces.find(i => i.name === item.name);
+      const wifi = known.find(i => i.name === item.name).link === "wifi";
+      if (has(item, "enabled") && bool(item.enabled, `${at}.enabled`) !== null) target.enabled = item.enabled;
+      if (has(item, "mode")) {
+        if (item.mode !== "static" && item.mode !== "dhcp") add(`${at}.mode`, 'must be "static" or "dhcp"');
+        else target.mode = item.mode;
+      }
+      if (has(item, "ip") && ip(item.ip, `${at}.ip`) !== null) target.ip = item.ip;
+      if (has(item, "prefix") && int(item.prefix, `${at}.prefix`, 0, 32) !== null) target.prefix = item.prefix;
+      if (has(item, "gateway") && ip(item.gateway, `${at}.gateway`) !== null) target.gateway = item.gateway;
+      if (has(item, "dns")) {
+        const dns = list(item.dns, `${at}.dns`);
+        if (dns.length > 2) add(`${at}.dns`, "at most 2 servers");
+        if (dns.every((d, k) => ip(d, `${at}.dns[${k}]`) !== null)) target.dns = dns.slice(0, 2);
+      }
+      for (const key of ["role", "ssid", "password"]) {
+        if (!has(item, key)) continue;
+        if (!wifi) { add(`${at}.${key}`, `only a Wi-Fi interface has a ${key}`); continue; }
+        if (key === "role") {
+          if (item.role !== "station" && item.role !== "access-point") add(`${at}.role`, 'must be "station" or "access-point"');
+          else target.role = item.role;
+        } else {
+          const v = text(item[key], `${at}.${key}`, key === "ssid" ? 32 : 64);
+          if (v !== null) target[key] = v;
+        }
+      }
+      if (target.mode === "static" && !target.ip) add(`${at}.ip`, "a static interface needs its address");
+      if (target.mode === "static" && target.prefix === undefined) add(`${at}.prefix`, "a static interface needs its prefix (e.g. 24)");
+      for (const key of Object.keys(item)) if (!has(target, key) && key !== "name") target[key] = item[key];
+    }
+  }
+
+  if (has(doc, "serial")) {
+    const known = serialPortsOf(profile);
+    for (const { item, at } of named(doc.serial, "serial", known.map(p => p.name), "a serial port")) {
+      const target = config.serial.find(p => p.name === item.name);
+      const port = known.find(p => p.name === item.name);
+      if (has(item, "role")) {
+        if (!port.console) add(`${at}.role`, `${item.name} is not shared with the console`);
+        else if (item.role !== "plc" && item.role !== "console") add(`${at}.role`, 'must be "plc" or "console"');
+        else target.role = item.role;
+      }
+      if (has(item, "baud") && int(item.baud, `${at}.baud`, 300, 4000000) !== null) target.baud = item.baud;
+      if (has(item, "dataBits")) {
+        if (item.dataBits !== 7 && item.dataBits !== 8) add(`${at}.dataBits`, "must be 7 or 8");
+        else target.dataBits = item.dataBits;
+      }
+      if (has(item, "parity")) {
+        if (PARITY.indexOf(item.parity) < 0) add(`${at}.parity`, 'must be "none", "even" or "odd"');
+        else target.parity = item.parity;
+      }
+      if (has(item, "stopBits")) {
+        if (item.stopBits !== 1 && item.stopBits !== 2) add(`${at}.stopBits`, "must be 1 or 2");
+        else target.stopBits = item.stopBits;
+      }
+      for (const key of Object.keys(item)) if (!has(target, key) && key !== "name") target[key] = item[key];
+    }
+  }
+
+  if (has(doc, "modbus")) {
+    const slave = isObject(doc.modbus) ? doc.modbus.slave : undefined;
+    if (!isObject(doc.modbus)) add("modbus", "must be an object");
+    else if (slave !== undefined && !isObject(slave)) add("modbus.slave", "must be an object");
+    else if (slave) {
+      const target = config.modbus.slave;
+      if (has(slave, "enabled") && bool(slave.enabled, "modbus.slave.enabled") !== null) target.enabled = slave.enabled;
+      if (has(slave, "unitId") && int(slave.unitId, "modbus.slave.unitId", 1, 247) !== null) target.unitId = slave.unitId;
+      if (has(slave, "tcp")) {
+        if (!isObject(slave.tcp)) add("modbus.slave.tcp", "must be an object");
+        else {
+          const t = slave.tcp;
+          if (has(t, "enabled") && bool(t.enabled, "modbus.slave.tcp.enabled") !== null) target.tcp.enabled = t.enabled;
+          if (has(t, "port") && int(t.port, "modbus.slave.tcp.port", 1, 65535) !== null) target.tcp.port = t.port;
+          if (has(t, "interfaces")) {
+            const names = interfacesOf(profile).map(i => i.name);
+            const want = list(t.interfaces, "modbus.slave.tcp.interfaces");
+            want.forEach((n, k) => { if (names.indexOf(n) < 0) add(`modbus.slave.tcp.interfaces[${k}]`, `${JSON.stringify(n)} is not an interface of this model`); });
+            target.tcp.interfaces = want.filter(n => names.indexOf(n) >= 0);
+          }
+        }
+      }
+      if (has(slave, "rtu")) {
+        if (!isObject(slave.rtu)) add("modbus.slave.rtu", "must be an object");
+        else {
+          const r = slave.rtu;
+          if (has(r, "enabled") && bool(r.enabled, "modbus.slave.rtu.enabled") !== null) target.rtu.enabled = r.enabled;
+          if (has(r, "serial")) {
+            if (r.serial !== "" && serialPortsOf(profile).every(p => p.name !== r.serial)) add("modbus.slave.rtu.serial", `${JSON.stringify(r.serial)} is not a serial port of this model`);
+            else target.rtu.serial = r.serial;
+          }
+          if (target.rtu.enabled && !target.rtu.serial) add("modbus.slave.rtu.serial", "Modbus RTU needs its serial port");
+        }
+      }
+    }
+  }
+
+  if (has(doc, "expansions")) {
+    const seen = new Set();
+    config.expansions = list(doc.expansions, "expansions").map((x, i) => {
+      const at = `expansions[${i}]`;
+      if (!isObject(x)) { add(at, "must be an object"); return null; }
+      const out = Object.assign({}, x);
+      if (typeof x.name !== "string" || !x.name || x.name.length > 32) add(`${at}.name`, "must be text of 1 to 32 characters");
+      else if (seen.has(x.name)) add(`${at}.name`, `${x.name} is listed twice`);
+      seen.add(x.name);
+      if (EXPANSION_KINDS.indexOf(x.kind) < 0) add(`${at}.kind`, `must be one of ${EXPANSION_KINDS.join(", ")}`);
+      if (has(x, "ip")) ip(x.ip, `${at}.ip`);
+      if (has(x, "port")) int(x.port, `${at}.port`, 1, 65535);
+      if (has(x, "unitId")) int(x.unitId, `${at}.unitId`, 1, 247);
+      if (has(x, "protocol")) text(x.protocol, `${at}.protocol`, 32);
+      return out;
+    }).filter(Boolean);
+    const ips = config.expansions.filter(x => x.ip).map(x => `${x.ip}:${x.port || ""}`);
+    ips.forEach((k, i) => { if (ips.indexOf(k) !== i) add(`expansions[${i}].ip`, "the same address and port are used twice"); });
+  }
+
+  return { ok: errors.length === 0, errors, config: errors.length ? null : config };
+}
+
+// The NVRAM copy of the network settings: one line per interface,
+//   name|enabled|mode|ip|prefix|gateway|dns1|dns2|role|ssid|password
+// with % | and newlines percent-encoded. The port reads it at power-up
+// (sdk/core/cq_netcfg.c), before the engine runs.
+const RECORD_HEADER = "CQNET1";
+const FIELDS = ["name", "enabled", "mode", "ip", "prefix", "gateway", "dns1", "dns2", "role", "ssid", "password"];
+
+function encode(v) {
+  return String(v === undefined || v === null ? "" : v).replace(/[%|\n\r]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"));
+}
+
+function decode(v) {
+  return v.replace(/%([0-9A-F]{2})/g, (_m, h) => String.fromCharCode(parseInt(h, 16)));
+}
+
+function netRecord(config) {
+  const lines = (config.interfaces || []).map(i => [
+    i.name, i.enabled === false ? 0 : 1, i.mode || "dhcp", i.ip, i.prefix, i.gateway,
+    (i.dns || [])[0], (i.dns || [])[1], i.role, i.ssid, i.password
+  ].map(encode).join("|"));
+  return [RECORD_HEADER].concat(lines).join("\n") + "\n";
+}
+
+function parseNetRecord(text) {
+  const lines = String(text || "").split("\n");
+  if (lines[0] !== RECORD_HEADER) return null;
+  return lines.slice(1).filter(l => l).map(line => {
+    const parts = line.split("|").map(decode);
+    const out = {};
+    FIELDS.forEach((f, k) => { if (parts[k] !== undefined && parts[k] !== "") out[f] = parts[k]; });
+    out.enabled = out.enabled !== "0";
+    if (out.prefix !== undefined) out.prefix = Number(out.prefix);
+    return out;
+  });
+}
+
+function withoutSecrets(config) {
+  const copy = JSON.parse(JSON.stringify(config));
+  for (const i of copy.interfaces || []) if (has(i, "password")) i.password = "";
+  return copy;
+}
+
+module.exports = { FORMAT, VERSION, FILE, check, defaults, netRecord, parseNetRecord, withoutSecrets, isIPv4 };
+
+  }, {}] /* ../../sdk/js/config.js */
 ];
 var cache = [];
 function load(id) {

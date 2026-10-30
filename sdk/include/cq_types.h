@@ -133,6 +133,8 @@ typedef enum {
 #define CQ_PERIPH_ISOLATED  0x0004u   /* galvanically isolated transceiver (information for the IDE) */
 #define CQ_PERIPH_CAN_FD    0x0008u   /* this CAN channel is wired for CAN FD (controller and transceiver);
                                          the board author sets it, the port must offer CQ_CAP_CAN_FD */
+#define CQ_PERIPH_CONSOLE   0x0010u   /* this UART is also the firmware's console (log): the port switches
+                                         the log off while a program holds it (19.PLC SDK Plan.md, D2 / D5) */
 
 typedef struct {
     uint8_t     kind;                   /* cq_periph_kind_t */

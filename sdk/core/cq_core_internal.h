@@ -41,6 +41,18 @@ void cq_io_init(const cq_board_t *board, bool emulator);
 void cq_io_scan_in(uint8_t *image_i, size_t len);
 void cq_io_scan_out(const uint8_t *image_q, size_t len);
 void cq_io_safe(void);
+/* Raw value of the n-th analog input row (AI<n>) from the last cq_io_scan_in. */
+cq_err_t cq_io_ai_value(uint16_t n, int32_t *raw);
+
+/* cq_periph.c: the cq.periph object (FB_ADC_READ, FB_UART_PORT). */
+void cq_periph_register(const cq_board_t *board, void *cq_object);
+void cq_periph_close_all(void);
+
+/* cq_netcfg.c: cq.netcfg (the NVRAM copy of the network settings), cq.restart. */
+void cq_netcfg_register(void *cq_object);
+
+/* cq_bindings.c: CESU-8 -> UTF-8 in place; returns the new length. */
+size_t cq_cesu8_to_utf8(unsigned char *s, size_t n);
 
 /* cq_bindings.c: builds the global `cq` object and print(). */
 void cq_bindings_register(const cq_board_t *board, const cq_port_info_t *info);
