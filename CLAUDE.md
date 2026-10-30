@@ -58,5 +58,8 @@ Rules:
 - Latest session summary: `jsengine/st-engine/web-ide/ladder/11.Session Summary 2026-10-28.md`
   (or the newest numbered summary the owner attaches).
 - SDK / hardware-layer plan: `19.PLC SDK Plan.md`; hardware models (HLPD-V1 … V5): `20.Hardware Models Plan.md`.
+- ESP32-S3 firmware on the SDK: `sdk/ports/esp32s3/README.md`; **problems met on the real board,
+  their causes and how to debug the next one: `sdk/ports/esp32s3/BRINGUP.md`** (read it before
+  debugging the firmware or its web server).
 - Ladder developer guide: `jsengine/st-engine/web-ide/ladder/README.md`.
 - Engine overview, build and test commands: `README.md`.

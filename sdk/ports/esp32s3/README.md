@@ -85,6 +85,12 @@ node sdk/tools/cq-port-test.js --url ws://192.168.20.1/ws --loopback DO0=DI0
 In the IDE (http://192.168.20.1/ide/) the toolbar shows the model, locked while connected; the
 Ladder tab's I/O view shows the real pins.
 
+## Bring-up notes
+
+The problems met on the first real board and their causes (stale CMake cache, Windows file locks,
+a file missing from `www`, too few sockets, reboots while serving the IDE page, a JerryScript
+UTF-8 bug) are in `BRINGUP.md`, with how to debug the next one.
+
 ## Status
 
 Written for ESP-IDF 6 and checked on a PC against stand-in headers only: this repository's build
