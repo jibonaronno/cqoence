@@ -51,6 +51,7 @@ module.exports = {
 //   cq.io.scanOut(bytes)   drive the outputs from the %Q bytes: one call per scan
 //   cq.io.safe()           every output to its `safe` value from board.json
 //   cq.fs                  optional file store, the adapter of platform/STORAGE.md
+//   cq.periph              optional peripherals for the SDK's blocks (sdk/js/periph.js)
 //
 // What the platform does with it:
 //   - the scan reads inputs into %I before the program and writes %Q to the
@@ -60,6 +61,7 @@ module.exports = {
 //   - the SDK function blocks (sdk/js/fb) are registered before any compile.
 
 const fb = require("./fb/index");
+const periphLib = require("./periph");
 
 const DEFAULTS = {
   cycleTimeMs: 100,
@@ -93,22 +95,29 @@ function createPlatform(engine, cq, options) {
   }
 
   const send = opts.send || cq.send;
-  fb.install(engine.stdlib, {
-    cq,
-    log: (msg, level) => send(JSON.stringify({ evt: "log", level: level || "ok", msg: String(msg) }))
-  });
+  const log = (msg, level) => send(JSON.stringify({ evt: "log", level: level || "ok", msg: String(msg) }));
+  let runtime = null;
+  const periph = cq.periph ? periphLib.createPeriph(cq.periph, {
+    vm: () => (runtime ? runtime.vm : null),
+    serial: opts.serial || null,
+    log
+  }) : null;
+  fb.install(engine.stdlib, { cq, log, periph });
+  periphLib.setActive(periph);
 
   // Hardware I/O around every scan. sample() runs after the queued image
   // writes of the IDE / Modbus and before the program; the empty object is
   // the scheduler's named-I/O map, unused on the SDK targets.
-  let runtime = null;
-  const binding = io ? {
+  // Peripheral leases end with the cycle (periph.js, the scan lease).
+  const binding = io || periph ? {
     sample() {
-      io.scanIn(runtime.image.bytes.I);
+      if (periph) periph.beginCycle();
+      if (io) io.scanIn(runtime.image.bytes.I);
       return {};
     },
     commit() {
-      io.scanOut(runtime.image.bytes.Q);
+      if (io) io.scanOut(runtime.image.bytes.Q);
+      if (periph) periph.endCycle();
     }
   } : null;
 
@@ -128,21 +137,24 @@ function createPlatform(engine, cq, options) {
     }
   };
   for (const key of Object.keys(DEFAULTS)) runtimeOptions[key] = DEFAULTS[key];
-  for (const key of Object.keys(opts)) if (key !== "send" && key !== "info") runtimeOptions[key] = opts[key];
+  for (const key of Object.keys(opts)) if (key !== "send" && key !== "info" && key !== "serial") runtimeOptions[key] = opts[key];
 
   runtime = new engine.Runtime(runtimeOptions);
   const protocol = new engine.Protocol(runtime, send);
 
-  if (io) {
-    io.safe();                                          // power-up
+  if (io) io.safe();                                    // power-up
+  if (io || periph) {
     runtime.on(event => {
-      if (event.evt === "stopped" || event.evt === "error") io.safe();
+      const off = event.evt === "stopped" || event.evt === "error";
+      if (off && io) io.safe();
+      if (periph && (off || (event.evt === "compiled" && event.ok))) periph.releaseAll();
     });
   }
 
   return {
     runtime,
     protocol,
+    periph,
     handle(text) {
       protocol.handle(text);
     },
@@ -159,7 +171,7 @@ function createPlatform(engine, cq, options) {
 
 module.exports = { createPlatform, DEFAULTS };
 
-  }, {"./fb/index":2}] /* ../../sdk/js/platform.js */,
+  }, {"./fb/index":2,"./periph":3}] /* ../../sdk/js/platform.js */,
   [function (module, exports, require) {
 // SPDX-FileCopyrightText: 2026 The CQOENCE Authors
 // SPDX-License-Identifier: Apache-2.0
@@ -179,9 +191,14 @@ module.exports = { createPlatform, DEFAULTS };
 //   env.cq()          the cq object of the platform, or null (IDE simulator)
 //   env.global(name)  another global, e.g. the older firmware's `hal`
 //   env.log(msg, lvl) a log line to the IDE ("ok" | "warn" | "error")
+//   env.periph()      the peripheral manager (sdk/js/periph.js), or null
+
+const periph = require("../periph");
 
 const BLOCKS = [
-  require("./chip-id")
+  require("./chip-id"),
+  require("./adc-read"),
+  require("./uart-port")
 ];
 
 function globalObject() {
@@ -208,12 +225,13 @@ function makeEnv(options) {
   return {
     cq: () => (opts.cq !== undefined ? opts.cq : (globalObject().cq || null)),
     global: name => globalObject()[name],
-    log: opts.log || defaultLog
+    log: opts.log || defaultLog,
+    periph: () => (opts.periph !== undefined ? opts.periph : periph.getActive())
   };
 }
 
 // stdlib: the engine's stdlib module (STEngine.stdlib in a bundle).
-// options: { cq, log } to override the globals (tests, the IDE simulator).
+// options: { cq, log, periph } to override the globals (tests, the IDE simulator).
 function install(stdlib, options) {
   const env = makeEnv(options);
   for (const block of BLOCKS) stdlib.register(block.NAME, block.DEF, block.factory(env));
@@ -233,7 +251,258 @@ function helpTexts() {
 
 module.exports = { install, paletteHidden, helpTexts, BLOCKS };
 
-  }, {"./chip-id":3}] /* ../../sdk/js/fb/index.js */,
+  }, {"../periph":3,"./chip-id":5,"./adc-read":6,"./uart-port":7}] /* ../../sdk/js/fb/index.js */,
+  [function (module, exports, require) {
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// Peripherals for the SDK's function blocks (FB_ADC_READ, FB_UART_PORT), on
+// top of the native `cq.periph` object the CQ core builds (sdk/core), or of a
+// simulated one (createSimulated, for the IDE's simulator and tests).
+//
+// The native object (ABI 1):
+//   cq.periph.list()                      [{ name, kind: "uart" | "adc", available, reason }]
+//   cq.periph.adcRead(ch)                 raw value of analog input AIch from the last scan,
+//                                         or a negative error code (sdk/js/errors.js)
+//   cq.periph.uartOpen(name, baud, dataBits, parity, stopBits)   error code; parity "N" | "E" | "O"
+//   cq.periph.uartClose(name)             error code
+//   cq.periph.uartWrite(name, text)       error code; queues the bytes, never waits
+//   cq.periph.uartRead(name, max)         received text ("" when none); one character per byte
+//   cq.periph.uartStatus(name)            { open, txPending, err }: err is the last receive
+//                                         error (0 = none), cleared by reading it
+//
+// The scan lease (19.PLC SDK Plan.md, section 9, D4): a UART belongs to one
+// block instance only while that instance runs (EN = TRUE) in every cycle of
+// its task. The platform calls beginCycle() before and endCycle() after every
+// scan cycle; endCycle() releases each port whose owner ran in no stub of
+// this cycle although its task did (vm.stub / vm.cycleStubs). Releasing stops
+// sending, drops the queue and closes the port (the C side puts an RS-485
+// driver in receive and gives a shared console back). STOP, a PLC error and a
+// new program release every port (releaseAll).
+
+const ERR = require("./errors");
+
+const DEFAULT_SERIAL = { baud: 115200, dataBits: 8, parity: "N", stopBits: 1 };
+
+function parityCode(text) {
+  const p = String(text || "N").toUpperCase();
+  if (p === "E" || p === "EVEN") return "E";
+  if (p === "O" || p === "ODD") return "O";
+  return "N";
+}
+
+// native: the cq.periph object; options.vm() gives the running VM (for the
+// lease), options.serial(name) the configured settings of a port (from the
+// device configuration), options.log(msg, level) a line to the IDE.
+function createPeriph(native, options) {
+  const opts = options || {};
+  const vmOf = opts.vm || (() => null);
+  const leases = new Map();          // port name -> { owner, stub, cycle, key }
+  const warned = new Set();          // ports already reported as unavailable
+  let cycle = 0;
+
+  function log(msg, level) {
+    if (opts.log) opts.log(msg, level);
+  }
+
+  function list() {
+    try {
+      const items = native.list();
+      return Array.isArray(items) ? items : [];
+    } catch (_error) {
+      return [];
+    }
+  }
+
+  // { available, reason, kind } of a peripheral name; unknown names are not available.
+  function lookup(name) {
+    const key = String(name || "").toUpperCase();
+    const item = list().find(p => String(p.name).toUpperCase() === key);
+    if (!item) return { available: false, reason: "this device has no " + (key || "port name"), kind: null };
+    return { available: item.available !== false, reason: item.reason || "", kind: item.kind || null, name: item.name };
+  }
+
+  function settingsFor(name, baud) {
+    const configured = (opts.serial && opts.serial(name)) || {};
+    const s = Object.assign({}, DEFAULT_SERIAL, configured);
+    if (baud > 0) s.baud = baud;
+    return { baud: s.baud | 0, dataBits: s.dataBits | 0, parity: parityCode(s.parity), stopBits: s.stopBits | 0 };
+  }
+
+  function release(name) {
+    const lease = leases.get(name);
+    if (!lease) return;
+    leases.delete(name);
+    try { native.uartClose(name); } catch (_error) { /* closing never stops the scan */ }
+    if (lease.owner && typeof lease.owner._released === "function") lease.owner._released();
+  }
+
+  // The block `owner` wants port `name` with `baud` (0 = configured) in this
+  // cycle. Returns an error code; 0 means the port is open and leased to owner.
+  function uartClaim(owner, name, baud) {
+    const port = lookup(name);
+    if (!port.available || port.kind !== "uart") {
+      const reason = port.kind && port.kind !== "uart" ? `${name} is not a serial port` : port.reason;
+      if (!warned.has(name)) {
+        warned.add(name);
+        log(`FB_UART_PORT: ${name || "(no PORT)"} is not available on this device: ${reason}`, "warn");
+      }
+      return String(name || "") ? ERR.ENOTSUP : ERR.EINVAL;
+    }
+    name = port.name;
+    const vm = vmOf();
+    const settings = settingsFor(name, baud);
+    const key = `${settings.baud}/${settings.dataBits}${settings.parity}${settings.stopBits}`;
+    const lease = leases.get(name);
+    if (lease && lease.owner !== owner) return ERR.EBUSY;    // until endCycle() releases it
+    const current = leases.get(name);
+    if (current && current.key !== key) release(name);       // new settings: open again
+    if (!leases.has(name)) {
+      const err = native.uartOpen(name, settings.baud, settings.dataBits, settings.parity, settings.stopBits) | 0;
+      if (err !== ERR.OK) return err;
+      leases.set(name, { owner, stub: null, cycle, key });
+    }
+    const held = leases.get(name);
+    held.cycle = cycle;
+    held.stub = vm ? vm.stub : null;
+    return ERR.OK;
+  }
+
+  function owns(owner, name) {
+    const lease = leases.get(name);
+    return Boolean(lease && lease.owner === owner);
+  }
+
+  return {
+    list,
+    lookup,
+    adcRead(ch) {
+      const raw = Number(native.adcRead(ch | 0));
+      return raw < 0 ? { err: -raw, raw: 0 } : { err: ERR.OK, raw };
+    },
+    uartClaim,
+    uartWrite(owner, name, text) {
+      return owns(owner, name) ? native.uartWrite(name, String(text)) | 0 : ERR.ENOTCONN;
+    },
+    uartRead(owner, name, max) {
+      return owns(owner, name) ? String(native.uartRead(name, max | 0) || "") : "";
+    },
+    uartStatus(owner, name) {
+      if (!owns(owner, name)) return { open: false, txPending: 0, err: ERR.ENOTCONN };
+      const s = native.uartStatus(name) || {};
+      return { open: Boolean(s.open), txPending: Number(s.txPending) || 0, err: Number(s.err) || 0 };
+    },
+    beginCycle() {
+      cycle++;
+    },
+    // After a cycle: release the ports whose owner's task ran but the owner did not.
+    endCycle() {
+      const vm = vmOf();
+      for (const [name, lease] of Array.from(leases)) {
+        if (lease.cycle === cycle) continue;
+        if (!vm || lease.stub === null || vm.cycleStubs.indexOf(lease.stub) >= 0) release(name);
+      }
+    },
+    releaseAll() {
+      for (const name of Array.from(leases.keys())) release(name);
+      warned.clear();
+    },
+    leased: () => Array.from(leases.keys())
+  };
+}
+
+// A cq.periph for the IDE's simulator and tests: analog inputs from a
+// function (e.g. the simulator's process image), UARTs that log what is sent
+// and receive what feed(name, text) gives them.
+function createSimulated(options) {
+  const opts = options || {};
+  const ports = opts.uarts || ["UART0"];
+  const adc = opts.adc || (() => 0);
+  const state = new Map();
+  return {
+    list() {
+      return ports.map(name => ({ name, kind: "uart", available: true, reason: "" }))
+        .concat((opts.adcChannels || []).map(name => ({ name, kind: "adc", available: true, reason: "" })));
+    },
+    adcRead(ch) {
+      const v = adc(ch);
+      return v === null || v === undefined ? -ERR.EINVAL : v;
+    },
+    uartOpen(name, baud, dataBits, parity, stopBits) {
+      if (ports.indexOf(name) < 0) return ERR.EINVAL;
+      state.set(name, { rx: "", settings: { baud, dataBits, parity, stopBits } });
+      return ERR.OK;
+    },
+    uartClose(name) {
+      state.delete(name);
+      return ERR.OK;
+    },
+    uartWrite(name, text) {
+      if (!state.has(name)) return ERR.ENOTCONN;
+      if (opts.onSend) opts.onSend(name, text);
+      if (opts.loopback) state.get(name).rx += text;
+      return ERR.OK;
+    },
+    uartRead(name, max) {
+      const s = state.get(name);
+      if (!s) return "";
+      const n = max > 0 ? max : s.rx.length;
+      const out = s.rx.slice(0, n);
+      s.rx = s.rx.slice(n);
+      return out;
+    },
+    uartStatus(name) {
+      return { open: state.has(name), txPending: 0, err: 0 };
+    },
+    feed(name, text) {
+      const s = state.get(name);
+      if (s) s.rx += String(text);
+    },
+    isOpen: name => state.has(name),
+    settings: name => (state.has(name) ? state.get(name).settings : null)
+  };
+}
+
+// The manager the blocks use when the platform has not given them one: the
+// platform (device) or the IDE sets it.
+let active = null;
+function setActive(manager) {
+  active = manager || null;
+}
+function getActive() {
+  return active;
+}
+
+module.exports = { createPeriph, createSimulated, setActive, getActive, DEFAULT_SERIAL };
+
+  }, {"./errors":4}] /* ../../sdk/js/periph.js */,
+  [function (module, exports, require) {
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// Error codes of sdk/include/cq_err.h, as seen by JavaScript and by ST
+// programs (the ERR output of the SDK's function blocks). Keep both files
+// equal: sdk/js/test checks them against each other.
+
+module.exports = {
+  OK: 0,
+  EINVAL: 1,
+  ENOTSUP: 2,
+  EIO: 3,
+  EBUSY: 4,
+  ETIMEOUT: 5,
+  ENOENT: 6,
+  ENOSPC: 7,
+  ENOMEM: 8,
+  ERANGE: 9,
+  EAGAIN: 10,
+  ENOTCONN: 11,
+  ECONNREFUSED: 12,
+  EBUSOFF: 13,
+  EPROTO: 14
+};
+
+  }, {}] /* ../../sdk/js/errors.js */,
   [function (module, exports, require) {
 // SPDX-FileCopyrightText: 2026 The CQOENCE Authors
 // SPDX-License-Identifier: Apache-2.0
@@ -337,29 +606,162 @@ module.exports = { NAME, DEF, factory, palette: false,
 // SPDX-FileCopyrightText: 2026 The CQOENCE Authors
 // SPDX-License-Identifier: Apache-2.0
 
-// Error codes of sdk/include/cq_err.h, as seen by JavaScript and by ST
-// programs (the ERR output of the SDK's function blocks). Keep both files
-// equal: sdk/js/test checks them against each other.
+// FB_ADC_READ: the value of an analog input, scaled (17.Peripheral As Function
+// Block.md, A; 19.PLC SDK Plan.md, section 9). The raw value is the one the
+// last input scan read (the same as the channel's %IW word), so the block
+// never waits for the converter.
+//
+//   EN           BOOL   standard enable: FALSE = the block does not run, ENO = FALSE
+//   CH           INT    analog input number: 0 = AI0
+//   SCALE_GAIN   REAL   VALUE = RAW * SCALE_GAIN + SCALE_OFFSET (default 1.0)
+//   SCALE_OFFSET REAL   (default 0.0)
+//   OK           BOOL   the read succeeded
+//   VALID        BOOL   RAW and VALUE hold a value of this scan
+//   RAW          DINT   converter value (0..4095 on the ESP32-S3)
+//   VALUE        REAL   scaled value
+//   ERR          UINT   0, or a code of sdk/include/cq_err.h (1 no such channel, 2 not supported)
 
-module.exports = {
-  OK: 0,
-  EINVAL: 1,
-  ENOTSUP: 2,
-  EIO: 3,
-  EBUSY: 4,
-  ETIMEOUT: 5,
-  ENOENT: 6,
-  ENOSPC: 7,
-  ENOMEM: 8,
-  ERANGE: 9,
-  EAGAIN: 10,
-  ENOTCONN: 11,
-  ECONNREFUSED: 12,
-  EBUSOFF: 13,
-  EPROTO: 14
+const ERR = require("../errors");
+
+const NAME = "FB_ADC_READ";
+
+const DEF = {
+  inputs: { CH: "INT", SCALE_GAIN: "REAL", SCALE_OFFSET: "REAL" },
+  outputs: { OK: "BOOL", VALID: "BOOL", RAW: "DINT", VALUE: "REAL", ERR: "UINT" }
 };
 
-  }, {}] /* ../../sdk/js/errors.js */
+function factory(env) {
+  return function () {
+    return {
+      kind: NAME,
+      CH: 0, SCALE_GAIN: 1.0, SCALE_OFFSET: 0.0,
+      OK: false, VALID: false, RAW: 0, VALUE: 0.0, ERR: 0,
+      execute() {
+        const periph = env.periph();
+        let result;
+        if (!periph) {
+          result = { err: ERR.ENOTSUP, raw: 0 };
+        } else {
+          try {
+            result = periph.adcRead(this.CH);
+          } catch (_error) {
+            result = { err: ERR.EIO, raw: 0 };
+          }
+        }
+        this.ERR = result.err;
+        this.OK = result.err === ERR.OK;
+        this.VALID = this.OK;
+        if (this.OK) {
+          this.RAW = result.raw | 0;
+          this.VALUE = this.RAW * Number(this.SCALE_GAIN) + Number(this.SCALE_OFFSET);
+        }
+      }
+    };
+  };
+}
+
+module.exports = { NAME, DEF, factory,
+  help: "Reads analog input AI<CH> (the value of the last input scan) and scales it: VALUE = RAW * SCALE_GAIN + SCALE_OFFSET." };
+
+  }, {"../errors":4}] /* ../../sdk/js/fb/adc-read.js */,
+  [function (module, exports, require) {
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
+// FB_UART_PORT: a serial port that never makes the scan wait (17.Peripheral
+// As Function Block.md, B; 19.PLC SDK Plan.md, section 9, D1 / D4 / D5).
+//
+//   EN       BOOL    standard enable. The port is the block's only while it runs
+//                    with EN = TRUE in every cycle of its task: EN = FALSE (or not
+//                    calling the block) closes the port at the end of that cycle.
+//   PORT     STRING  port name of the board, e.g. 'UART0', 'RS485_0'
+//   BAUD     UDINT   0 = the device configuration's setting (default 115200)
+//   TX       STRING  text to send
+//   TX_TRIG  BOOL    rising edge: queue TX for sending
+//   RX_MAX   INT     most characters taken into RX per scan (0 = 254)
+//   OK       BOOL    the port is open and has no error
+//   BUSY     BOOL    a TX is being sent
+//   TX_DONE  BOOL    TRUE for one scan when a TX has been sent
+//   RX_RDY   BOOL    TRUE for the scan in which new characters arrived in RX
+//   RX       STRING  the characters received in that scan (kept until new ones arrive)
+//   ERR      UINT    0, or a code of sdk/include/cq_err.h: 1 no PORT, 2 port not
+//                    available (see the IDE console), 4 port used by another
+//                    block, 10 send queue full, 3 / 14 receive error
+//
+// One character is one byte (codes 0..255).
+
+const ERR = require("../errors");
+
+const NAME = "FB_UART_PORT";
+const RX_DEFAULT = 254;
+
+const DEF = {
+  inputs: { PORT: "STRING", BAUD: "UDINT", TX: "STRING", TX_TRIG: "BOOL", RX_MAX: "INT" },
+  outputs: { OK: "BOOL", BUSY: "BOOL", TX_DONE: "BOOL", RX_RDY: "BOOL", RX: "STRING", ERR: "UINT" }
+};
+
+function factory(env) {
+  return function () {
+    return {
+      kind: NAME,
+      PORT: "", BAUD: 0, TX: "", TX_TRIG: false, RX_MAX: 0,
+      OK: false, BUSY: false, TX_DONE: false, RX_RDY: false, RX: "", ERR: 0,
+      _prevTrig: false,
+      _sending: false,
+      // Called by the peripheral manager when it takes the port back.
+      _released() {
+        this.OK = false;
+        this.BUSY = false;
+        this._sending = false;
+      },
+      execute() {
+        this.TX_DONE = false;
+        this.RX_RDY = false;
+        const rising = Boolean(this.TX_TRIG) && !this._prevTrig;
+        this._prevTrig = Boolean(this.TX_TRIG);
+
+        const periph = env.periph();
+        const port = String(this.PORT || "");
+        const claimed = periph ? periph.uartClaim(this, port, Number(this.BAUD) || 0) : ERR.ENOTSUP;
+        if (claimed !== ERR.OK) {
+          this.OK = false;
+          this.BUSY = false;
+          this._sending = false;
+          this.ERR = claimed;
+          return;
+        }
+
+        let err = ERR.OK;
+        const status = periph.uartStatus(this, port);
+        if (status.err) err = status.err;
+        if (this._sending && status.txPending === 0) {
+          this._sending = false;
+          this.TX_DONE = true;
+        }
+        if (rising) {
+          const sent = periph.uartWrite(this, port, String(this.TX));
+          if (sent === ERR.OK) this._sending = true;
+          else err = sent;
+        }
+        this.BUSY = this._sending;
+
+        const max = this.RX_MAX > 0 ? Math.min(this.RX_MAX, RX_DEFAULT) : RX_DEFAULT;
+        const text = periph.uartRead(this, port, max);
+        if (text.length > 0) {
+          this.RX = text;
+          this.RX_RDY = true;
+        }
+        this.ERR = err;
+        this.OK = err === ERR.OK;
+      }
+    };
+  };
+}
+
+module.exports = { NAME, DEF, factory,
+  help: "Serial port (PORT, e.g. 'UART0'): a rising edge of TX_TRIG sends TX; received characters arrive in RX (RX_RDY). EN = FALSE closes the port." };
+
+  }, {"../errors":4}] /* ../../sdk/js/fb/uart-port.js */
 ];
 var cache = [];
 function load(id) {

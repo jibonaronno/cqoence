@@ -4261,6 +4261,9 @@ module.exports = { ProcessImage, parseAddress, fits, AREAS };
 
   }, {"./limits":10}] /* engine-js/image.js */,
   [function (module, exports, require) {
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
 // Stack virtual machine for the bytecode produced by compiler.js.
 // One scan cycle runs the task stubs queued by startCycle(); each stub calls
 // a program instance. Execution is never recursive in JS, so it can stop
@@ -4338,6 +4341,8 @@ class VirtualMachine {
   // Begins a scan cycle running the given task stubs (default: all tasks).
   startCycle(stubs) {
     this.queue = (stubs || this.allStubs()).slice();
+    this.cycleStubs = this.queue.slice();   // the task stubs of this cycle
+    this.stub = this.queue.length > 0 ? this.queue[0] : null;   // the one running now
     this.stack = [];
     this.aux = [];
     this.frames = [];
@@ -4583,6 +4588,7 @@ class VirtualMachine {
       case "END":
         if (this.queue.length > 0) {
           this.pc = this.queue.shift();
+          this.stub = this.pc;
           this.self = null;
           this.pou = -1;
         } else {

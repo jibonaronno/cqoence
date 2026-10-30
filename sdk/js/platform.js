@@ -16,6 +16,7 @@
 //   cq.io.scanOut(bytes)   drive the outputs from the %Q bytes: one call per scan
 //   cq.io.safe()           every output to its `safe` value from board.json
 //   cq.fs                  optional file store, the adapter of platform/STORAGE.md
+//   cq.periph              optional peripherals for the SDK's blocks (sdk/js/periph.js)
 //
 // What the platform does with it:
 //   - the scan reads inputs into %I before the program and writes %Q to the
@@ -25,6 +26,7 @@
 //   - the SDK function blocks (sdk/js/fb) are registered before any compile.
 
 const fb = require("./fb/index");
+const periphLib = require("./periph");
 
 const DEFAULTS = {
   cycleTimeMs: 100,
@@ -58,22 +60,29 @@ function createPlatform(engine, cq, options) {
   }
 
   const send = opts.send || cq.send;
-  fb.install(engine.stdlib, {
-    cq,
-    log: (msg, level) => send(JSON.stringify({ evt: "log", level: level || "ok", msg: String(msg) }))
-  });
+  const log = (msg, level) => send(JSON.stringify({ evt: "log", level: level || "ok", msg: String(msg) }));
+  let runtime = null;
+  const periph = cq.periph ? periphLib.createPeriph(cq.periph, {
+    vm: () => (runtime ? runtime.vm : null),
+    serial: opts.serial || null,
+    log
+  }) : null;
+  fb.install(engine.stdlib, { cq, log, periph });
+  periphLib.setActive(periph);
 
   // Hardware I/O around every scan. sample() runs after the queued image
   // writes of the IDE / Modbus and before the program; the empty object is
   // the scheduler's named-I/O map, unused on the SDK targets.
-  let runtime = null;
-  const binding = io ? {
+  // Peripheral leases end with the cycle (periph.js, the scan lease).
+  const binding = io || periph ? {
     sample() {
-      io.scanIn(runtime.image.bytes.I);
+      if (periph) periph.beginCycle();
+      if (io) io.scanIn(runtime.image.bytes.I);
       return {};
     },
     commit() {
-      io.scanOut(runtime.image.bytes.Q);
+      if (io) io.scanOut(runtime.image.bytes.Q);
+      if (periph) periph.endCycle();
     }
   } : null;
 
@@ -93,21 +102,24 @@ function createPlatform(engine, cq, options) {
     }
   };
   for (const key of Object.keys(DEFAULTS)) runtimeOptions[key] = DEFAULTS[key];
-  for (const key of Object.keys(opts)) if (key !== "send" && key !== "info") runtimeOptions[key] = opts[key];
+  for (const key of Object.keys(opts)) if (key !== "send" && key !== "info" && key !== "serial") runtimeOptions[key] = opts[key];
 
   runtime = new engine.Runtime(runtimeOptions);
   const protocol = new engine.Protocol(runtime, send);
 
-  if (io) {
-    io.safe();                                          // power-up
+  if (io) io.safe();                                    // power-up
+  if (io || periph) {
     runtime.on(event => {
-      if (event.evt === "stopped" || event.evt === "error") io.safe();
+      const off = event.evt === "stopped" || event.evt === "error";
+      if (off && io) io.safe();
+      if (periph && (off || (event.evt === "compiled" && event.ok))) periph.releaseAll();
     });
   }
 
   return {
     runtime,
     protocol,
+    periph,
     handle(text) {
       protocol.handle(text);
     },
