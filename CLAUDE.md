@@ -37,8 +37,7 @@ Rules:
   reason, unless the owner asks for a sweep. (A sweep that changes generator output must also
   regenerate golden files; see `jsengine/st-engine/web-ide/ladder/README.md`.)
 - **Third-party code** keeps its own licence and headers; never add the CQOENCE header to it:
-  `espusbncm/components/jerryscript/jerryscript-3.0.0/`, `espusbncm/jsladderplc/` (origin and
-  licence unknown), `**/libraries/`, ESP-IDF managed components. Record new third-party parts in
+  `espusbncm/components/jerryscript/jerryscript-3.0.0/`, `**/libraries/`, ESP-IDF managed components. Record new third-party parts in
   `NOTICE`.
 - Do not copy code from sources whose licence is incompatible with Apache-2.0 (e.g. GPL-2.0-only,
   "non-commercial" licences).
@@ -50,7 +49,8 @@ Rules:
   `08.IEC-61131-3-Overview.pdf`, `pdf_to_markdown_files/`) and other third-party PDFs (PLCopen,
   `Annex A-E...pdf`, `Structuring Program Development...pdf`, `Fiber Optic 2mm duplex.pdf`):
   copyrighted by their publishers. Short clause quotes in our own docs are fine.
-- Clarify or remove `espusbncm/jsladderplc/` (someone else's project, no licence file).
+- `espusbncm/jsladderplc/` (someone else's project, no licence file): removed from the tree
+  (commit `c6df776`), still in the git history.
 - Removed files stay in git history: clean the history or start the public repository fresh.
 
 ## Where the project's working notes are
