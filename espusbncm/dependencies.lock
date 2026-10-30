@@ -52,6 +52,6 @@ dependencies:
 direct_dependencies:
 - espressif/esp_tinyusb
 - joltwallet/littlefs
-manifest_hash: 4daff34b23634ae475d93165c649fa824fc971ea5f71c6d93226e6d8696efdbf
+manifest_hash: ba051a517c3581d4e23d7149d6344edbeffc61a50d360ad7359fc2e1d115d920
 target: esp32s3
 version: 3.0.0
