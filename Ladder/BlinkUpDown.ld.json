@@ -1,0 +1,221 @@
+{
+  "format": "st-ide-ladder",
+  "version": 2,
+  "program": "Main",
+  "variables": [
+    {
+      "name": "BtnUp",
+      "type": "BOOL",
+      "section": "VAR",
+      "address": "%IX0.4"
+    },
+    {
+      "name": "UpPressed",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "DownPressed",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "BtnDown",
+      "type": "BOOL",
+      "section": "VAR",
+      "address": "%IX0.5"
+    },
+    {
+      "name": "Steps",
+      "type": "INT",
+      "section": "VAR",
+      "init": "2"
+    },
+    {
+      "name": "Step",
+      "type": "TIME",
+      "section": "VAR",
+      "init": "T#500ms"
+    },
+    {
+      "name": "HalfPeriod",
+      "type": "TIME",
+      "section": "VAR",
+      "init": "T#1s"
+    },
+    {
+      "name": "MinSteps",
+      "type": "INT",
+      "section": "VAR",
+      "init": "1"
+    },
+    {
+      "name": "Ready",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "OffDone",
+      "type": "BOOL",
+      "section": "VAR"
+    },
+    {
+      "name": "TON1",
+      "type": "TON",
+      "section": "VAR"
+    },
+    {
+      "name": "Lamp",
+      "type": "BOOL",
+      "section": "VAR",
+      "address": "%QX1.1"
+    },
+    {
+      "name": "TON2",
+      "type": "TON",
+      "section": "VAR"
+    }
+  ],
+  "rungs": [
+    {
+      "id": "r1",
+      "logic": {
+        "id": "n3",
+        "series": [
+          {
+            "id": "n1",
+            "contact": "P",
+            "var": "BtnUp"
+          },
+          {
+            "id": "n2",
+            "call": "ADD",
+            "args": {
+              "IN1": "Steps",
+              "IN2": "1"
+            },
+            "out": "Steps"
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o1",
+          "coil": "normal",
+          "var": "UpPressed"
+        }
+      ]
+    },
+    {
+      "id": "r2",
+      "logic": {
+        "id": "n6",
+        "series": [
+          {
+            "id": "n4",
+            "contact": "P",
+            "var": "BtnDown"
+          },
+          {
+            "id": "n5",
+            "call": "SUB",
+            "args": {
+              "IN1": "Steps",
+              "IN2": "1"
+            }
+          },
+          {
+            "id": "n7",
+            "call": "MAX",
+            "args": {
+              "IN1": "@n5",
+              "IN2": "MinSteps"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o2",
+          "coil": "normal",
+          "var": "DownPressed"
+        }
+      ]
+    },
+    {
+      "id": "r3",
+      "logic": {
+        "id": "n9",
+        "call": "MUL_TIME",
+        "args": {
+          "IN1": "Step",
+          "IN2": "Steps"
+        },
+        "out": "HalfPeriod"
+      },
+      "outputs": [
+        {
+          "id": "o3",
+          "coil": "normal",
+          "var": "Ready"
+        }
+      ]
+    },
+    {
+      "id": "r5",
+      "logic": {
+        "id": "n12",
+        "series": [
+          {
+            "id": "n10",
+            "contact": "NC",
+            "var": "OffDone"
+          },
+          {
+            "id": "n11",
+            "block": "TON",
+            "instance": "TON1",
+            "pins": {
+              "PT": "HalfPeriod"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o4",
+          "coil": "normal",
+          "var": "Lamp"
+        }
+      ]
+    },
+    {
+      "id": "r6",
+      "logic": {
+        "id": "n15",
+        "series": [
+          {
+            "id": "n13",
+            "contact": "NO",
+            "var": "Lamp"
+          },
+          {
+            "id": "n14",
+            "block": "TON",
+            "instance": "TON2",
+            "pins": {
+              "PT": "HalfPeriod"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o5",
+          "coil": "normal",
+          "var": "OffDone"
+        }
+      ]
+    }
+  ]
+}
