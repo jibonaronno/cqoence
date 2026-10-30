@@ -27,6 +27,7 @@ cQoence HLPD-V1.
 | 7 | (found in S3 on the PC, would have hit the board) Messages or files with non-ASCII text over 255 bytes arrive cut to `size % 256` | JerryScript 3.0.0 bug: `lit_convert_cesu8_string_to_utf8_string` returns its size cast to one byte (`lit_utf8_byte_t`) | Copy strings as CESU-8 and convert ourselves (`sdk/core/cq_bindings.c`, `espusbncm/main/js_bindings.c`; commit `e2059f1`); the port test checks it (1920-byte file) |
 
 | 8 | Serial log full of `httpd: Failed to post esp_http_server event: ESP_ERR_INVALID_STATE` | The firmware never created ESP-IDF's default event loop; the HTTP server posts an event for every request. Harmless, but it buries real messages | `esp_event_loop_create_default()` in `app_main` |
+| 9 | `FB_RGB_LED` reports `OK` (and `ERR` 0) but the on-board RGB LED stays dark | On the DevKitC-1 clone in use the WS2812's data line goes through an open solder jumper marked **RGB** next to the LED | Bridge the jumper with solder (2026-10-30); noted in `sdk/boards/hlpd-v1/PINOUT.md` |
 
 ## How to debug the next one
 
@@ -38,6 +39,8 @@ cQoence HLPD-V1.
 - **Serial log while USB-NCM runs:** the DevKitC-1 has a second USB connector, **UART** (USB-serial
   bridge to UART0, ESP-IDF's console). Plug it in and run `idf.py -p COMx monitor`; a panic prints
   its reason and backtrace there.
+- **A block says OK but nothing happens on the board:** the firmware did its part; look at the
+  hardware (jumpers, the pin the part is really on) before the code.
 - **Separate the PLC from the web server:** the port test kit uses one WebSocket only; if it
   passes and the page fails, the problem is in serving files (`espusbncm/main/web_server.c`),
   not in the PLC.

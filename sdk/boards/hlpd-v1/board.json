@@ -16,7 +16,7 @@
     "UART0 (GPIO43 TX, GPIO44 RX) is the firmware console and can also be used by FB_UART_PORT: the log stops while a program holds it, and the ROM boot loader still prints its start-up text at every reset.",
     "GPIO39–42 are the JTAG pins; they are used as outputs here because JTAG goes over USB.",
     "Analog inputs are all on ADC1: ADC2 cannot be used while Wi-Fi runs. Raw values are 12-bit.",
-    "RGB0 is the on-board RGB LED (a WS2812-type LED) on GPIO48 of the DevKitC-1 v1.0, driven by FB_RGB_LED; DO9 is on GPIO38. On board v1.1 the LED is on GPIO38: swap the two pins (RGB0 data GPIO38, DO9 GPIO48) in this file."
+    "RGB0 is the on-board RGB LED (a WS2812-type LED) on GPIO48 of the DevKitC-1 v1.0, driven by FB_RGB_LED; DO9 is on GPIO38. On board v1.1 the LED is on GPIO38: swap the two pins (RGB0 data GPIO38, DO9 GPIO48) in this file. On some DevKitC-1 clones the LED's data line goes through a solder jumper marked RGB next to the LED: bridge it, or the LED stays dark although FB_RGB_LED reports OK."
   ],
   "reserved": [
     {
