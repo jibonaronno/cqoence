@@ -27,7 +27,10 @@
 
 static const char *TAG = "web_server";
 
-#define FILE_BUFFER_SIZE 1024
+#define FILE_BUFFER_SIZE 4096         // on the heap (PSRAM), not the server task's stack
+// The server task's stack: a file request runs the handler (path buffer)
+// and LittleFS (deep calls) on it; ESP-IDF's default of 4 KB is too tight.
+#define SERVER_STACK_SIZE 8192
 #define MAX_BASE_PATH_LEN 16
 // The IDE page loads about 30 files at once: use every socket lwIP allows
 // (the server keeps 3 for itself), so a script is not closed mid-load to
@@ -109,11 +112,15 @@ static esp_err_t static_file_get_handler(httpd_req_t *request)
         return httpd_resp_send_err(request, HTTPD_404_NOT_FOUND, "File not found");
     }
 
+    char *buffer = heap_caps_malloc_prefer(FILE_BUFFER_SIZE, 2, MALLOC_CAP_SPIRAM, MALLOC_CAP_DEFAULT);
+    if (buffer == NULL) {
+        fclose(file);
+        return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
+    }
     httpd_resp_set_type(request, get_content_type(path));
-    char buffer[FILE_BUFFER_SIZE];
     size_t bytes_read;
     esp_err_t ret = ESP_OK;
-    while ((bytes_read = fread(buffer, 1, sizeof(buffer), file)) > 0) {
+    while ((bytes_read = fread(buffer, 1, FILE_BUFFER_SIZE, file)) > 0) {
         ret = httpd_resp_send_chunk(request, buffer, bytes_read);
         if (ret != ESP_OK) {
             break;
@@ -123,6 +130,7 @@ static esp_err_t static_file_get_handler(httpd_req_t *request)
         ret = ESP_FAIL;
     }
     fclose(file);
+    free(buffer);
 
     if (ret == ESP_OK) {
         ret = httpd_resp_send_chunk(request, NULL, 0);
@@ -247,6 +255,7 @@ esp_err_t web_server_start(const char *base_path, web_server_ws_receiver_t on_me
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.uri_match_fn = httpd_uri_match_wildcard;
     config.core_id = NET_CORE;
+    config.stack_size = SERVER_STACK_SIZE;
     config.max_open_sockets = MAX_CLIENTS;
     config.lru_purge_enable = true;
     ESP_RETURN_ON_ERROR(httpd_start(&s_server, &config), TAG, "Failed to start HTTP server");
