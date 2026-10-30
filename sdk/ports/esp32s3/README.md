@@ -18,6 +18,19 @@ It is one ESP-IDF component, `cq_sdk/`:
 The firmware keeps its own USB-NCM link and HTTP / WebSocket server; it passes every `/ws` message
 to `cq_core_receive()` and starts the PLC with `cq_core_start(&cq_board)` (`main/tusb_ncm_main.c`).
 
+## Pin maps
+
+Which GPIO is which DI / DO / AI channel belongs to the hardware model (the board), not to this
+port, so it is in the board's folder:
+
+| Model | Pin map (with the DevKitC-1 header pins) | Source |
+|---|---|---|
+| cQoence HLPD-V1 | [`sdk/boards/hlpd-v1/PINOUT.md`](../../boards/hlpd-v1/PINOUT.md) | `sdk/boards/hlpd-v1/board.json` |
+| cQoence HLPD-V2 | [`sdk/boards/hlpd-v2/PINOUT.md`](../../boards/hlpd-v2/PINOUT.md) | `sdk/boards/hlpd-v2/board.json` |
+
+The `PINOUT.md` pages are generated from `board.json` by `node sdk/tools/cq-board.js`; edit the
+`board.json`, never the page. The model is chosen in menuconfig (below).
+
 ## What the port does
 
 | Group | ESP32-S3 |
