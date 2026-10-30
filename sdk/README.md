@@ -74,13 +74,15 @@ continues from there.
 | `include/cq_err.h` | error codes; the same numbers reach ST through the FBs' `ERR` output | S0 (draft) |
 | `js/platform.js` | builds the engine's Runtime and Protocol on `cq`: scan I/O, safe outputs, SDK blocks | S1 |
 | `js/host.js` | the host glue every target runs (`host.handle`, `host.tick`) | S1 |
-| `js/fb/` | the SDK's function blocks (`FB_MOCK_PERIPH_CHIPID` so far), registered with `stdlib.register` | S1 |
+| `js/fb/` | the SDK's function blocks (`FB_MOCK_PERIPH_CHIPID`, `FB_ADC_READ`, `FB_UART_PORT`), registered with `stdlib.register` | S1, S5 |
+| `js/periph.js` | peripherals for the blocks on `cq.periph`, the **scan lease** (a port belongs to a block only while it runs with `EN` TRUE), the simulated peripherals of the IDE and the tests | S5 |
+| `js/config.js`, `js/settings.js`, `config/FORMAT.md` | the **device configuration file** (`device-config.json`, format 1.0): checks, defaults, the NVRAM copy of the network settings, the IDE's `cfgGet` / `cfgSet` / `cfgReset` | S5 |
 | `js/errors.js` | the codes of `cq_err.h` for JavaScript (a test keeps both equal) | S1 |
 | `js/test/` | tests, run by `npm test` in `jsengine/st-engine` | S1 |
 | `boards/<id>/board.json` | one hardware model each: cQoence HLPD-V1 … V5 (format: `boards/README.md`) | S2 |
 | `boards/<id>/board.c`, `PINOUT.md` | generated: the firmware's board table, the pinout page | S2 |
 | `tools/cq-board.js` | checks the board files and generates the files above and the IDE's model list | S2 |
-| `core/` | the C core: start-up and PLC task (`cq_core.c`), the `cq` object (`cq_bindings.c`), scan I/O on the board table (`cq_io.c`), the JerryScript port API (`cq_jerry_port.c`) | S3 |
+| `core/` | the C core: start-up and PLC task (`cq_core.c`), the `cq` object (`cq_bindings.c`), scan I/O on the board table (`cq_io.c`), the JerryScript port API (`cq_jerry_port.c`); `cq.periph` (`cq_periph.c`) and the NVRAM copy of the network settings (`cq_netcfg.c`) | S3, S5 |
 | `os/cq_os_posix.c`, `os/cq_net_bsd.c` | `cq_os.h` on pthreads, `cq_net.h` on BSD sockets | S3 |
 | `ports/posix/` | the PC port: any model with simulated pins, the IDE over HTTP / WebSocket (`ports/posix/README.md`) | S3 |
 | `tools/cq-port-test.js` | the port conformance kit: checks a device over the IDE protocol | S3 |

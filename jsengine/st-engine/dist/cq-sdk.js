@@ -504,7 +504,43 @@ function getActive() {
   return active;
 }
 
-module.exports = { createPeriph, createSimulated, setActive, getActive, DEFAULT_SERIAL };
+// The UART ports a program uses that the connected device cannot give it
+// (19.PLC SDK Plan.md, D5: the IDE warns before running). usages:
+// [{ name, at }] (at: a line number or a ladder path); peripherals: the
+// device's list from the `info` answer. Returns [{ at, name, message }].
+function uartWarnings(usages, peripherals) {
+  const list = peripherals || [];
+  const out = [];
+  for (const u of usages) {
+    const key = String(u.name || "").toUpperCase();
+    const p = list.find(x => String(x.name).toUpperCase() === key);
+    let reason = "";
+    if (!p) reason = `this device has no ${u.name || "port"}`;
+    else if (p.kind !== "uart") reason = `${p.name} is not a serial port`;
+    else if (p.available === false) reason = p.reason || "not available";
+    if (reason) {
+      out.push({ at: u.at, name: u.name, message: `FB_UART_PORT: ${u.name} is not available on this device: ${reason}. ` +
+        "The block will answer ERR = 2." });
+    }
+  }
+  return out;
+}
+
+// FB_UART_PORT ports named in ST text: [{ name, at: line }] for every
+// PORT := '<name>' of a program that uses the block.
+function stUartUsages(text) {
+  const src = String(text || "");
+  if (!/\bFB_UART_PORT\b/i.test(src)) return [];
+  const out = [];
+  src.split("\n").forEach((line, i) => {
+    const re = /\bPORT\s*:=\s*'([^']*)'/gi;
+    let m;
+    while ((m = re.exec(line)) !== null) out.push({ name: m[1], at: i + 1 });
+  });
+  return out;
+}
+
+module.exports = { createPeriph, createSimulated, setActive, getActive, DEFAULT_SERIAL, uartWarnings, stUartUsages };
 
   }, {"./errors":4}] /* ../../sdk/js/periph.js */,
   [function (module, exports, require) {

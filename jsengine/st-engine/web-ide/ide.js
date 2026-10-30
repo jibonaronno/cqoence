@@ -524,6 +524,7 @@
     connect() {
       if (this.device) this.device.close();
       this.connected = false;
+      this.deviceInfo = null;       // the last `info` answer of the connected device
       this.imageRequests = 0;
       this.loaded = false;
       this.dirty = true;
@@ -625,8 +626,20 @@
     compile(then) {
       this.pending = then;
       localStorage.setItem(STORAGE_KEY, this.editor.value);
+      this.portWarnings(this.editor.value);
       this.notify({ evt: "ide-load", src: this.editor.value });
       this.send({ cmd: "load", src: this.editor.value });
+    }
+
+    // A program in the ST Editor that uses a UART the connected device cannot
+    // give it (19.PLC SDK Plan.md, D5); the Ladder tab lists its own.
+    portWarnings(text) {
+      const ladder = $("tabLadder") && $("tabLadder").getAttribute("aria-selected") === "true";
+      const peripherals = this.deviceInfo && this.deviceInfo.peripherals;
+      if (ladder || !peripherals || this.target !== "ws" || !window.CQSDK || !CQSDK.periph) return;
+      for (const w of CQSDK.periph.uartWarnings(CQSDK.periph.stUartUsages(text), peripherals)) {
+        this.console.log(`Line ${w.at}: ${w.message}`, "warn");
+      }
     }
 
     toggleBreakpoint(line) {
@@ -726,6 +739,13 @@
           return;
         case "info":
           this.infoPending = false;
+          this.deviceInfo = message;
+          if (message.config && message.config.name && message.board && message.config.name !== message.board.title) {
+            this.console.log(`Device name: ${message.config.name}${message.config.location ? ` (${message.config.location})` : ""}.`, "ok");
+          }
+          if (message.config && message.config.restartNeeded) {
+            this.console.log("The device's network settings changed and wait for a restart (Device… > Apply and restart).", "warn");
+          }
           if (message.board && message.device) {
             const d = message.device;
             this.console.log(`Device: ${message.board.title || message.board.profile}` +

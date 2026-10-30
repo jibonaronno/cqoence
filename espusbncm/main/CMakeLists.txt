@@ -40,6 +40,7 @@ set(stage_commands
         "${ST_ENGINE_DIR}/web-ide/ide.css"
         "${ST_ENGINE_DIR}/web-ide/ide.js"
         "${ST_ENGINE_DIR}/web-ide/tabs.js"
+        "${ST_ENGINE_DIR}/web-ide/device-settings.js"
         "${ST_ENGINE_DIR}/dist/st-runtime.js"
         "${ST_ENGINE_DIR}/dist/cq-sdk.js"
         "${WWW_STAGE_DIR}/ide"
