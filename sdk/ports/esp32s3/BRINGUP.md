@@ -26,6 +26,8 @@ cQoence HLPD-V1.
 | 6 | Every remaining file fails at once with `ERR_NETWORK_CHANGED`, 2.5–4 s into the page load; the port test still passes | **The board rebooted** (Windows saw the USB-NCM adapter vanish). Two changes, the second one ended it: (a) the task watchdog was set to `trigger_panic` while still watching both idle tasks, so a busy core 0 (USB, lwIP, HTTP) during the page load could reset the chip (`d2929a4`: watch only the PLC task); (b) the HTTP server task ran the file handler (540-byte path + 1 KB buffer) and LittleFS on ESP-IDF's default 4 KB stack, most likely a stack overflow → panic → reboot (`699ef22`: 8 KB stack, 4 KB buffer from PSRAM). After (b) the page loads. The exact reason was **not** captured (no serial log at the time), so "stack overflow" is the likely cause, not a proven one | see the commits |
 | 7 | (found in S3 on the PC, would have hit the board) Messages or files with non-ASCII text over 255 bytes arrive cut to `size % 256` | JerryScript 3.0.0 bug: `lit_convert_cesu8_string_to_utf8_string` returns its size cast to one byte (`lit_utf8_byte_t`) | Copy strings as CESU-8 and convert ourselves (`sdk/core/cq_bindings.c`, `espusbncm/main/js_bindings.c`; commit `e2059f1`); the port test checks it (1920-byte file) |
 
+| 8 | Serial log full of `httpd: Failed to post esp_http_server event: ESP_ERR_INVALID_STATE` | The firmware never created ESP-IDF's default event loop; the HTTP server posts an event for every request. Harmless, but it buries real messages | `esp_event_loop_create_default()` in `app_main` |
+
 ## How to debug the next one
 
 - **`ERR_NETWORK_CHANGED` in the browser = the board rebooted.** The USB-NCM network adapter

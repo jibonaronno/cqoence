@@ -17,6 +17,7 @@
 
 #include "esp_log.h"
 #include "esp_check.h"
+#include "esp_event.h"
 #include "esp_littlefs.h"
 #include "esp_mac.h"
 #include "esp_netif.h"
@@ -235,6 +236,9 @@ void app_main(void)
     ESP_ERROR_CHECK(ret);
 
     ESP_ERROR_CHECK(esp_netif_init());
+    // The HTTP server posts its events to the default event loop; without it
+    // every request logs "httpd: Failed to post esp_http_server event".
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
 
     ret = device_settings_init();
     if (ret != ESP_OK) {

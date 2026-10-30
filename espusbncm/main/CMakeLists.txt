@@ -12,7 +12,7 @@ endif()
 
 idf_component_register(SRCS ${main_srcs}
                        INCLUDE_DIRS ""
-                       PRIV_REQUIRES esp_http_server esp_netif esp_timer jerryscript nvs_flash cq_sdk
+                       PRIV_REQUIRES esp_event esp_http_server esp_netif esp_timer jerryscript nvs_flash cq_sdk
                        EMBED_TXTFILES ${main_embed}
                        )
 
