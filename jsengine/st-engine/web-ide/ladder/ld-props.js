@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
 // Property panel: edits the selected rung, element or group. Every field
 // commits on "change" (Enter or leaving the field; Ctrl+Enter in text areas)
 // through ctx.change(), so edits are validated and undoable. Variable fields
@@ -14,12 +17,6 @@
   const isValue = v => catalog.isElementaryType(v.type);
   const ABOUT_KEY = "st-ide.ladder.about";        // "What it does" open ("1") or closed ("0")
   const COMPARES = Object.keys(catalog.COMPARE_OPS).map(k => [k, `${k}  ${catalog.COMPARE_OPS[k]}`]);
-  const COMMON_FUNCTIONS = ["ADD", "SUB", "MUL", "DIV", "MOD", "MIN", "MAX", "LIMIT", "SEL", "MUX", "ABS", "SQRT",
-    "MOVE", "SHL", "SHR", "AND", "OR", "XOR", "NOT", "INT_TO_REAL", "REAL_TO_INT", "TRUNC", "LEN", "CONCAT"];
-  // Suggestions for function boxes besides COMMON_FUNCTIONS (any engine function can be typed).
-  const CONVERSIONS = ["BCD_TO_INT", "INT_TO_BCD", "INT_TO_DINT", "DINT_TO_INT", "INT_TO_WORD", "WORD_TO_INT",
-    "BOOL_TO_INT", "INT_TO_BOOL", "REAL_TO_DINT", "DINT_TO_REAL", "TIME_TO_DINT", "DINT_TO_TIME"];
-
   function el(tag, attrs, children) {
     const node = document.createElement(tag);
     for (const key of Object.keys(attrs || {})) {
@@ -277,7 +274,7 @@
           break;
         case "func": {
           const listId = `ldpf${++this.uid}`;
-          const fns = COMMON_FUNCTIONS.concat((this.ctx.project.pous || []).filter(p => p.kind === "FUNCTION").map(p => p.name));
+          const fns = (this.ctx.project.pous || []).filter(p => p.kind === "FUNCTION").map(p => p.name).concat(catalog.functionSuggestions());
           const input = el("input", { value: node.func, list: listId, spellcheck: "false" });
           this.field("Function", input, "func");
           this.form.append(el("datalist", { id: listId }, fns.map(f => el("option", { value: f }))));
@@ -407,7 +404,7 @@
       const userFns = catalog.callableFunctions(project).map(p => p.name);
       const pick = el("input", { value: node.call, list: listId, spellcheck: "false" });
       this.field("Function", pick, "call", "a standard function or a FUNCTION of this file");
-      this.form.append(el("datalist", { id: listId }, userFns.concat(COMMON_FUNCTIONS, CONVERSIONS).map(f => el("option", { value: f }))));
+      this.form.append(el("datalist", { id: listId }, userFns.concat(catalog.functionSuggestions()).map(f => el("option", { value: f }))));
       pick.addEventListener("change", () => {
         // The new function's inputs keep the old values in order.
         const name = pick.value.trim();

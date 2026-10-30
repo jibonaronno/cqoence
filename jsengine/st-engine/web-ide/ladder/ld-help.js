@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
 // What a selected ladder element does: an operation sentence and its inputs and
 // outputs with their types and what they are connected to. No DOM; the
 // property panel (ld-props.js) shows it. Nothing is stored in the file:
@@ -41,6 +44,10 @@
     SHR: ["Shifts the bits of IN right by N places, filling with 0.", { IN: "ANY_BIT", N: "ANY_INT" }, "ANY_BIT"],
     ROL: ["Rotates the bits of IN left by N places.", { IN: "ANY_BIT", N: "ANY_INT" }, "ANY_BIT"],
     ROR: ["Rotates the bits of IN right by N places.", { IN: "ANY_BIT", N: "ANY_INT" }, "ANY_BIT"],
+    AND: ["Bitwise AND of the inputs (BOOL: TRUE when all are TRUE).", { "IN*": "ANY_BIT" }, "ANY_BIT"],
+    OR: ["Bitwise OR of the inputs (BOOL: TRUE when any is TRUE).", { "IN*": "ANY_BIT" }, "ANY_BIT"],
+    XOR: ["Bitwise exclusive OR of the inputs.", { "IN*": "ANY_BIT" }, "ANY_BIT"],
+    NOT: ["Bitwise complement of IN (BOOL: TRUE when IN is FALSE).", { IN: "ANY_BIT" }, "ANY_BIT"],
     SEL: ["Selection: IN0 when G is FALSE, IN1 when G is TRUE.", { G: "BOOL", IN0: "ANY", IN1: "ANY" }, "ANY"],
     MAX: ["Largest of the inputs.", { "IN*": "ANY_ELEMENTARY" }, "ANY_ELEMENTARY"],
     MIN: ["Smallest of the inputs.", { "IN*": "ANY_ELEMENTARY" }, "ANY_ELEMENTARY"],

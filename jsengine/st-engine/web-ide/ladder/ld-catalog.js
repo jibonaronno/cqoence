@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
 // Ladder element and block definitions (format v2, see FORMAT-v2.md).
 // Block interfaces come from STEngine.stdlib.FB_DEFS and from the user POUs
 // in the file, so a new engine block shows up here with no change.
@@ -63,15 +66,23 @@
     execute: { value: "string", fields: {} }
   };
 
-  // The palette's standard function picker, by IEC 61131-3 table. Any other
-  // engine function can still be typed in a function box.
+  // The palette's standard function picker, by IEC 61131-3 Ed.2 table. Every
+  // function of the engine is in one group (test/ld-functions.test.js checks
+  // it); of the type conversions only the common ones are listed here, the
+  // function box suggests all of them (functionSuggestions).
   const STANDARD_FUNCTION_GROUPS = [
-    ["Arithmetic", ["ADD", "SUB", "MUL", "DIV", "MOD", "EXPT", "MOVE", "ABS", "SQRT"]],
+    ["Arithmetic", ["ADD", "SUB", "MUL", "DIV", "MOD", "EXPT", "MOVE"]],
+    ["Numeric", ["ABS", "SQRT", "LN", "LOG", "EXP", "SIN", "COS", "TAN", "ASIN", "ACOS", "ATAN"]],
     ["Comparison", ["GT", "GE", "EQ", "LE", "LT", "NE"]],
     ["Selection", ["SEL", "MAX", "MIN", "LIMIT", "MUX"]],
+    ["Bitwise", ["AND", "OR", "XOR", "NOT"]],
     ["Bit shift", ["SHL", "SHR", "ROL", "ROR"]],
-    ["Conversion", ["BCD_TO_INT", "INT_TO_BCD", "INT_TO_REAL", "REAL_TO_INT", "INT_TO_DINT", "DINT_TO_INT", "TRUNC"]],
-    ["String", ["LEN", "LEFT", "RIGHT", "MID", "CONCAT", "FIND"]]
+    ["Time", ["ADD_TIME", "SUB_TIME", "MUL_TIME", "DIV_TIME", "ADD_TOD_TIME", "ADD_DT_TIME", "SUB_TOD_TIME",
+      "SUB_DT_TIME", "SUB_DATE_DATE", "SUB_TOD_TOD", "SUB_DT_DT", "CONCAT_DATE_TOD", "DT_TO_TOD", "DT_TO_DATE"]],
+    ["Conversion", ["TRUNC", "BCD_TO_INT", "INT_TO_BCD", "INT_TO_REAL", "REAL_TO_INT", "INT_TO_DINT", "DINT_TO_INT",
+      "DINT_TO_REAL", "REAL_TO_DINT", "INT_TO_WORD", "WORD_TO_INT", "BOOL_TO_INT", "INT_TO_BOOL",
+      "TIME_TO_DINT", "DINT_TO_TIME", "INT_TO_STRING", "STRING_TO_INT", "REAL_TO_STRING", "STRING_TO_REAL"]],
+    ["String", ["LEN", "LEFT", "RIGHT", "MID", "CONCAT", "INSERT", "DELETE", "REPLACE", "FIND"]]
   ];
 
   // Engine blocks that work but are not offered in the palette.
@@ -127,6 +138,22 @@
   // STANDARD_FUNCTION_GROUPS without names this engine does not have.
   function standardFunctionGroups() {
     return STANDARD_FUNCTION_GROUPS.map(([title, names]) => [title, names.filter(isStandardFunction)]).filter(g => g[1].length);
+  }
+
+  // Names a function box suggests while typing: every function of the picker
+  // and every type conversion <from>_TO_<to> of the elementary types (Table 22).
+  let suggestions = null;
+  function functionSuggestions() {
+    if (!suggestions) {
+      const listed = [].concat(...standardFunctionGroups().map(g => g[1]));
+      const all = elementaryTypes();
+      const conversions = [];
+      for (const from of all) {
+        for (const to of all) if (from !== to) conversions.push(`${from}_TO_${to}`);
+      }
+      suggestions = listed.concat(conversions.filter(n => !listed.includes(n) && isStandardFunction(n)));
+    }
+    return suggestions;
   }
 
   // The FUNCTIONs of the file a scope may call: all of them from the PROGRAM,
@@ -371,7 +398,7 @@
     FORMAT, VERSION, READ_VERSIONS, HIDDEN_PREFIX, EN, ENO, SECTIONS, FUNCTION_SECTIONS, LANGUAGES, POU_KINDS, CONTACT_KINDS, COIL_KINDS, COMPARE_OPS,
     LOGIC_KINDS, OUTPUT_KINDS, PALETTE_HIDDEN, KEYWORDS,
     has, upper, checkName, canonicalType, isElementaryType, elementaryTypes, standardBlock, isStandardFunction,
-    standardFunctionGroups, callableFunctions,
+    standardFunctionGroups, functionSuggestions, callableFunctions,
     isLadderPou, pouInterface, pouTable, pousBefore, callParams, callResultType, blockDef, findPin, splitMember, blockOutput, parseArrayType, isArrayType, defaultPowerIn, defaultPowerOut, powerPin, functionDef, paletteBlocks
   };
 });

@@ -938,7 +938,10 @@
             none.textContent = inFunction ? "No functions above this one." : "None yet: add them in the FUNCTIONS tab.";
             section.append(none);
           }
-          section.append(this.standardFunctionPicker());
+          const label = document.createElement("p");
+          label.className = "ld-help";
+          label.textContent = "Standard functions:";
+          section.append(label, this.standardFunctionPicker());
         }
         box.append(section);
       }
@@ -952,7 +955,7 @@
       select.setAttribute("aria-label", "Insert a standard function box");
       const first = document.createElement("option");
       first.value = "";
-      first.textContent = "Standard function…";
+      first.textContent = "Choose…";
       select.append(first);
       for (const [title, names] of catalog.standardFunctionGroups()) {
         const group = document.createElement("optgroup");

@@ -40,6 +40,13 @@ IDE's toolbar; `test/version.test.js` keeps the three equal. The board itself is
   `size % 256`. The ESP32-S3 firmware (`js_bindings.c`) and the SDK core now convert themselves.
 - **Timers pause while the PLC is STOPPED** (and while it is in error): TON / TOF / TP and task
   intervals continue on RUN from where they stopped. While paused in the debugger, time runs on.
+- **Ladder: every standard function can be picked.** The palette's standard function picker lists
+  all of the engine's functions by IEC 61131-3 table (new groups: Numeric, Bitwise, Time, with
+  `MUL_TIME` and the other time functions), and a function box suggests every `<type>_TO_<type>`
+  conversion while typing. New example `blink-adjust` (DO9 blinks, DI4 / DI5 change the time).
+- **Engine: `AND`, `OR`, `XOR`, `NOT` as functions** (Table 26), e.g. a ladder AND box on WORDs;
+  **`MAX`, `MIN`, `LIMIT`, `MUX` and the comparison functions take any elementary type** (Tables
+  27, 28), e.g. `MAX(T#1s, T#500ms)`; before, only numbers.
 - Licence: Apache-2.0 (software), CERN-OHL-P-2.0 (hardware), CQOENCE trademark.
 
 ## v1.1 (2026-10-28)
