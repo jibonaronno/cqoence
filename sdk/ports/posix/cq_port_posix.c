@@ -115,6 +115,7 @@ cq_err_t cq_port_info(cq_port_info_t *info)
     }
     memset(info, 0, sizeof(*info));
     info->port = "posix";
+    info->reset_reason = "power-on";
     info->chip = s_chip;
     info->emulator = 1;
     snprintf(info->chip_id, sizeof(info->chip_id), "PC0000000000");

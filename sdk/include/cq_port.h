@@ -89,6 +89,9 @@ typedef struct {
     uint8_t     emulator;       /* 1: a simulator (the PC port) that runs any board table: the core
                                    then skips the board/port match and hands every channel, also
                                    those on I/O expanders, to the port */
+    const char *reset_reason;   /* why the device last started: "power-on", "software", "watchdog",
+                                   "panic", "brownout", "external", ... (shown in the IDE, so a
+                                   crash can be seen without a serial console) */
 } cq_port_info_t;
 
 /*

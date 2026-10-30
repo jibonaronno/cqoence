@@ -86,7 +86,8 @@ function createPlatform(engine, cq, options) {
     info: () => {
       const i = typeof cq.info === "function" ? cq.info() : {};
       return {
-        device: { abi: cq.abi, port: i.port, chip: i.chip, chipId: i.chipId, emulator: Boolean(i.emulator) },
+        device: { abi: cq.abi, port: i.port, chip: i.chip, chipId: i.chipId, emulator: Boolean(i.emulator),
+          resetReason: i.resetReason || "" },
         board: cq.board || null
       };
     }

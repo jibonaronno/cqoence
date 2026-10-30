@@ -152,6 +152,7 @@ static jerry_value_t info_fn(const jerry_call_info_t *call, const jerry_value_t 
     set(o, "flashBytes", jerry_number(s_info.flash_bytes));
     set(o, "heapBytes", jerry_number((double)cq_jerry_heap_bytes()));
     set(o, "emulator", jerry_boolean(s_info.emulator != 0));
+    set(o, "resetReason", jerry_string_sz(s_info.reset_reason != NULL ? s_info.reset_reason : ""));
     set(o, "abi", jerry_number(CQ_PORT_ABI));
     return o;
 }

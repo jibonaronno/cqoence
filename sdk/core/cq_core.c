@@ -200,7 +200,8 @@ static void plc_task(void *arg)
         cq_core_log("transport did not start: %s", cq_err_name(err));
     }
     if (ready) {
-        cq_core_log("PLC ready: %s (%s) on %s", s_board->model, s_board->name, s_info.chip);
+        cq_core_log("PLC ready: %s (%s) on %s, last reset: %s", s_board->model, s_board->name, s_info.chip,
+                    s_info.reset_reason != NULL ? s_info.reset_reason : "?");
     } else {
         cq_core_log("PLC runtime not available; IDE commands are answered with an error");
     }
