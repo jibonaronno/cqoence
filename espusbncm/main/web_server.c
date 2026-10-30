@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 The CQOENCE Authors
+// SPDX-License-Identifier: Apache-2.0
+
 /*
  * HTTP server: static files from LittleFS and the /ws WebSocket bridge.
  *
@@ -26,7 +29,10 @@ static const char *TAG = "web_server";
 
 #define FILE_BUFFER_SIZE 1024
 #define MAX_BASE_PATH_LEN 16
-#define MAX_CLIENTS 7
+// The IDE page loads about 30 files at once: use every socket lwIP allows
+// (the server keeps 3 for itself), so a script is not closed mid-load to
+// make room (lru_purge). sdkconfig.defaults raises CONFIG_LWIP_MAX_SOCKETS.
+#define MAX_CLIENTS (CONFIG_LWIP_MAX_SOCKETS - 3)
 #define NET_CORE 0
 #define OUTBOX_LENGTH 32
 #define OUTBOX_WAIT_MS 100

@@ -28,6 +28,8 @@ file(GLOB LADDER_FILES CONFIGURE_DEPENDS
     "${ST_ENGINE_DIR}/web-ide/ladder/*.js"
     "${ST_ENGINE_DIR}/web-ide/ladder/*.css")
 file(GLOB LADDER_PROFILES CONFIGURE_DEPENDS "${ST_ENGINE_DIR}/web-ide/ladder/io-profiles/*.js")
+# The Examples menu: examples/index.js holds every example (npm run bundle).
+set(LADDER_EXAMPLES "${ST_ENGINE_DIR}/web-ide/ladder/examples/index.js")
 
 set(stage_commands
     COMMAND ${CMAKE_COMMAND} -E rm -rf "${WWW_STAGE_DIR}"
@@ -43,7 +45,9 @@ set(stage_commands
         "${WWW_STAGE_DIR}/ide"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${WWW_STAGE_DIR}/ide/ladder/io-profiles"
     COMMAND ${CMAKE_COMMAND} -E copy ${LADDER_FILES} "${WWW_STAGE_DIR}/ide/ladder"
-    COMMAND ${CMAKE_COMMAND} -E copy ${LADDER_PROFILES} "${WWW_STAGE_DIR}/ide/ladder/io-profiles")
+    COMMAND ${CMAKE_COMMAND} -E copy ${LADDER_PROFILES} "${WWW_STAGE_DIR}/ide/ladder/io-profiles"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${WWW_STAGE_DIR}/ide/ladder/examples"
+    COMMAND ${CMAKE_COMMAND} -E copy ${LADDER_EXAMPLES} "${WWW_STAGE_DIR}/ide/ladder/examples")
 if(CONFIG_ST_RUNTIME_SELFTEST)
     list(APPEND stage_commands
         COMMAND ${CMAKE_COMMAND} -E make_directory "${WWW_STAGE_DIR}/selftest"

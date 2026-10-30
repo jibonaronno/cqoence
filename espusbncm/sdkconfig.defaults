@@ -13,3 +13,6 @@ CONFIG_SPIRAM_SPEED_80M=y
 CONFIG_FREERTOS_HZ=1000
 # Networking on core 0; the JavaScript engine runs on core 1.
 CONFIG_LWIP_TCPIP_TASK_AFFINITY_CPU0=y
+# Sockets for the IDE page's ~30 parallel file loads plus the WebSocket
+# (the HTTP server uses CONFIG_LWIP_MAX_SOCKETS - 3 of them).
+CONFIG_LWIP_MAX_SOCKETS=16
