@@ -2,7 +2,7 @@
   "format": "st-ide-ladder",
   "version": 2,
   "program": "BlinkAdjust",
-  "comment": "DO9 (%QX1.1) blinks: on for HalfPeriod, off for HalfPeriod (1 s at start). Each press of Up (DI4, %IX0.4) adds 0.5 s, each press of Down (DI5, %IX0.5) takes 0.5 s off, never below 0.5 s.",
+  "comment": "DO9 (%QX1.1) blinks: on for HalfPeriod, off for HalfPeriod (1 s at start). Each press of Up (DI4, %IX0.4) adds 0.5 s, each press of Down (DI5, %IX0.5) takes 0.5 s off, never below 0.5 s. The on-board RGB LED (RGB0) blinks green with it.",
   "variables": [
     {
       "name": "BtnUp",
@@ -88,6 +88,18 @@
       "type": "TON",
       "section": "VAR",
       "comment": "Times the on phase, then ends the cycle"
+    },
+    {
+      "name": "Led",
+      "type": "FB_RGB_LED",
+      "section": "VAR",
+      "comment": "The on-board RGB LED, lit while Lamp is on"
+    },
+    {
+      "name": "LedOk",
+      "type": "BOOL",
+      "section": "VAR",
+      "comment": "FB_RGB_LED ran (ENO)"
     }
   ],
   "rungs": [
@@ -238,6 +250,40 @@
           "id": "o5",
           "coil": "normal",
           "var": "OffDone"
+        }
+      ]
+    },
+    {
+      "id": "r6",
+      "comment": "The on-board RGB LED follows Lamp: EN = FALSE switches it off",
+      "logic": {
+        "id": "n15",
+        "series": [
+          {
+            "id": "n16",
+            "contact": "NO",
+            "var": "Lamp"
+          },
+          {
+            "id": "n17",
+            "block": "FB_RGB_LED",
+            "instance": "Led",
+            "powerIn": "EN",
+            "powerOut": "ENO",
+            "pins": {
+              "LED": "'RGB0'",
+              "R": "0",
+              "G": "64",
+              "B": "0"
+            }
+          }
+        ]
+      },
+      "outputs": [
+        {
+          "id": "o6",
+          "coil": "normal",
+          "var": "LedOk"
         }
       ]
     }

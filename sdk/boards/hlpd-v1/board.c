@@ -113,9 +113,9 @@ static const cq_channel_t board_channels[] = {
     },
     {
         .kind = CQ_CH_DO, .area = CQ_AREA_Q, .byte = 1, .bit = 1, .bytes = 1,
-        .pin = 48, .unit = 0, .unit_ch = 0, .flags = 0, .filter_ms = 0,
+        .pin = 38, .unit = 0, .unit_ch = 0, .flags = 0, .filter_ms = 0,
         .safe = 0, .raw_min = 0, .raw_max = 0, .index = 17, .expander = 0,
-        .name = "DO9"   /* %QX1.1, GPIO48 */
+        .name = "DO9"   /* %QX1.1, GPIO38 */
     },
     {
         .kind = CQ_CH_AI, .area = CQ_AREA_I, .byte = 4, .bit = 0, .bytes = 2,
@@ -163,7 +163,13 @@ static const cq_periph_t board_periphs[] = {
         .name = "UART0"
     },
     {
-        .kind = CQ_PERIPH_NET, .unit = CQ_NET_USB_NCM, .index = 1, .pins = { CQ_PIN_NONE, CQ_PIN_NONE, CQ_PIN_NONE, CQ_PIN_NONE },
+        .kind = CQ_PERIPH_RGBLED, .unit = 0, .index = 1, .pins = { 48, CQ_PIN_NONE, CQ_PIN_NONE, CQ_PIN_NONE },
+        .default_rate = 0, .flags = 0, .bus = CQ_BUS_NONE,
+        .chip = CQ_CHIP_NONE, .address = 0x0001,
+        .name = "RGB0"
+    },
+    {
+        .kind = CQ_PERIPH_NET, .unit = CQ_NET_USB_NCM, .index = 2, .pins = { CQ_PIN_NONE, CQ_PIN_NONE, CQ_PIN_NONE, CQ_PIN_NONE },
         .default_rate = 0, .flags = 0, .bus = CQ_BUS_NONE,
         .chip = CQ_CHIP_NONE, .address = 0x0000,
         .name = "USB0"
@@ -189,7 +195,7 @@ static const char board_json[] =
     ",\"pin\":\"GPIO40\",\"gpio\":40},{\"name\":\"DO6\",\"address\":\"%QX0.6\",\"pin\":\"GPIO41\""
     ",\"gpio\":41},{\"name\":\"DO7\",\"address\":\"%QX0.7\",\"pin\":\"GPIO42\",\"gpio\":42},{\"n"
     "ame\":\"DO8\",\"address\":\"%QX1.0\",\"pin\":\"GPIO47\",\"gpio\":47},{\"name\":\"DO9\",\"ad"
-    "dress\":\"%QX1.1\",\"pin\":\"GPIO48\",\"gpio\":48}],\"analogInputs\":[{\"name\":\"AI0\",\"a"
+    "dress\":\"%QX1.1\",\"pin\":\"GPIO38\",\"gpio\":38}],\"analogInputs\":[{\"name\":\"AI0\",\"a"
     "ddress\":\"%IW2\",\"pin\":\"GPIO1\",\"gpio\":1,\"adc\":\"ADC1_CH0\",\"raw\":[0,4095]},{\"na"
     "me\":\"AI1\",\"address\":\"%IW3\",\"pin\":\"GPIO2\",\"gpio\":2,\"adc\":\"ADC1_CH1\",\"raw\""
     ":[0,4095]},{\"name\":\"AI2\",\"address\":\"%IW4\",\"pin\":\"GPIO4\",\"gpio\":4,\"adc\":\"AD"
@@ -197,8 +203,9 @@ static const char board_json[] =
     ":5,\"adc\":\"ADC1_CH4\",\"raw\":[0,4095]},{\"name\":\"AI4\",\"address\":\"%IW6\",\"pin\":\""
     "GPIO6\",\"gpio\":6,\"adc\":\"ADC1_CH5\",\"raw\":[0,4095]},{\"name\":\"AI5\",\"address\":\"%"
     "IW7\",\"pin\":\"GPIO7\",\"gpio\":7,\"adc\":\"ADC1_CH6\",\"raw\":[0,4095]}],\"interfaces\":["
-    "{\"name\":\"USB0\",\"link\":\"usb-ncm\",\"ipv4\":\"192.168.20.1/24\"}],\"serialPorts\":[{\""
-    "name\":\"UART0\",\"rate\":115200,\"console\":true}]}";
+    "{\"name\":\"USB0\",\"link\":\"usb-ncm\",\"ipv4\":\"192.168.20.1/24\"}],\"rgbLeds\":[{\"name"
+    "\":\"RGB0\",\"pin\":\"GPIO48\",\"count\":1}],\"serialPorts\":[{\"name\":\"UART0\",\"rate\":"
+    "115200,\"console\":true}]}";
 
 const cq_board_t cq_board = {
     .abi = CQ_PORT_ABI,
@@ -208,7 +215,7 @@ const cq_board_t cq_board = {
     .channels = board_channels,
     .channel_count = 24,
     .periphs = board_periphs,
-    .periph_count = 2,
+    .periph_count = 3,
     .net_count = 1,
     .image_i_bytes = 16,
     .image_q_bytes = 2,

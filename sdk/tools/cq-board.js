@@ -150,6 +150,7 @@ const KINDS = {
   can:   { c: "CQ_PERIPH_CAN",   roles: ["tx", "rx", "stb"] },
   ioexp: { c: "CQ_PERIPH_IOEXP", roles: [] },
   rtc:   { c: "CQ_PERIPH_RTC",   roles: [] },
+  rgbled: { c: "CQ_PERIPH_RGBLED", roles: ["data"] },   // WS2812-type LEDs on one data pin
   net:   { c: "CQ_PERIPH_NET",   roles: [] }
 };
 const DEVICE_ROLES = ["cs", "int", "rst"];        // pin slots 0..2 of a chip on a bus
@@ -286,12 +287,17 @@ function check(board) {
       add(`${at}.bus`, `${row.chip || r.kind} needs the bus it sits on`);
     } else if (r.kind !== "net") {
       const units = port.units[r.kind] || [];
-      if (!units.includes(p.unit)) add(`${at}.unit`, `${port.title} ${r.kind.toUpperCase()} units are ${units.length ? units.join(", ") : "none"}`);
-      row.unit = p.unit;
+      if (r.kind !== "rgbled" && !units.includes(p.unit)) add(`${at}.unit`, `${port.title} ${r.kind.toUpperCase()} units are ${units.length ? units.join(", ") : "none"}`);
+      row.unit = r.kind === "rgbled" ? 0 : p.unit;
       kind.roles.forEach((role, slot) => {
         if (p[role] !== undefined) row.pins[slot] = claim(p[role], `${p.name} ${role.toUpperCase()}`, `${at}.${role}`);
       });
-      const needed = { uart: ["tx", "rx"], i2c: ["sda", "scl"], spi: ["sck", "mosi"], can: ["tx", "rx"] }[r.kind];
+      const needed = { uart: ["tx", "rx"], i2c: ["sda", "scl"], spi: ["sck", "mosi"], can: ["tx", "rx"], rgbled: ["data"] }[r.kind];
+      if (r.kind === "rgbled") {
+        const count = p.count === undefined ? 1 : p.count;
+        if (!Number.isInteger(count) || count < 1 || count > 256) add(`${at}.count`, "must be the number of LEDs on the line, 1 to 256");
+        else row.address = count;            // cq_periph_t.address holds the LED count
+      }
       for (const role of needed) if (p[role] === undefined) add(`${at}.${role}`, `a ${r.kind.toUpperCase()} needs its ${role.toUpperCase()} pin`);
       if (p.rs485 && p.de === undefined) add(`${at}.de`, "an RS-485 port needs its DE/RE pin");
     }
@@ -469,6 +475,7 @@ function profileOf(model) {
     if (n.dhcp) out.dhcp = true;
     return out;
   });
+  profile.rgbLeds = model.periphs.filter(p => p.kind === "rgbled").map(p => ({ name: p.name, pin: b.peripherals.find(x => x.name === p.name).data, count: p.address }));
   profile.serialPorts = model.periphs.filter(p => p.kind === "uart").map(p => {
     const out = { name: p.name, rate: p.rate || 115200 };
     if (p.src.rs485) out.rs485 = true;
@@ -567,7 +574,7 @@ function pinoutMd(entry) {
     const d = [];
     if (p.chip) d.push(p.chip);
     if (p.bus !== null) d.push(`on ${model.periphs[p.bus].name}` + (p.address ? ` at 0x${p.address.toString(16).toUpperCase()}` : ""));
-    else if (p.kind !== "net") d.push(`unit ${p.unit}`);
+    else if (p.kind !== "net" && p.kind !== "rgbled") d.push(`unit ${p.unit}`);
     if (p.rate) {
       d.push(p.kind === "uart" ? `${p.rate} baud` : p.kind === "can" ? `${p.rate / 1000} kbit/s`
         : p.rate >= 1000000 ? `${p.rate / 1000000} MHz` : `${p.rate / 1000} kHz`);
@@ -576,6 +583,7 @@ function pinoutMd(entry) {
     if (p.src.fd) d.push("CAN FD");
     if (p.src.isolated) d.push("isolated");
     if (p.src.console) d.push("shared with the console: the log stops while a program uses it");
+    if (p.kind === "rgbled") d.push(`${p.address} × WS2812-type RGB LED (FB_RGB_LED)`);
     return d.join(", ");
   };
   const used = new Set(model.pinUse.keys());

@@ -128,8 +128,8 @@
       {
         "name": "DO9",
         "address": "%QX1.1",
-        "pin": "GPIO48",
-        "gpio": 48
+        "pin": "GPIO38",
+        "gpio": 38
       }
     ],
     "analogInputs": [
@@ -205,6 +205,13 @@
         "name": "USB0",
         "link": "usb-ncm",
         "ipv4": "192.168.20.1/24"
+      }
+    ],
+    "rgbLeds": [
+      {
+        "name": "RGB0",
+        "pin": "GPIO48",
+        "count": 1
       }
     ],
     "serialPorts": [
@@ -402,6 +409,7 @@
         "dhcp": true
       }
     ],
+    "rgbLeds": [],
     "serialPorts": [
       {
         "name": "RS485_1",
@@ -427,6 +435,7 @@
     "digitalOutputs": [],
     "analogInputs": [],
     "interfaces": [],
+    "rgbLeds": [],
     "serialPorts": []
   },
   {
@@ -441,6 +450,7 @@
     "digitalOutputs": [],
     "analogInputs": [],
     "interfaces": [],
+    "rgbLeds": [],
     "serialPorts": []
   },
   {
@@ -455,6 +465,7 @@
     "digitalOutputs": [],
     "analogInputs": [],
     "interfaces": [],
+    "rgbLeds": [],
     "serialPorts": []
   }
 ]);

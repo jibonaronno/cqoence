@@ -13,13 +13,13 @@ the pinout, edit that file and run `node sdk/tools/cq-board.js` (from the reposi
 > `%IX0.0`, so a new layout is a changed board file, not a change to programs.
 
 - **Model:** cQoence HLPD-V1 (`hlpd-v1`): ESP32-S3, I/O only.
-- **Processor:** ESP32-S3-WROOM-1 (N16R8 / N8R8), on the ESP32-S3-DevKitC-1 v1.1. Port: `esp32s3`.
+- **Processor:** ESP32-S3-WROOM-1 (N16R8 / N8R8), on the ESP32-S3-DevKitC-1 v1.0 (RGB LED on GPIO48). Port: `esp32s3`.
 - **I/O:** 8 digital inputs, 10 digital outputs, 6 analog inputs, 0 analog outputs.
 - The simple I/O-only board: every channel on a GPIO of the DevKitC-1, no field bus.
 - UART0 (GPIO43 TX, GPIO44 RX) is the firmware console and can also be used by FB_UART_PORT: the log stops while a program holds it, and the ROM boot loader still prints its start-up text at every reset.
 - GPIO39–42 are the JTAG pins; they are used as outputs here because JTAG goes over USB.
-- Board v1.0 of the DevKitC-1 has its RGB LED on GPIO48, so DO9 would light it there; board v1.1 moved the LED to GPIO38.
 - Analog inputs are all on ADC1: ADC2 cannot be used while Wi-Fi runs. Raw values are 12-bit.
+- RGB0 is the on-board RGB LED (a WS2812-type LED) on GPIO48 of the DevKitC-1 v1.0, driven by FB_RGB_LED; DO9 is on GPIO38. On board v1.1 the LED is on GPIO38: swap the two pins (RGB0 data GPIO38, DO9 GPIO48) in this file.
 
 ## Digital inputs
 
@@ -47,7 +47,7 @@ the pinout, edit that file and run `node sdk/tools/cq-board.js` (from the reposi
 | DO6 | `%QX0.6` | GPIO41 | FALSE | %Q byte 0 bit 6 (word 0 bit 6) |
 | DO7 | `%QX0.7` | GPIO42 | FALSE | %Q byte 0 bit 7 (word 0 bit 7) |
 | DO8 | `%QX1.0` | GPIO47 | FALSE | %Q byte 1 bit 0 (word 0 bit 8) |
-| DO9 | `%QX1.1` | GPIO48 | FALSE | %Q byte 1 bit 1 (word 0 bit 9) |
+| DO9 | `%QX1.1` | GPIO38 | FALSE | %Q byte 1 bit 1 (word 0 bit 9) |
 
 ## Analog inputs
 
@@ -74,6 +74,7 @@ Words are 16 bits, little-endian: byte 0 is the low byte of word 0, so `%QX1.1` 
 | Name | Kind | Details | Pins |
 |---|---|---|---|
 | UART0 | UART | unit 0, 115200 baud, shared with the console: the log stops while a program uses it | TX GPIO43, RX GPIO44 |
+| RGB0 | RGBLED | 1 × WS2812-type RGB LED (FB_RGB_LED) | DATA GPIO48 |
 
 ## Network interfaces
 
@@ -89,11 +90,10 @@ Words are 16 bits, little-endian: byte 0 is the low byte of word 0, so `%QX1.1` 
 | GPIO0, GPIO3, GPIO45, GPIO46 | Strapping pins: they set the boot mode, so the PLC must not drive them at reset |
 | GPIO26, GPIO27, GPIO28, GPIO29, GPIO30, GPIO31, GPIO32, GPIO33, GPIO34 | Not on the WROOM-1 module's pads: the in-package SPI flash / PSRAM |
 | GPIO35, GPIO36, GPIO37 | Octal PSRAM on the N8R8 / N16R8 modules |
-| GPIO38 | The on-board RGB LED (DevKitC-1 v1.1; on v1.0 it is GPIO48) |
 
 **Unused pins:** none.
 
-## Pin headers of the ESP32-S3-DevKitC-1 v1.1
+## Pin headers of the ESP32-S3-DevKitC-1 v1.0 (RGB LED on GPIO48)
 
 Pin 1 is at the antenna end of each header. Header positions are from Espressif's DevKitC-1 v1.1 user guide and were not re-checked: check them against your board's silkscreen.
 
@@ -137,13 +137,13 @@ Pin 1 is at the antenna end of each header. Header positions are from Espressif'
 | 7 | GPIO41 | DO6 (%QX0.6) |
 | 8 | GPIO40 | DO5 (%QX0.5) |
 | 9 | GPIO39 | DO4 (%QX0.4) |
-| 10 | GPIO38 | reserved: The on-board RGB LED (DevKitC-1 v1.1; on v1.0 it is GPIO48) |
+| 10 | GPIO38 | DO9 (%QX1.1) |
 | 11 | GPIO37 | reserved: Octal PSRAM on the N8R8 / N16R8 modules |
 | 12 | GPIO36 | reserved: Octal PSRAM on the N8R8 / N16R8 modules |
 | 13 | GPIO35 | reserved: Octal PSRAM on the N8R8 / N16R8 modules |
 | 14 | GPIO0 | reserved: Strapping pins |
 | 15 | GPIO45 | reserved: Strapping pins |
-| 16 | GPIO48 | DO9 (%QX1.1) |
+| 16 | GPIO48 | RGB0 DATA |
 | 17 | GPIO47 | DO8 (%QX1.0) |
 | 18 | GPIO21 | DO3 (%QX0.3) |
 | 19 | GPIO20 | reserved: Native USB (D− / D+) |

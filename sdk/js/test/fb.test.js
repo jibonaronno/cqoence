@@ -41,7 +41,7 @@ test("stdlib.register refuses bad definitions", () => {
 
 test("the SDK installs FB_MOCK_PERIPH_CHIPID; it is no longer built into the engine", () => {
   const names = fb.install(stdlib, { cq: null, log: () => {} });
-  assert.deepEqual(names, ["FB_MOCK_PERIPH_CHIPID", "FB_ADC_READ", "FB_UART_PORT"]);
+  assert.deepEqual(names, ["FB_MOCK_PERIPH_CHIPID", "FB_ADC_READ", "FB_UART_PORT", "FB_RGB_LED"]);
   assert.equal(stdlib.isStandard("FB_MOCK_PERIPH_CHIPID"), false);
   assert.deepEqual(fb.paletteHidden(), ["FB_MOCK_PERIPH_CHIPID"]);
   const source = fs.readFileSync(path.join(ENGINE, "stdlib.js"), "utf8");

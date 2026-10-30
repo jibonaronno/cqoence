@@ -5,8 +5,8 @@
  * The cq.periph object for the SDK's peripheral function blocks
  * (FB_ADC_READ, FB_UART_PORT; sdk/js/periph.js holds the scan lease):
  *
- *   cq.periph.list()                    [{ name, kind, available, reason }]: the board's UARTs
- *                                       (cq_port_periph_unavailable) and analog inputs
+ *   cq.periph.list()                    [{ name, kind, available, reason }]: the board's UARTs and
+ *                                       RGB LEDs (cq_port_periph_unavailable) and analog inputs
  *   cq.periph.adcRead(n)                raw value of AI<n> from the last scan, or -error
  *   cq.periph.uartOpen(name, baud, dataBits, parity, stopBits)   error code
  *   cq.periph.uartClose(name)           error code
@@ -14,6 +14,8 @@
  *   cq.periph.uartRead(name, max)       text, one character per byte (codes 0..255)
  *   cq.periph.uartStatus(name)          { open, txPending, err }: err 3 (CQ_EIO) once after
  *                                       new framing / parity / overrun errors
+ *   cq.periph.rgbWrite(name, r, g, b)   every LED of an RGB LED line to this colour; error code
+ *                                       (CQ_EBUSY while the previous colour is still being sent)
  *
  * Nothing here waits: the port queues and serves the UARTs in its own task.
  */
@@ -45,8 +47,8 @@ static int32_t int_arg(const jerry_value_t args[], jerry_length_t argc, jerry_le
     return i < argc && jerry_value_is_number(args[i]) ? (int32_t)jerry_value_as_number(args[i]) : fallback;
 }
 
-/* The UART row named by args[0], or NULL. */
-static const cq_periph_t *uart_arg(const jerry_value_t args[], jerry_length_t argc)
+/* The row of `kind` named by args[0], or NULL. */
+static const cq_periph_t *periph_arg(const jerry_value_t args[], jerry_length_t argc, uint8_t kind)
 {
     if (argc < 1 || !jerry_value_is_string(args[0]) || s_board == NULL) {
         return NULL;
@@ -56,11 +58,16 @@ static const cq_periph_t *uart_arg(const jerry_value_t args[], jerry_length_t ar
     name[n] = '\0';
     for (uint16_t i = 0; i < s_board->periph_count; i++) {
         const cq_periph_t *p = &s_board->periphs[i];
-        if (p->kind == CQ_PERIPH_UART && p->name != NULL && strcmp(p->name, name) == 0) {
+        if (p->kind == kind && p->name != NULL && strcmp(p->name, name) == 0) {
             return p;
         }
     }
     return NULL;
+}
+
+static const cq_periph_t *uart_arg(const jerry_value_t args[], jerry_length_t argc)
+{
+    return periph_arg(args, argc, CQ_PERIPH_UART);
 }
 
 static jerry_value_t result(cq_err_t err)
@@ -89,12 +96,18 @@ static jerry_value_t list_fn(const jerry_call_info_t *call, const jerry_value_t 
     uint32_t n = 0;
     for (uint16_t i = 0; s_board != NULL && i < s_board->periph_count; i++) {
         const cq_periph_t *p = &s_board->periphs[i];
-        if (p->kind != CQ_PERIPH_UART) {
+        const char *reason;
+        const char *kind;
+        if (p->kind == CQ_PERIPH_UART) {
+            kind = "uart";
+            reason = (cq_port_caps() & CQ_CAP_UART) ? cq_port_periph_unavailable(p) : "this firmware has no UART support";
+        } else if (p->kind == CQ_PERIPH_RGBLED) {
+            kind = "rgbled";
+            reason = (cq_port_caps() & CQ_CAP_RGBLED) ? cq_port_periph_unavailable(p) : "this firmware has no RGB LED support";
+        } else {
             continue;
         }
-        const char *reason = (cq_port_caps() & CQ_CAP_UART) ? cq_port_periph_unavailable(p)
-                                                             : "this firmware has no UART support";
-        jerry_value_t e = entry(p->name, "uart", reason);
+        jerry_value_t e = entry(p->name, kind, reason);
         jerry_value_free(jerry_object_set_index(array, n++, e));
         jerry_value_free(e);
     }
@@ -279,6 +292,35 @@ static jerry_value_t uart_status_fn(const jerry_call_info_t *call, const jerry_v
     return o;
 }
 
+/* --------------------------------------------------------------- rgb led */
+
+/* rgbWrite(name, r, g, b): every LED of the line to this colour (0..255 each). */
+static jerry_value_t rgb_write_fn(const jerry_call_info_t *call, const jerry_value_t args[], const jerry_length_t argc)
+{
+    (void)call;
+    const cq_periph_t *p = periph_arg(args, argc, CQ_PERIPH_RGBLED);
+    if (p == NULL) {
+        return result(CQ_EINVAL);
+    }
+    if (!(cq_port_caps() & CQ_CAP_RGBLED) || cq_port_periph_unavailable(p) != NULL) {
+        return result(CQ_ENOTSUP);
+    }
+    uint32_t count = p->address ? p->address : 1u;
+    if (count > 256u) {
+        count = 256u;
+    }
+    uint8_t grb[3 * 256];
+    for (uint32_t i = 0; i < count; i++) {
+        int32_t r = int_arg(args, argc, 1, 0);
+        int32_t g = int_arg(args, argc, 2, 0);
+        int32_t b = int_arg(args, argc, 3, 0);
+        grb[3 * i] = (uint8_t)(g < 0 ? 0 : g > 255 ? 255 : g);
+        grb[3 * i + 1] = (uint8_t)(r < 0 ? 0 : r > 255 ? 255 : r);
+        grb[3 * i + 2] = (uint8_t)(b < 0 ? 0 : b > 255 ? 255 : b);
+    }
+    return result(cq_port_rgbled_write(p, grb, count));
+}
+
 /* ---------------------------------------------------------------- object */
 
 void cq_periph_register(const cq_board_t *board, void *cq_object)
@@ -295,6 +337,7 @@ void cq_periph_register(const cq_board_t *board, void *cq_object)
     set(periph, "uartWrite", jerry_function_external(uart_write_fn));
     set(periph, "uartRead", jerry_function_external(uart_read_fn));
     set(periph, "uartStatus", jerry_function_external(uart_status_fn));
+    set(periph, "rgbWrite", jerry_function_external(rgb_write_fn));
     set(cq, "periph", periph);
 }
 

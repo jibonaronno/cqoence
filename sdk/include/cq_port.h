@@ -74,6 +74,7 @@ extern "C" {
 #define CQ_CAP_RANDOM       (1u << 14)  /* cq_port_random from a hardware entropy source */
 #define CQ_CAP_SPI          (1u << 15)  /* cq_port_spi_* */
 #define CQ_CAP_I2C          (1u << 16)  /* cq_port_i2c_* */
+#define CQ_CAP_RGBLED       (1u << 17)  /* cq_port_rgbled_write (WS2812-type LEDs) */
 
 uint32_t cq_port_caps(void);
 
@@ -255,6 +256,17 @@ cq_err_t cq_port_uart_status(const cq_periph_t *p, cq_uart_status_t *status);
  * returns a reason for every UART row.
  */
 const char *cq_port_periph_unavailable(const cq_periph_t *p);
+
+/* ======================================================= optional: RGB LEDs */
+
+/*
+ * WS2812-type RGB LEDs on one data pin (a CQ_PERIPH_RGBLED row; `address`
+ * is the number of LEDs). grb holds 3 bytes per LED in the wire order G, R,
+ * B. Never waits: the port starts the transfer (e.g. the ESP32-S3's RMT) and
+ * returns; CQ_EBUSY when the previous one has not finished yet (the caller
+ * sends again later). CQ_CAP_RGBLED.
+ */
+cq_err_t cq_port_rgbled_write(const cq_periph_t *p, const uint8_t *grb, uint32_t count);
 
 /* =========================================================== optional: CAN */
 

@@ -109,7 +109,8 @@ model gets only its IDE entry (listed greyed, never selected).
 
 | Kind | Keys |
 |---|---|
-| `uart` | `unit`, `tx`, `rx`, `de` (RS-485 driver enable, or RTS), `cts`, `rs485`, `isolated`, `rate` (baud) |
+| `uart` | `unit`, `tx`, `rx`, `de` (RS-485 driver enable, or RTS), `cts`, `rs485`, `isolated`, `rate` (baud), `console` (also the firmware's log: shared, see HLPD-V1's `UART0`) |
+| `rgbled` | `data` (the pin), `count` (LEDs on the line, default 1): WS2812-type RGB LEDs for `FB_RGB_LED` |
 | `i2c` | `unit`, `sda`, `scl`, `rate` (Hz) |
 | `spi` | `unit`, `sck`, `mosi`, `miso`, `rate` (Hz) |
 | `can` | on-chip: `unit`, `tx`, `rx`, `stb`; on SPI: `chip` (`MCP2518FD`), `bus`, `cs`, `int`; and `fd` (CAN FD, only where the controller can), `isolated`, `rate` (bit/s) |

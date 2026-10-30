@@ -22,7 +22,8 @@ test("the default profile is registered and valid", () => {
 
 test("the default profile keeps reserved ESP32-S3 pins free", () => {
   const used = P.channels(profile).map(c => c.gpio);
-  for (const pin of [0, 3, 19, 20, 35, 36, 37, 38, 43, 44, 45, 46]) assert.equal(used.includes(pin), false, `GPIO${pin}`);
+  // 48: the DevKitC-1 v1.0's RGB LED (RGB0, FB_RGB_LED); 43 / 44: UART0, shared with the console.
+  for (const pin of [0, 3, 19, 20, 35, 36, 37, 43, 44, 45, 46, 48]) assert.equal(used.includes(pin), false, `GPIO${pin}`);
   for (const ch of P.channels(profile).filter(c => c.kind === "AI")) {
     assert.ok(ch.gpio >= 1 && ch.gpio <= 10, `${ch.name} is on ADC1`);
     assert.match(ch.adc, /^ADC1_CH\d$/);

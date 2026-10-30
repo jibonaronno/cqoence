@@ -257,8 +257,8 @@ static const char board_json[] =
     ":[0,4095]},{\"name\":\"AI5\",\"address\":\"%IW7\",\"pin\":\"GPIO7\",\"gpio\":7,\"adc\":\"AD"
     "C1_CH6\",\"raw\":[0,4095]}],\"interfaces\":[{\"name\":\"USB0\",\"link\":\"usb-ncm\",\"ipv4\""
     ":\"192.168.20.1/24\"},{\"name\":\"WLAN0\",\"link\":\"wifi\",\"dhcp\":true},{\"name\":\"ETH0"
-    "\",\"link\":\"ethernet\",\"dhcp\":true}],\"serialPorts\":[{\"name\":\"RS485_1\",\"rate\":19"
-    "200,\"rs485\":true},{\"name\":\"RS485_2\",\"rate\":19200,\"rs485\":true}]}";
+    "\",\"link\":\"ethernet\",\"dhcp\":true}],\"rgbLeds\":[],\"serialPorts\":[{\"name\":\"RS485_"
+    "1\",\"rate\":19200,\"rs485\":true},{\"name\":\"RS485_2\",\"rate\":19200,\"rs485\":true}]}";
 
 const cq_board_t cq_board = {
     .abi = CQ_PORT_ABI,

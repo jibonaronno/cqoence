@@ -375,6 +375,28 @@ async function main(argv) {
       });
     }
 
+    const rgb = peripherals.find(p => p.kind === "rgbled" && p.available);
+    if (rgb) {
+      await check(`FB_RGB_LED ${rgb.name}: sets a colour, EN = FALSE and STOP switch it off`, async () => {
+        const since = pc ? pc.lines.length : 0;
+        await dev.load(`VAR led : FB_RGB_LED; n : INT; ok AT %MX48.0 : BOOL; err AT %MW25 : UINT; END_VAR
+          n := n + 1; led(EN := n < 6, LED := '${rgb.name}', R := 255, G := 0, B := 0); IF n = 3 THEN ok := led.OK; err := led.ERR; END_IF;`);
+        await dev.run();
+        await wait(1000);
+        const [flags] = await dev.words("M", 24, 1);
+        const [err] = await dev.words("M", 25, 1);
+        await dev.stop();
+        if (!(flags & 1)) throw new Error(`OK is FALSE (ERR ${err})`);
+        if (pc) {
+          const lines = pc.lines.slice(since);
+          const red = lines.indexOf(`RGB ${rgb.name}=#FF0000`);
+          if (red < 0) throw new Error("the PC port did not show the red colour");
+          if (lines.indexOf(`RGB ${rgb.name}=#000000`, red) < 0) throw new Error("EN = FALSE did not switch it off");
+        }
+        return pc ? "red, then off" : "look at the LED: red for about half a second";
+      });
+    }
+
     for (const { out, input } of args.loopback) {
       await check(`loopback ${out} -> ${input}`, async () => {
         const o = board && channel(board, out);

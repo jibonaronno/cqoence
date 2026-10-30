@@ -1,7 +1,8 @@
 (* Generated from ladder program BlinkAdjust (format v2) *)
 (* DO9 (%QX1.1) blinks: on for HalfPeriod, off for HalfPeriod (1 s at start). *)
 (* Each press of Up (DI4, %IX0.4) adds 0.5 s, each press of Down (DI5, *)
-(* %IX0.5) takes 0.5 s off, never below 0.5 s. *)
+(* %IX0.5) takes 0.5 s off, never below 0.5 s. The on-board RGB LED (RGB0) *)
+(* blinks green with it. *)
 
 PROGRAM BlinkAdjust
 VAR_INPUT
@@ -22,6 +23,8 @@ VAR
   OffDone : BOOL;             (* The off phase is over *)
   TimerOff : TON;             (* Times the off phase, then turns Lamp on *)
   TimerOn : TON;              (* Times the on phase, then ends the cycle *)
+  Led : FB_RGB_LED;           (* The on-board RGB LED, lit while Lamp is on *)
+  LedOk : BOOL;               (* FB_RGB_LED ran (ENO) *)
   LD_RT_1 : R_TRIG;           (* hidden: P contact on BtnUp *)
   LD_ENO_1 : BOOL;            (* hidden: ENO of ADD in rung r1 *)
   LD_R_1 : INT;               (* hidden: result of ADD in rung r1 *)
@@ -59,5 +62,9 @@ Lamp := TimerOff.Q;
 (* Rung r5: On phase: after HalfPeriod, OffDone restarts the cycle *)
 TimerOn(IN := Lamp, PT := HalfPeriod);
 OffDone := TimerOn.Q;
+
+(* Rung r6: The on-board RGB LED follows Lamp: EN = FALSE switches it off *)
+Led(EN := Lamp, LED := 'RGB0', R := 0, G := 64, B := 0);
+LedOk := Led.ENO;
 
 END_PROGRAM

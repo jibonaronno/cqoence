@@ -12,6 +12,8 @@
  *                   duplex with the DE pin; UART0 shared with the console
  *                   (menuconfig CQ_UART0_PLC): the log is held in RAM while a
  *                   program uses it
+ *   RGB LEDs        driver/rmt_tx.h: WS2812-type LEDs on one pin, sent by
+ *                   the RMT in the background (FB_RGB_LED)
  *   file store      LittleFS on the `plc` data partition, mounted at /plc
  *   NVRAM           an NVS blob ("cq_nvram" / "retain")
  *   watchdog        the task watchdog, panic (reset) on timeout
@@ -33,6 +35,7 @@
 #include "cq_port_esp32s3.h"
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
+#include "driver/rmt_tx.h"
 #include "driver/uart.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_flash.h"
@@ -62,6 +65,9 @@ static const char *TAG = "cq_port";
 #define UART_BUF_BYTES 2048
 #define UART_EVENTS 16
 #define LOG_RING_BYTES 2048
+#define MAX_RGB_LINES 2
+#define RGB_MAX_LEDS 64
+#define RMT_HZ 10000000                         /* 0.1 us per tick */
 
 extern const char cq_host_js_start[] asm("_binary_host_js_start");
 
@@ -110,7 +116,7 @@ static cq_err_t from_esp(esp_err_t err)
 uint32_t cq_port_caps(void)
 {
     uint32_t caps = CQ_CAP_AI | CQ_CAP_NVRAM | CQ_CAP_RTC | CQ_CAP_RANDOM | CQ_CAP_RESTART | CQ_CAP_I2C |
-                    CQ_CAP_UART | CQ_CAP_UART_RS485;
+                    CQ_CAP_UART | CQ_CAP_UART_RS485 | CQ_CAP_RGBLED;
     return s_fs_ok ? caps | CQ_CAP_FS : caps;
 }
 
@@ -687,6 +693,78 @@ cq_err_t cq_port_uart_status(const cq_periph_t *p, cq_uart_status_t *status)
     status->rx_available = (uint32_t)buffered;
     status->errors = u->errors;
     return CQ_OK;
+}
+
+/* ---------------------------------------------------------------- RGB LEDs */
+
+typedef struct {
+    const cq_periph_t *row;
+    rmt_channel_handle_t channel;
+    rmt_encoder_handle_t encoder;
+    uint8_t data[3 * RGB_MAX_LEDS];             /* must stay valid while the RMT sends it */
+} rgb_line_t;
+
+static rgb_line_t s_rgb[MAX_RGB_LINES];
+
+static rgb_line_t *rgb_line(const cq_periph_t *p)
+{
+    rgb_line_t *free_slot = NULL;
+    for (int i = 0; i < MAX_RGB_LINES; i++) {
+        if (s_rgb[i].row == p) {
+            return &s_rgb[i];
+        }
+        if (s_rgb[i].row == NULL && free_slot == NULL) {
+            free_slot = &s_rgb[i];
+        }
+    }
+    if (free_slot == NULL) {
+        return NULL;
+    }
+    rmt_tx_channel_config_t cfg = {
+        .gpio_num = (gpio_num_t)p->pins[0],
+        .clk_src = RMT_CLK_SRC_DEFAULT,
+        .resolution_hz = RMT_HZ,
+        .mem_block_symbols = 48,
+        .trans_queue_depth = 2,
+    };
+    /* WS2812 timing at 10 MHz: 0 = 0.3 us high, 0.9 us low; 1 = 0.9 us high, 0.3 us low. */
+    rmt_bytes_encoder_config_t enc = {
+        .bit0 = { .level0 = 1, .duration0 = 3, .level1 = 0, .duration1 = 9 },
+        .bit1 = { .level0 = 1, .duration0 = 9, .level1 = 0, .duration1 = 3 },
+        .flags.msb_first = 1,
+    };
+    esp_err_t err = rmt_new_tx_channel(&cfg, &free_slot->channel);
+    if (err == ESP_OK) {
+        err = rmt_new_bytes_encoder(&enc, &free_slot->encoder);
+    }
+    if (err == ESP_OK) {
+        err = rmt_enable(free_slot->channel);
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "%s: %s", p->name, esp_err_to_name(err));
+        memset(free_slot, 0, sizeof(*free_slot));
+        return NULL;
+    }
+    free_slot->row = p;
+    return free_slot;
+}
+
+cq_err_t cq_port_rgbled_write(const cq_periph_t *p, const uint8_t *grb, uint32_t count)
+{
+    if (p == NULL || p->kind != CQ_PERIPH_RGBLED || count == 0) {
+        return CQ_EINVAL;
+    }
+    rgb_line_t *line = rgb_line(p);
+    if (line == NULL) {
+        return CQ_EIO;
+    }
+    if (rmt_tx_wait_all_done(line->channel, 0) != ESP_OK) {
+        return CQ_EBUSY;                         /* the previous colour is still being sent */
+    }
+    uint32_t n = count < RGB_MAX_LEDS ? count : RGB_MAX_LEDS;
+    memcpy(line->data, grb, 3 * n);
+    rmt_transmit_config_t tx = { .loop_count = 0 };
+    return from_esp(rmt_transmit(line->channel, line->encoder, line->data, 3 * n, &tx));
 }
 
 /* -------------------------------------------------------------- file store */

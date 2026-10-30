@@ -8,7 +8,11 @@
 
 (function (root, factory) {
   if (typeof module === "object" && module.exports) {
-    module.exports = factory(require("../../engine-js/index"));
+    const E = require("../../engine-js/index");
+    // The SDK's blocks (FB_RGB_LED, FB_UART_PORT ...), as cq-sdk.js registers
+    // them in the browser, so the Node tools and tests see what the IDE sees.
+    require("../../../../sdk/js/fb/index").install(E.stdlib, { cq: null, log: () => {}, periph: null });
+    module.exports = factory(E);
   } else {
     root.LD = root.LD || {};
     root.LD.catalog = factory(root.STEngine);

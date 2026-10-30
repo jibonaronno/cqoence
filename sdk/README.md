@@ -74,7 +74,7 @@ continues from there.
 | `include/cq_err.h` | error codes; the same numbers reach ST through the FBs' `ERR` output | S0 (draft) |
 | `js/platform.js` | builds the engine's Runtime and Protocol on `cq`: scan I/O, safe outputs, SDK blocks | S1 |
 | `js/host.js` | the host glue every target runs (`host.handle`, `host.tick`) | S1 |
-| `js/fb/` | the SDK's function blocks (`FB_MOCK_PERIPH_CHIPID`, `FB_ADC_READ`, `FB_UART_PORT`), registered with `stdlib.register` | S1, S5 |
+| `js/fb/` | the SDK's function blocks (`FB_MOCK_PERIPH_CHIPID`, `FB_ADC_READ`, `FB_UART_PORT`, `FB_RGB_LED`), registered with `stdlib.register` | S1, S5 |
 | `js/periph.js` | peripherals for the blocks on `cq.periph`, the **scan lease** (a port belongs to a block only while it runs with `EN` TRUE), the simulated peripherals of the IDE and the tests | S5 |
 | `js/config.js`, `js/settings.js`, `config/FORMAT.md` | the **device configuration file** (`device-config.json`, format 1.0): checks, defaults, the NVRAM copy of the network settings, the IDE's `cfgGet` / `cfgSet` / `cfgReset` | S5 |
 | `js/errors.js` | the codes of `cq_err.h` for JavaScript (a test keeps both equal) | S1 |

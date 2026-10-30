@@ -120,7 +120,7 @@ void posix_uart_init(const cq_board_t *board)
 
 const char *cq_port_periph_unavailable(const cq_periph_t *p)
 {
-    if (p->kind != CQ_PERIPH_UART) return NULL;
+    if (p->kind != CQ_PERIPH_UART) return NULL;       /* RGB LEDs: always (simulated) */
     for (int i = 0; i < posix_config.uart_off_count; i++) {
         if (strcmp(posix_config.uart_off[i], p->name) == 0) {
             return "disabled in firmware (PC port option --no-uart)";

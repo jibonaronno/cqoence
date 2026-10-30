@@ -39,6 +39,7 @@ The `PINOUT.md` pages are generated from `board.json` by `node sdk/tools/cq-boar
 | Digital I/O on expanders | `sdk/drivers/cq_ioexp.c` (TCA9555 / MCP23017) through the I2C functions below |
 | Analog inputs | `esp_adc/adc_oneshot.h`, ADC1 (and ADC2), 12 dB attenuation, 12-bit raw (0..4095); `FB_ADC_READ` reads the value of the last input scan |
 | UART (`FB_UART_PORT`) | `driver/uart.h`, 2 KB send and receive buffers, never waits; RS-485 half duplex with the DE pin (DE low = receive when the port is closed). HLPD-V1's **UART0 is shared with the console**: while a program holds it the ESP-IDF log goes to RAM and the core's log stops; menuconfig **Allow the PLC to use UART0** (`CQ_UART0_PLC`, default on) |
+| RGB LEDs (`FB_RGB_LED`) | `driver/rmt_tx.h`: WS2812-type LEDs on one pin (HLPD-V1: `RGB0`, the DevKitC-1 v1.0's on-board LED on GPIO48), sent by the RMT in the background, only when the colour changes |
 | Device configuration | `device-config.json` on the `plc` partition; USB0 comes up with the address of its NVRAM copy (`cq_core_netcfg_get`), else with the older `device_settings` values; "Apply and restart" from the IDE |
 | I2C | `driver/i2c_master.h`, one bus per I2C row of the board, devices by address |
 | File store | LittleFS on the `plc` partition (1 MB), mounted at `/plc`; formatted on first use |
@@ -102,6 +103,8 @@ With a wire from GPIO43 (UART0 TX) to GPIO44 (UART0 RX), also the serial port:
 ```bash
 node sdk/tools/cq-port-test.js --url ws://192.168.20.1/ws --uart UART0
 ```
+
+The kit also lights `RGB0` red for about half a second (`FB_RGB_LED`): look at the LED.
 
 In the IDE (http://192.168.20.1/ide/) the toolbar shows the model, locked while connected; the
 Ladder tab's I/O view shows the real pins; **Device…** opens the device configuration.

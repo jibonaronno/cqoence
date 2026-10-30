@@ -174,7 +174,8 @@ test("palette lists rung-capable blocks and hides test blocks", () => {
   M.addPou(p, { name: "FB_Pump", kind: "FUNCTION_BLOCK",
     source: "FUNCTION_BLOCK FB_Pump\nVAR_INPUT Run : BOOL; END_VAR\nVAR_OUTPUT Ok : BOOL; END_VAR\nOk := Run;\nEND_FUNCTION_BLOCK" });
   const names = catalog.paletteBlocks(p).map(d => d.name);
-  assert.deepEqual(names, ["TON", "TOF", "TP", "R_TRIG", "F_TRIG", "CTU", "CTD", "CTUD", "SR", "RS", "FB_Pump"]);
+  assert.deepEqual(names, ["TON", "TOF", "TP", "R_TRIG", "F_TRIG", "CTU", "CTD", "CTUD", "SR", "RS",
+    "FB_ADC_READ", "FB_UART_PORT", "FB_RGB_LED", "FB_Pump"], "the SDK's blocks as in the IDE; FB_MOCK_PERIPH_CHIPID hidden");
 });
 
 test("renaming an array or its subscript variable renames element references (FORMAT-v2 §4.1)", () => {

@@ -70,6 +70,7 @@ their safe values, so you see `OUT DO3=0`.
 | Watchdog | a thread: if the PLC task stops feeding it for 5 s, the program prints it and exits |
 | UARTs (`FB_UART_PORT`) | every UART of the model is a **pseudo-terminal** while a program holds it: the port prints `UART UART0 is /dev/pts/5, also cq-plc-data/UART0`; connect a terminal program to it (`picocom cq-plc-data/UART0`). The baud rate is only recorded |
 | Device configuration | `device-config.json` in `DIR/files`; the NVRAM copy of the network settings in `nvram.bin`. At start the port prints the settings a real board would bring up (`Network USB0: static 192.168.40.1/24 (device configuration)`); the PC keeps its own network |
+| RGB LEDs (`FB_RGB_LED`) | simulated: the colour is printed when it changes, e.g. `RGB RGB0=#004000` (`#000000` = off) |
 | Restart | "Apply and restart" in the IDE runs the program again in the same process |
 | CAN, SPI, I2C, IP interfaces | not offered (not in `cq_port_caps()`) |
 

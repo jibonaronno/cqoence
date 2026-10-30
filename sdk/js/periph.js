@@ -15,15 +15,18 @@
 //   cq.periph.uartRead(name, max)         received text ("" when none); one character per byte
 //   cq.periph.uartStatus(name)            { open, txPending, err }: err is the last receive
 //                                         error (0 = none), cleared by reading it
+//   cq.periph.rgbWrite(name, r, g, b)     every LED of an RGB LED line to this colour; error code
+//                                         (4 = still sending the previous one)
 //
-// The scan lease (19.PLC SDK Plan.md, section 9, D4): a UART belongs to one
+// The scan lease (19.PLC SDK Plan.md, section 9, D4): a UART (or an RGB LED) belongs to one
 // block instance only while that instance runs (EN = TRUE) in every cycle of
 // its task. The platform calls beginCycle() before and endCycle() after every
 // scan cycle; endCycle() releases each port whose owner ran in no stub of
 // this cycle although its task did (vm.stub / vm.cycleStubs). Releasing stops
 // sending, drops the queue and closes the port (the C side puts an RS-485
-// driver in receive and gives a shared console back). STOP, a PLC error and a
-// new program release every port (releaseAll).
+// driver in receive and gives a shared console back); a released RGB LED is
+// switched off. STOP, a PLC error and a new program release every port
+// (releaseAll).
 
 const ERR = require("./errors");
 
@@ -80,12 +83,66 @@ function createPeriph(native, options) {
     return { baud: s.baud | 0, dataBits: s.dataBits | 0, parity: parityCode(s.parity), stopBits: s.stopBits | 0 };
   }
 
+  // RGB LEDs to switch off that were busy when released: tried again each cycle.
+  const pendingOff = new Set();
+
+  function rgbOff(name) {
+    let err;
+    try { err = Number(native.rgbWrite(name, 0, 0, 0)) | 0; } catch (_error) { err = ERR.EIO; }
+    if (err === ERR.EBUSY) pendingOff.add(name);
+    else pendingOff.delete(name);
+  }
+
+  // Ends a lease: a UART is closed, an RGB LED switched off.
   function release(name) {
     const lease = leases.get(name);
     if (!lease) return;
     leases.delete(name);
-    try { native.uartClose(name); } catch (_error) { /* closing never stops the scan */ }
+    if (lease.kind === "rgbled") rgbOff(name);
+    else {
+      try { native.uartClose(name); } catch (_error) { /* closing never stops the scan */ }
+    }
     if (lease.owner && typeof lease.owner._released === "function") lease.owner._released();
+  }
+
+  function renew(lease) {
+    const vm = vmOf();
+    lease.cycle = cycle;
+    lease.stub = vm ? vm.stub : null;
+  }
+
+  // The block `owner` sets RGB LED line `name` ("" = the device's first) to
+  // r, g, b in this cycle. The LED is the block's while it runs; released
+  // (switched off) like a UART. Sends only when the colour changes.
+  function rgbSet(owner, name, r, g, b) {
+    if (!String(name || "")) {
+      const first = list().find(x => x.kind === "rgbled");
+      name = first ? first.name : "";
+    }
+    const led = lookup(name);
+    if (!led.available || led.kind !== "rgbled") {
+      const reason = led.kind && led.kind !== "rgbled" ? `${name} is not an RGB LED` : led.reason;
+      const key = `rgb:${name}`;
+      if (!warned.has(key)) {
+        warned.add(key);
+        log(`FB_RGB_LED: ${name || "(no LED)"} is not available on this device: ${reason}`, "warn");
+      }
+      return String(name || "") ? ERR.ENOTSUP : ERR.EINVAL;
+    }
+    name = led.name;
+    const lease = leases.get(name);
+    if (lease && lease.owner !== owner) return ERR.EBUSY;
+    const clamp = v => Math.max(0, Math.min(255, Number(v) | 0));
+    const colour = [clamp(r), clamp(g), clamp(b)].join(",");
+    if (!lease) leases.set(name, { owner, kind: "rgbled", stub: null, cycle, colour: null });
+    const held = leases.get(name);
+    renew(held);
+    pendingOff.delete(name);
+    if (held.colour === colour) return ERR.OK;
+    const [cr, cg, cb] = colour.split(",").map(Number);
+    const err = Number(native.rgbWrite(name, cr, cg, cb)) | 0;
+    if (err === ERR.OK) held.colour = colour;
+    return err === ERR.EBUSY ? ERR.OK : err;       // busy: sent again next scan
   }
 
   // The block `owner` wants port `name` with `baud` (0 = configured) in this
@@ -101,7 +158,6 @@ function createPeriph(native, options) {
       return String(name || "") ? ERR.ENOTSUP : ERR.EINVAL;
     }
     name = port.name;
-    const vm = vmOf();
     const settings = settingsFor(name, baud);
     const key = `${settings.baud}/${settings.dataBits}${settings.parity}${settings.stopBits}`;
     const lease = leases.get(name);
@@ -111,11 +167,9 @@ function createPeriph(native, options) {
     if (!leases.has(name)) {
       const err = native.uartOpen(name, settings.baud, settings.dataBits, settings.parity, settings.stopBits) | 0;
       if (err !== ERR.OK) return err;
-      leases.set(name, { owner, stub: null, cycle, key });
+      leases.set(name, { owner, kind: "uart", stub: null, cycle, key });
     }
-    const held = leases.get(name);
-    held.cycle = cycle;
-    held.stub = vm ? vm.stub : null;
+    renew(leases.get(name));
     return ERR.OK;
   }
 
@@ -132,6 +186,7 @@ function createPeriph(native, options) {
       return raw < 0 ? { err: -raw, raw: 0 } : { err: ERR.OK, raw };
     },
     uartClaim,
+    rgbSet,
     uartWrite(owner, name, text) {
       return owns(owner, name) ? native.uartWrite(name, String(text)) | 0 : ERR.ENOTCONN;
     },
@@ -145,6 +200,7 @@ function createPeriph(native, options) {
     },
     beginCycle() {
       cycle++;
+      for (const name of Array.from(pendingOff)) rgbOff(name);
     },
     // After a cycle: release the ports whose owner's task ran but the owner did not.
     endCycle() {
@@ -170,9 +226,11 @@ function createSimulated(options) {
   const ports = opts.uarts || ["UART0"];
   const adc = opts.adc || (() => 0);
   const state = new Map();
+  const rgb = new Map();
   return {
     list() {
       return ports.map(name => ({ name, kind: "uart", available: true, reason: "" }))
+        .concat((opts.rgbLeds || []).map(name => ({ name, kind: "rgbled", available: true, reason: "" })))
         .concat((opts.adcChannels || []).map(name => ({ name, kind: "adc", available: true, reason: "" })));
     },
     adcRead(ch) {
@@ -205,6 +263,13 @@ function createSimulated(options) {
     uartStatus(name) {
       return { open: state.has(name), txPending: 0, err: 0 };
     },
+    rgbWrite(name, r, g, b) {
+      if ((opts.rgbLeds || []).indexOf(name) < 0) return ERR.EINVAL;
+      rgb.set(name, [r, g, b]);
+      if (opts.onRgb) opts.onRgb(name, [r, g, b]);
+      return ERR.OK;
+    },
+    rgb: name => rgb.get(name) || null,
     feed(name, text) {
       const s = state.get(name);
       if (s) s.rx += String(text);

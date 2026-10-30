@@ -192,3 +192,38 @@ test("without peripherals (no cq.periph) the blocks report ERR 2", () => {
   a.execute(0);
   assert.deepEqual([a.OK, a.ERR], [false, ERR.ENOTSUP]);
 });
+
+test("FB_RGB_LED: shows its colour while EN = TRUE, off with EN = FALSE, STOP and a new program; sends only changes", () => {
+  const sent = [];
+  const p = setup({ rgbLeds: ["RGB0"], onRgb: (name, rgb) => sent.push(`${name}=${rgb.join(",")}`) });
+  p.load(`VAR led : FB_RGB_LED; lit : BOOL := TRUE; r : USINT := 255; END_VAR
+    led(EN := lit, LED := 'RGB0', R := r, G := 128, B := 0);`);
+  p.cycles(3);
+  assert.deepEqual(sent, ["RGB0=255,128,0"], "sent once, not every scan");
+  assert.equal(p.get("led.OK"), true);
+  p.set("r", 0);
+  p.cycles(1);
+  assert.deepEqual(p.sim.rgb("RGB0"), [0, 128, 0]);
+  p.set("lit", false);
+  p.cycles(1);
+  assert.deepEqual(p.sim.rgb("RGB0"), [0, 0, 0], "EN = FALSE: off at the end of the cycle");
+  p.set("lit", true);
+  p.cycles(1);
+  assert.deepEqual(p.sim.rgb("RGB0"), [0, 128, 0], "on again with its colour");
+  p.cmd("stop");
+  assert.deepEqual(p.sim.rgb("RGB0"), [0, 0, 0], "STOP: off");
+});
+
+test("FB_RGB_LED: EN := blink makes it blink; LED := '' is the first RGB LED; an unknown LED is ERR 2", () => {
+  const p = setup({ rgbLeds: ["RGB0"] });
+  p.load(`VAR led : FB_RGB_LED; t1, t2 : TON; blink : BOOL; END_VAR
+    t1(IN := NOT t2.Q, PT := T#30ms); t2(IN := t1.Q, PT := T#30ms); blink := t1.Q;
+    led(EN := blink, R := 0, G := 0, B := 255);`);
+  const seen = new Set();
+  for (let i = 0; i < 20; i++) { p.cycles(1); if (p.sim.rgb("RGB0")) seen.add(String(p.sim.rgb("RGB0"))); }
+  assert.deepEqual(Array.from(seen).sort(), ["0,0,0", "0,0,255"]);
+  p.load("VAR led : FB_RGB_LED; END_VAR led(LED := 'RGB9', R := 1);");
+  p.cycles(1);
+  assert.deepEqual([p.get("led.OK"), p.get("led.ERR")], [false, 2]);
+  assert.match(p.logs("warn").pop(), /FB_RGB_LED: RGB9 is not available on this device: this device has no RGB9/);
+});

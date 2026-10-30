@@ -40,7 +40,7 @@ idf_component_register(
     INCLUDE_DIRS "include" "${SDK}/include"
     PRIV_INCLUDE_DIRS "${SDK}/core" "${SDK}/drivers"
     EMBED_TXTFILES ${embed}
-    PRIV_REQUIRES jerryscript esp_driver_gpio esp_driver_i2c esp_driver_uart esp_adc esp_timer esp_system esp_hw_support
+    PRIV_REQUIRES jerryscript esp_driver_gpio esp_driver_i2c esp_driver_uart esp_driver_rmt esp_adc esp_timer esp_system esp_hw_support
                   esp_psram spi_flash nvs_flash freertos log heap joltwallet__littlefs
 )
 

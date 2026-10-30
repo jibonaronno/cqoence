@@ -49,6 +49,11 @@ IDE's toolbar; `test/version.test.js` keeps the three equal. The board itself is
   serial ports, Modbus slave ID, a list of expansion modules; the IDE's **Device…** page (Save,
   Apply and restart, Reset to factory, Save to / Load from PC). The IDE warns when a program uses a
   UART the device cannot give it. The port test kit checks the new blocks and the configuration.
+- **RGB LED block `FB_RGB_LED`** for WS2812-type LEDs, which need a timed data stream rather than
+  an on/off output. HLPD-V1: the DevKitC-1 v1.0's on-board LED on GPIO48 is now `RGB0`, and **DO9
+  (`%QX1.1`) moved to GPIO38**. The LED shows its colour while the block runs with `EN` TRUE and is
+  off otherwise (`EN := blink` blinks it). ESP32-S3: sent by the RMT; PC port: printed. The example
+  `blink-adjust` also blinks the on-board LED.
 - **Ladder: every standard function can be picked.** The palette's standard function picker lists
   all of the engine's functions by IEC 61131-3 table (new groups: Numeric, Bitwise, Time, with
   `MUL_TIME` and the other time functions), and a function box suggests every `<type>_TO_<type>`

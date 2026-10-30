@@ -133,7 +133,7 @@ int main(void) {
       path.join(tool.BOARDS, id, "board.c"), "-o", exe]);
     return execFileSync(exe, { encoding: "utf8" }).trim();
   };
-  assert.equal(run("hlpd-v1"), "hlpd-v1 esp32s3 abi=1 di=8 do=10 ai=6 exp=0 periphs=2 nets=1 I=16 Q=2 json=1", "UART0 added (console shared)");
+  assert.equal(run("hlpd-v1"), "hlpd-v1 esp32s3 abi=1 di=8 do=10 ai=6 exp=0 periphs=3 nets=1 I=16 Q=2 json=1", "UART0 (console shared), RGB0");
   assert.equal(run("hlpd-v2"), "hlpd-v2 esp32s3 abi=1 di=8 do=10 ai=6 exp=18 periphs=12 nets=3 I=16 Q=2 json=1");
   fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -146,4 +146,14 @@ test("HLPD-V1's UART0 is shared with the console; `console` is refused on other 
   const bad = JSON.parse(JSON.stringify(v1));
   bad.peripherals.push({ name: "I2C9", kind: "i2c", unit: 1, sda: "GPIO35", scl: "GPIO36", console: true });
   assert.ok(errorsOf(bad).some(e => /\.console: only a UART can be shared with the console/.test(e)), errorsOf(bad).join("\n"));
+});
+
+test("HLPD-V1: RGB0 is the on-board RGB LED on GPIO48 and DO9 moved to GPIO38", () => {
+  const v1 = JSON.parse(fs.readFileSync(path.join(tool.BOARDS, "hlpd-v1", "board.json"), "utf8"));
+  assert.deepEqual(v1.peripherals.find(p => p.name === "RGB0"), { name: "RGB0", kind: "rgbled", data: "GPIO48", count: 1 });
+  assert.equal(v1.digitalOutputs.find(c => c.name === "DO9").pin, "GPIO38");
+  assert.match(fs.readFileSync(path.join(tool.BOARDS, "hlpd-v1", "board.c"), "utf8"), /CQ_PERIPH_RGBLED, \.unit = 0, \.index = \d+, \.pins = \{ 48,[\s\S]*?\.address = 0x0001,/);
+  const bad = JSON.parse(JSON.stringify(v1));
+  bad.peripherals.find(p => p.name === "RGB0").count = 0;
+  assert.ok(errorsOf(bad).some(e => /count: must be the number of LEDs on the line/.test(e)), errorsOf(bad).join("\n"));
 });

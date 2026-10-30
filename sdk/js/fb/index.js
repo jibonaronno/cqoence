@@ -23,7 +23,8 @@ const periph = require("../periph");
 const BLOCKS = [
   require("./chip-id"),
   require("./adc-read"),
-  require("./uart-port")
+  require("./uart-port"),
+  require("./rgb-led")
 ];
 
 function globalObject() {

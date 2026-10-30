@@ -90,7 +90,9 @@ typedef enum {
     CQ_PERIPH_CAN  = 4,
     CQ_PERIPH_IOEXP = 5,    /* digital I/O expander on I2C or SPI (DI / DO rows point to it) */
     CQ_PERIPH_RTC  = 6,     /* calendar clock chip on I2C (cq_port_rtc_*) */
-    CQ_PERIPH_NET  = 7      /* IP interface (cq_port_net_*); `unit` is a cq_net_link_t */
+    CQ_PERIPH_NET  = 7,     /* IP interface (cq_port_net_*); `unit` is a cq_net_link_t */
+    CQ_PERIPH_RGBLED = 8    /* WS2812-type RGB LEDs on one data pin (pins[0]); `address` = LED count
+                               (cq_port_rgbled_write, FB_RGB_LED) */
 } cq_periph_kind_t;
 
 /* Link type of a CQ_PERIPH_NET row (in its `unit` field). */

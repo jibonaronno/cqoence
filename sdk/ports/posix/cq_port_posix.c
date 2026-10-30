@@ -90,7 +90,7 @@ static cq_err_t set_output(const cq_channel_t *ch, int32_t value)
 uint32_t cq_port_caps(void)
 {
     return CQ_CAP_AI | CQ_CAP_AO | CQ_CAP_FS | CQ_CAP_NVRAM | CQ_CAP_RTC | CQ_CAP_RANDOM | CQ_CAP_UART |
-           CQ_CAP_RESTART;
+           CQ_CAP_RESTART | CQ_CAP_RGBLED;
 }
 
 cq_err_t cq_port_init(const cq_board_t *board)
@@ -419,6 +419,26 @@ cq_err_t cq_port_random(void *buf, size_t len)
     size_t n = fread(buf, 1, len, f);
     fclose(f);
     return n == len ? CQ_OK : CQ_EIO;
+}
+
+/* -------------------------------------------------------------- RGB LEDs */
+
+/* Simulated: the colour of the first LED is printed when it changes,
+ * e.g. "RGB RGB0=#FF8000" (#000000 = off). */
+cq_err_t cq_port_rgbled_write(const cq_periph_t *p, const uint8_t *grb, uint32_t count)
+{
+    static uint32_t last[32];
+    static bool seen[32];
+    if (p == NULL || p->kind != CQ_PERIPH_RGBLED || count == 0) return CQ_EINVAL;
+    uint32_t rgb = ((uint32_t)grb[1] << 16) | ((uint32_t)grb[0] << 8) | grb[2];
+    uint16_t slot = p->index % 32;
+    if (!seen[slot] || last[slot] != rgb) {
+        seen[slot] = true;
+        last[slot] = rgb;
+        printf("RGB %s=#%06lX\n", p->name, (unsigned long)rgb);
+        fflush(stdout);
+    }
+    return CQ_OK;
 }
 
 /* --------------------------------------------------------------- restart */
